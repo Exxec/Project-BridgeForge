@@ -34,6 +34,8 @@ PUT_PLAN_CHECKPOINT = "put-plan.partial.jsonl"
 FOLDER_KINDS = ("working", "original", "archive")  # archive: a Done/ copy (94.G3 slice 2b)
 _OWN = {"blobs", "manifests", "records", SOURCES, ENTRIES, "index.json", "ROOT", PUT_CHECKPOINT, REBUILD_CHECKPOINT,
         PUT_PLAN_CHECKPOINT}
+_WALK_CHECKPOINT = re.compile(r"walk-[0-9a-f]{16}\.partial\.jsonl")  # one for each source a rebuild describes side by side
+REBUILD_WORKERS = 6  # 20 sources on Test1, 2026-12-30: 165 s with 6, 176 s with 20; the few large sources decide
 _ENTRY_KEYS = ("path", "folder", "anchor", "build")
 
 
@@ -131,7 +133,8 @@ class Bank:
         never be written into (review 2026-11-23)."""
         if self.root.exists() and not self.root.is_dir():
             raise BankError(f"{self.root} is a file, not a bank folder")
-        foreign = sorted(p.name for p in self.root.iterdir() if p.name not in _OWN and not p.name.endswith(".tmp")) \
+        foreign = sorted(p.name for p in self.root.iterdir() if p.name not in _OWN and not p.name.endswith(".tmp")
+                         and not (p.is_file() and _WALK_CHECKPOINT.fullmatch(p.name))) \
             if self.root.is_dir() else []
         if foreign:
             raise BankError(f"{self.root} holds {', '.join(foreign[:5])}, which no bank holds: name an empty folder or a bank")
@@ -403,13 +406,15 @@ def checked_build(target: Bank, vanilla_core: Path) -> str:
 
 
 def put(source: Path, anchor: str, vanilla_core: Path, *, folder: str = "working", bank: Path | None = None,
-        quiet: bool = True, base: Path | None = None, record_refusal: bool = False) -> dict:
+        quiet: bool = True, base: Path | None = None, record_refusal: bool = False,
+        walked: tuple[dict[str, dict], dict[str, str]] | None = None) -> dict:
     """Describe `anchor` and every gene its needs name from `source` (a mod root) and store them. The source joins the
     bank's sources.json, which `rebuild` replays; its entries.json row becomes the records this put produced.
 
     When describe refuses `anchor` itself, a plain put raises and writes nothing (a mistyped anchor must not become a
     `sources.json` line, which nothing removes). With `record_refusal` (the allele run and rebuild), the refusal becomes
-    the source's line and an entries row with no records and the scrubbed reason (94.G3 slice 2b)."""
+    the source's line and an entries row with no records and the scrubbed reason (94.G3 slice 2b).
+    `walked`: what `walk` already found for this source and anchor (a rebuild describes several sources at once)."""
     from bridgeforge.genome.gene_set import walk
     from bridgeforge.paths import data_root
 
@@ -421,7 +426,7 @@ def put(source: Path, anchor: str, vanilla_core: Path, *, folder: str = "working
     entry = source_entry(source_root, folder, base)
     build = checked_build(target, vanilla_core)
     checkpoint = target.root / PUT_CHECKPOINT
-    genes, refused = walk(source_root, anchor, Path(vanilla_core), checkpoint_path=checkpoint, quiet=quiet)
+    genes, refused = walked or walk(source_root, anchor, Path(vanilla_core), checkpoint_path=checkpoint, quiet=quiet)
     places = [("<source>", source_root), ("<core>", Path(vanilla_core)), ("<data root>", Path(base or data_root()))]
     # A reason reads the same on every machine: its paths are labels, with forward slashes (a Windows path keeps its own).
     refused = {need: scrub_paths(reason, places).replace("\\", "/") for need, reason in refused.items()}
@@ -434,22 +439,30 @@ def put(source: Path, anchor: str, vanilla_core: Path, *, folder: str = "working
         target._write_list(SOURCES, sorted([*sources, wanted], key=_entry_key))
     retired = target.set_entry(wanted, rids, refused.get(anchor))
     root = target.finish()
-    if checkpoint.is_file():
+    if walked is None and checkpoint.is_file():
         checkpoint.unlink()  # the walk's checkpoint goes only once the records and the ROOT are on disk
     missing = {need: gene["unknowns"]["missing"] for need, gene in genes.items() if gene["unknowns"]["missing"]}
     return {"anchor": anchor, "build": build, "stored": len(rids), "missing": missing, "refused": refused, "anchor_refused": refused.get(anchor),
             "retired": retired, "root": root}
 
 
-def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False, base: Path | None = None) -> dict:
+def _walk_source(source: str, folder: str, anchor: str, vanilla_core: str, checkpoint: str, quiet: bool) -> tuple[dict[str, dict], dict[str, str]]:
+    """A rebuild worker's part: describe the genes of one source. Only the process that owns the bank writes to it."""
+    from bridgeforge.genome.gene_set import walk
+
+    return walk(_source_root(Path(source), folder), anchor, Path(vanilla_core), checkpoint_path=Path(checkpoint), quiet=quiet)
+
+
+def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False, base: Path | None = None, jobs: int = 1) -> dict:
     """Put every entry of the bank's sources.json again, from the sources on this machine, into the bank as it is: an empty
     folder holding only sources.json, or a bank whose history is kept. Nothing is deleted. The core must report the build
-    each entry was banked under, and every source must be there before anything is written. Resumable."""
-    import time
+    each entry was banked under, and every source must be there before anything is written. Resumable.
 
+    `jobs` sources are described at once; what they found is stored one after the other, and any number of jobs gives the same ROOT."""
     from bridgeforge.game_version import core_game_version
     from bridgeforge.genome.gene_set import fingerprint
     from bridgeforge.mod_files import ModRootError, workspace_or_mod_root
+    from bridgeforge.parallel import side_by_side
     from bridgeforge.paths import data_root
     from bridgeforge.progress import Checkpoint, report
     from bridgeforge.scan.scan_registry import scanner_identity
@@ -478,22 +491,31 @@ def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False
             "core": fingerprint(Path(vanilla_core))}
     held = {_entry_key(row) for row in target.entries() if row.get("records")}  # rows that held records before this run
     with Checkpoint(target.root / REBUILD_CHECKPOINT, head) as checkpoint:
-        for number, entry in enumerate(sources, 1):
+        pending: dict[str, tuple[dict, Path, str | None, Path]] = {}
+        for entry in sources:
             key = "|".join(str(entry[k]) for k in _ENTRY_KEYS)
             source = Path(base or data_root()) / entry["path"]
-            now = fingerprint(source)  # before the put: an edit during it is caught by the next run
-            if (checkpoint.get(key) or {}).get("source") == now:
-                continue
-            started = time.monotonic()
+            now = fingerprint(source)
+            if (checkpoint.get(key) or {}).get("source") != now:
+                pending[key] = (entry, source, now, target.root / f"walk-{_sha(key.encode('utf-8'))[:16]}.partial.jsonl")
+        tasks = [(key, (str(source), entry["folder"], entry["anchor"], str(vanilla_core), str(walk_checkpoint), quiet or jobs > 1))
+                 for key, (entry, source, _now, walk_checkpoint) in pending.items()]
+        for number, (key, walked, seconds) in enumerate(side_by_side(_walk_source, tasks, jobs), len(sources) - len(pending) + 1):
+            entry, source, now, walk_checkpoint = pending[key]
             result = put(source, entry["anchor"], Path(vanilla_core), folder=entry["folder"],
-                         bank=target.root, quiet=quiet, base=base, record_refusal=True)
+                         bank=target.root, quiet=quiet, base=base, record_refusal=True, walked=walked)
+            if fingerprint(source) != now:  # also while its genes waited here to be stored; not kept as done, so the next run describes it again
+                raise BankError(f"{source} changed while {entry['anchor']} was banked: run the rebuild again")
             checkpoint.add(key, {"stored": result["stored"], "source": now})
+            walk_checkpoint.unlink(missing_ok=True)  # only once its records are on disk
             if not quiet:
                 detail = (f"refused: {result['anchor_refused']}" if result["anchor_refused"]
                           else f"{result['stored']} gene(s)") + f" from {entry['path']}"
-                report(number, len(sources), entry["anchor"], detail, time.monotonic() - started)
+                report(number, len(sources), entry["anchor"], detail, seconds)
         root = target.finish()
         checkpoint.finish()
+    for left in [path for path in sorted(target.root.iterdir()) if path.is_file() and _WALK_CHECKPOINT.fullmatch(path.name)]:
+        left.unlink()  # of a run cut short just after a source was done, or of a source since taken off the list
     refused = target.refusals()
     # A source that held records and is refused now is a change no one asked for: listed apart (review of slice 2b, HIGH).
     return {"sources": len(sources), "root": root, "problems": target.verify(), "refused": refused,
@@ -502,6 +524,8 @@ def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False
 
 def add_bank_parser(gene_sub) -> None:
     """`gene bank put|verify|rebuild|list|alleles|put-plan|lineage|licences` (94.G3)."""
+    from bridgeforge.parallel import add_jobs_argument
+
     bank_cmd = gene_sub.add_parser("bank", help="the gene bank (94.G3): a rebuildable, content-addressed index of gene manifests and "
                                                 "their members' bytes, under the data root's Genes/")
     bank_sub = bank_cmd.add_subparsers(dest="bank_command", required=True)
@@ -515,6 +539,7 @@ def add_bank_parser(gene_sub) -> None:
     rebuild_cmd = bank_sub.add_parser("rebuild", help="put every source of sources.json again, into the bank as it is (nothing is "
                                                       "deleted); one progress line per source, resumable")
     rebuild_cmd.add_argument("--vanilla-core", type=Path, required=True, help="starsector-core reporting the build the sources were banked under")
+    add_jobs_argument(rebuild_cmd, REBUILD_WORKERS)
     for command in (put_cmd, rebuild_cmd):
         command.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
     list_cmd = bank_sub.add_parser("list", help="the current records, filtered by kind, anchor, build or licence")
@@ -582,6 +607,7 @@ def run_bank_cli(args) -> int:
     import sys
 
     from bridgeforge.genome.gene import GeneError
+    from bridgeforge.parallel import jobs_of
     from bridgeforge.vendor_plan import VendorPlanError
 
     if args.bank_command == "alleles":
@@ -609,7 +635,7 @@ def run_bank_cli(args) -> int:
                 print(f"  {anchor} lacks {len(parts)} part(s): {'; '.join(parts[:5])}")
             return 0
         if args.bank_command == "rebuild":
-            result = rebuild(args.vanilla_core, bank=args.bank, quiet=args.quiet)
+            result = rebuild(args.vanilla_core, bank=args.bank, quiet=args.quiet, jobs=jobs_of(args, REBUILD_WORKERS))
             print(f"rebuilt {result['sources']} source(s); ROOT {result['root']}; {len(result['refused'])} refused, "
                   f"{len(result['newly_refused'])} of them newly; {len(result['problems'])} problem(s)")
             for row in result["newly_refused"]:

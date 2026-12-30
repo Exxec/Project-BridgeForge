@@ -235,7 +235,14 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   2–4 extractors, 3–4 Java jobs and 2–4 coding agents. Measure 108.3 costs before choosing defaults. Child pools
   draw from the same CPU and memory allowance. Test saturation and cancellation, one ComfyUI GPU queue and one
   live game per isolated interactive desktop.
-  Status: OPEN
+  Built 2026-12-30. The profile came first: one walk built the same index of the mod and the game about 20 times, four fifths of its time. An index is now built once for each description or walk (`analysis_reuse.keep_within`).
+  The real bank (20 sources, 415 records, RC7) rebuilt into empty folders on Test1: each of its five largest sources took about 1,245 s with the old code and takes about 97 s, both with other sources beside it. `gene bank rebuild --jobs N`
+  describes several sources at once and stores them one after the other: 685 s with 1 worker, 213 s with 4, 165 s with 6, 161 s with 10, 176 s with 20, so 6 is the default. All 1,234 blobs, manifests and records are byte for byte those of the old code,
+  and the ROOT is the same for every number of workers. A review found that a mod edited during a walk could be banked with old parts and new contents; both the walk and the rebuild now refuse that. An interrupted rebuild goes on inside the source it was at.
+  The allowance is measured and not booked: without `--jobs`, `parallel.default_jobs` takes no more workers than there are free processors and free memory (8 GB stay free), one while a live run has the machine, and one inside a worker.
+  Scanners keep their limit of 16, measured in 95.9. `test_guard --jobs` keeps its own. Nothing was needed for the graphics card or the game: ComfyUI's server queues SpriteForge's requests itself, and `live run-queue` already lets one queue play at a time.
+  Not measured: extractors, Java jobs and coding agents. Tests: `test_gene_bank.py`, `test_parallel.py`, `test_analysis_reuse.py`.
+  Status: PR #467
 - 110.7 (L) **Coordinate overnight tests inside BridgeForge.** Extend rig planning and evidence tracking. Start
   with an archive sweep against a new build, then accept VoidSmith variants, Genome transplants
   and compatibility reports. Dry-run dependencies and budgets. Resume an interrupted mixed queue without duplicate
@@ -426,7 +433,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   The other projects, 2026-12-30: `--project FOLDER` does the same for Salvor (with this checkout's BridgeForge packed for it), SPW, SpriteForge and VoidSmith, each used for a first small task of its own. Real run
   of their main branches the same day: all eight packages work. Named rather than passed over: VoidSmith's window modules, which need PySide6; SPW's helper mod for the game, which its guide hands out apart from
   the package; a picture in VoidSmith nothing reads. The weekly workflow runs it for the two public Python projects; the private ones are checked here before a release.
-  Status: PR #452
+  Status: DONE 2026-12-30 (#452)
 - 115.2 (L) **Requalify on a new Starsector build.** Chain the API comparison, archive compatibility sweep,
   copied-save migration and representative live scenarios. Compare with 113, list affected consumers and
   distinguish failures from unavailable rigs. Require current evidence before promoting the new baseline.
@@ -594,16 +601,16 @@ or failed case against the owning project's tools.
   and compare VoidSmith fleets under 110.1. Preserve the owner gate for archiving.
   Built 2026-12-30: the `variant-benchmark` skill goes from a gene to ranked fits, a scenario against the fixed benchmark and a reading that keeps prediction and result apart. The revival half exists: `bridgeforge-revive`
   has `revive-batch` with one decision sheet for the owner, and `live run-queue` plays and records what the standing word covers. A third skill for the two together would only repeat them.
-  Status: PR #466
+  Status: DONE 2026-12-30 (#466)
 - 125.2 (M) **Add performance-investigator and translation-maintainer.** Reproduce SPW regressions and check
   Project Go updates using 110.2 and 110.3.
   Built 2026-12-30 with 125.3 as one skill, `suite-tools`: which project's check answers which question, how it is run and what its answer does not prove. One text instead of five, because each part is a few lines
   and every skill's description is read in every session. `skill-check` proves the BridgeForge commands in it; the other projects' were read from their main branches.
-  Status: PR #466
+  Status: DONE 2026-12-30 (#466)
 - 125.3 (M) **Add save-rehearsal, sprite-validator and api-compatibility.** Exercise disposable Salvor copies,
   SpriteForge geometry checks and RevenantLib consumer reports under 110.4, 110.5 and 110.8.
   Built 2026-12-30 as three parts of the `suite-tools` skill (125.2). Sprites have their own skill in SpriteForge, which it points to.
-  Status: PR #466
+  Status: DONE 2026-12-30 (#466)
 - 125.4 (M) **Add release-manager.** Assemble notes, packages, installation proofs and publication previews using
   115. Reject a mismatched artifact and keep publication and tagging subject to authorization.
   Built 2026-12-30: `tools/release_preview.py V --packages FOLDER` takes what `package_smoke.py --keep` left and says whether this commit is ready as version V: committed, in main, one version in all three

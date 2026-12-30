@@ -58,6 +58,7 @@ Genes/
   ROOT                            SHA-256 over entries.json, the bytes of each current record, and the manifests and blobs
                                   the current records name (taken from the records, not from a listing of the disk)
   put.partial.jsonl, rebuild.partial.jsonl   checkpoints of an interrupted put or rebuild
+  walk-<hash>.partial.jsonl                  one for each source an interrupted rebuild was describing
 ```
 
 A bank folder holds nothing else: `put` and `rebuild` refuse a folder with any other entry, so `--bank` naming the data

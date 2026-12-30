@@ -67,13 +67,15 @@ def revive_queue(queue: Path, *, only_status: set[str] | None = None, never_revi
             # ROADMAP 49: each workspace's revive writes only inside that workspace, so they run side by side.
             from concurrent.futures import ProcessPoolExecutor, as_completed
 
+            from bridgeforge.parallel import _end_with_parent
+
             pending = [w for w in workspaces if checkpoint.get(w.name) is None]
             by_name: dict[str, dict] = {}
             for w in workspaces:
                 if (kept := checkpoint.get(w.name)) is not None:
                     by_name[w.name] = kept
             done = len(by_name)
-            with ProcessPoolExecutor(max_workers=jobs) as pool:
+            with ProcessPoolExecutor(max_workers=jobs, initializer=_end_with_parent) as pool:
                 futures = {pool.submit(_revive_worker, str(w), str(vanilla_core) if vanilla_core else None, apply, draft_report): w
                            for w in pending}
                 for future in as_completed(futures):

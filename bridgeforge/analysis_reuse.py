@@ -15,11 +15,12 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from hashlib import sha256
 import pickle
-from typing import Callable, Iterator, TypeVar
+from typing import Callable, Iterator, TypeVar, cast
 
 T = TypeVar("T")
 _OFF = "off"  # set by no_reuse(): reuse_within opens nothing and parsed_facts always produces
 _active: ContextVar["ParseReuse | str | None"] = ContextVar("parse_reuse", default=None)
+_kept: ContextVar["dict[tuple, object] | None"] = ContextVar("kept_objects", default=None)
 
 
 class ParseReuse:
@@ -101,3 +102,30 @@ def parsed_facts(extractor: str, content: bytes | Callable[[], bytes], produce: 
     if not isinstance(cache, ParseReuse):
         return produce()
     return cache.facts(extractor, content() if callable(content) else content, produce)
+
+
+@contextmanager
+def keep_within() -> Iterator[None]:
+    """Inside, `kept` builds each object once and hands the same one out again; the outermost scope drops them all.
+
+    For objects made of many files (what a mod defines), which `parsed_facts` helps little: describing one gene built the same
+    index of the mod and the game up to ten times, four fifths of the time (110.6). The caller promises two things: the folders
+    do not change inside the scope, and nobody changes what it was given."""
+    if _kept.get() is not None:
+        yield
+        return
+    token = _kept.set({})
+    try:
+        yield
+    finally:
+        _kept.reset(token)
+
+
+def kept(key: tuple, produce: Callable[[], T]) -> T:
+    """The object made earlier in this scope for `key`; without a scope a new one each time. A failure is never kept."""
+    held = _kept.get()
+    if held is None:
+        return produce()
+    if key not in held:
+        held[key] = produce()
+    return cast(T, held[key])

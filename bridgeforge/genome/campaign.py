@@ -32,6 +32,7 @@ import re
 import struct
 from pathlib import Path
 
+from bridgeforge.analysis_reuse import kept
 from bridgeforge.genome.closure import SETTINGS_FILE, code_literals, pointer, value_sha256
 from bridgeforge.genome.gene import GeneError, _file_member, _loaded_classes, _row_member
 from bridgeforge.mod_files import read_mod_info
@@ -215,6 +216,11 @@ class _CampaignIndex:
         return found
 
 
+def campaign_index(root: Path | None) -> _CampaignIndex:
+    """The definitions of one root, read once inside a `keep_within` scope. Nobody may change what is returned."""
+    return kept(("campaign index", root), lambda: _CampaignIndex(root))
+
+
 def _inside_file(root: Path, value: str) -> str | None:
     """`value` as a file path relative to the mod, when it names a file inside it."""
     if "/" not in value or "\\" in value or "\x00" in value:
@@ -299,8 +305,8 @@ def campaign_ids(root: Path, code_members: list[dict], vanilla_core: Path | None
     """{members, classes, provides, vanilla, genes, suspects, industries, missing} for the campaign ids the gene's code names."""
     root = Path(root)
     literals = code_literals(root, code_members)
-    mod = _CampaignIndex(root)
-    core = _CampaignIndex(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)
+    mod = campaign_index(root)
+    core = campaign_index(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)
     loaded = _loaded_classes(root)
     result: dict[str, list] = {key: [] for key in ("members", "classes", "provides", "vanilla", "genes", "suspects", "industries", "missing", "bases")}
     for literal in sorted(literals):

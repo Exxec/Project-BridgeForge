@@ -36,6 +36,7 @@ import re
 import time
 from pathlib import Path
 
+from bridgeforge.analysis_reuse import keep_within
 from bridgeforge.genome.carrier_plugin import CarrierPluginRefused
 from bridgeforge.genome.evidence import header
 from bridgeforge.genome.gene import GeneError, describe, dumps
@@ -48,34 +49,43 @@ from bridgeforge.safeio import atomic_write_text
 SET_PROOF = "set-isolation-proof"
 
 
-def fingerprint(folder: Path | None) -> str | None:
+def fingerprint(folder: Path | None, own: Path | None = None) -> str | None:
     """A digest of every file's relative path, size and modification time under `folder`: a checkpoint made before the mod
-    or the core changed is not resumed (review 2026-11-20: it would replay old manifests)."""
+    or the core changed is not resumed (review 2026-11-20: it would replay old manifests). `own`: the checkpoint itself, which grows meanwhile."""
     if folder is None or not Path(folder).is_dir():
         return None
     digest = hashlib.sha256()
-    for path in sorted(p for p in Path(folder).rglob("*") if p.is_file()):
+    for path in sorted(p for p in Path(folder).rglob("*") if p.is_file() and not (own and p.name == own.name and p.resolve() == own)):
         stat = path.stat()
         digest.update(f"{path.relative_to(folder).as_posix()}\0{stat.st_size}\0{stat.st_mtime_ns}\n".encode("utf-8", "replace"))
     return digest.hexdigest()
 
 
+@keep_within()
 def walk(mod: Path, anchor: str, vanilla_core: Path | None, *, checkpoint_path: Path | None = None,
          quiet: bool = False) -> tuple[dict[str, dict], dict[str, str]]:
-    """({anchor: manifest}, {anchor: why describe refused it}) for `anchor` and every gene its needs.genes name, in turn."""
+    """({anchor: manifest}, {anchor: why describe refused it}) for `anchor` and every gene its needs.genes name, in turn.
+
+    Raises GeneError when the mod or the core changed meanwhile: what they define is read once for the whole walk and each member's
+    bytes as they are now, so a gene could name the old parts with the new contents (review of 110.6)."""
     from bridgeforge.scan.scan_registry import scanner_identity
 
     # The code that describes is part of the head: an update between two runs mixed old and new manifests (106.3).
     head: dict = {"command": "gene prove-set", "checks": scanner_identity(), "mod": str(Path(mod).resolve()), "anchor": anchor,
             "vanilla_core": str(Path(vanilla_core).resolve()) if vanilla_core else None}
-    if checkpoint_path is not None:
-        from bridgeforge.vendor_plan import VendorPlanError, _mod_root
+    from bridgeforge.vendor_plan import VendorPlanError, _mod_root
 
-        try:
-            content = _mod_root(Path(mod))  # working/, not the workspace: the checkpoint itself may sit in the workspace
-        except VendorPlanError:
-            content = Path(mod)
-        head["fingerprint"] = [fingerprint(content), fingerprint(Path(vanilla_core) if vanilla_core else None)]
+    try:
+        content = _mod_root(Path(mod))  # working/, not the workspace: the checkpoint itself may sit in the workspace
+    except VendorPlanError:
+        content = Path(mod)
+
+    own = Path(checkpoint_path).resolve() if checkpoint_path is not None else None
+
+    def as_it_is() -> list[str | None]:
+        return [fingerprint(content, own), fingerprint(Path(vanilla_core) if vanilla_core else None, own)]
+
+    head["fingerprint"] = as_it_is()
     genes: dict[str, dict] = {}
     refused: dict[str, str] = {}
     queue, seen = [anchor], {anchor}
@@ -101,6 +111,8 @@ def walk(mod: Path, anchor: str, vanilla_core: Path | None, *, checkpoint_path: 
                 detail = f"refused: {saved['refused']}"
             if not quiet:
                 report(len(genes) + len(refused), len(seen), current, detail, None if resumed else time.monotonic() - started)
+    if as_it_is() != head["fingerprint"]:
+        raise GeneError(f"{content} or the core changed while {anchor} was described: run it again")
     return genes, refused
 
 

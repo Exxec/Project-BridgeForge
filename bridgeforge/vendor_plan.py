@@ -22,6 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from bridgeforge.analysis_reuse import kept
 from bridgeforge.class_uses import ClassNames
 from bridgeforge.scan.scan_classfile import _ClassFileInfo, _loaded_mod_jars, declared_mod_jars
 from bridgeforge.scan.scan_spec_files import spec_files
@@ -199,10 +200,16 @@ class _Index:
 
 def index_pair(root: Path, vanilla_core: Path | None, *, loaded: bool = False) -> tuple[_Index, _Index]:
     """The mod's index and the game's (empty without a core), the first knowing the rows the second brings."""
-    own, core = _Index(Path(root), loaded=loaded), _Index(Path(vanilla_core).expanduser().resolve() if vanilla_core else None)
-    if core.root is not None:
-        own.below = core.below = core
-    return own, core
+    place, core_place = Path(root), Path(vanilla_core).expanduser().resolve() if vanilla_core else None
+
+    def paired() -> tuple[_Index, _Index]:
+        core = kept(("index", core_place), lambda: _Index(core_place))
+        own = _Index(place, loaded=loaded)
+        if core.root is not None:
+            own.below = core.below = core
+        return own, core
+
+    return kept(("index pair", place, core_place, loaded), paired)
 
 
 def _requested(ids: list[str]) -> list[tuple[str, str]]:

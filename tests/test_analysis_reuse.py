@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from bridgeforge.analysis_reuse import ParseReuse, parsed_facts, reuse_parses
+from bridgeforge.analysis_reuse import ParseReuse, keep_within, kept, parsed_facts, reuse_parses
 from bridgeforge.scan.scan_classfile import _parse_class_file
 from bridgeforge.scan.scan_json import _load_lenient_json_file, _parse_json
 from tests.test_personality_ids import _class_with_strings
@@ -106,3 +106,40 @@ class AnalysisReuseTests(unittest.TestCase):
             self.assertIsNone(_parse_class_file(b"unknown"))
             self.assertIsNone(_parse_class_file(b"unknown"))
             self.assertEqual(cache.hits, 2)
+
+
+class KeptObjectTests(unittest.TestCase):
+    """110.6: an index of a whole mod is built once in a scope, and never outlives it."""
+
+    def test_one_object_for_each_key_inside_and_a_new_one_outside(self) -> None:
+        made: list[str] = []
+
+        def make(name: str) -> dict:
+            made.append(name)
+            return {"name": name}
+
+        with keep_within():
+            first = kept(("a",), lambda: make("a"))
+            with keep_within():  # a scope inside another adds to it and does not end it
+                self.assertIs(first, kept(("a",), lambda: make("a")))
+                inner = kept(("b",), lambda: make("b"))
+            self.assertIs(inner, kept(("b",), lambda: make("b")))
+        self.assertEqual(["a", "b"], made)
+        self.assertIsNot(kept(("a",), lambda: make("a")), kept(("a",), lambda: make("a")))
+        with keep_within():
+            self.assertIsNot(first, kept(("a",), lambda: make("a")))
+
+    def test_a_failure_is_not_kept_and_ends_the_scope(self) -> None:
+        def fail() -> dict:
+            raise ValueError("no")
+
+        with self.assertRaises(ValueError), keep_within():
+            with self.assertRaises(ValueError):
+                kept(("a",), fail)
+            self.assertEqual({}, kept(("a",), dict))
+            kept(("b",), fail)
+        self.assertIsNot(kept(("a",), dict), kept(("a",), dict))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -137,7 +137,7 @@ class RefusalRowTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             base, working, core, _ = _base(root)
             put(working, ANCHOR, core, bank=root / "Genes", base=base)
-            args = SimpleNamespace(bank_command="rebuild", vanilla_core=core, bank=root / "Genes", quiet=True)
+            args = SimpleNamespace(bank_command="rebuild", vanilla_core=core, bank=root / "Genes", quiet=True, jobs=1)
             with _walk(refuse=("working",)), mock.patch("bridgeforge.paths.data_root", return_value=base):
                 with contextlib.redirect_stdout(io.StringIO()) as first_out:
                     first = run_bank_cli(args)

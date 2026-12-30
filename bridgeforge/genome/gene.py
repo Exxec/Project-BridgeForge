@@ -39,6 +39,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from bridgeforge.analysis_reuse import keep_within
 from bridgeforge.file_hash import sha256_file
 from bridgeforge.genome.class_members import _code_members, _jar_member, _loaded_classes, _loaded_member, _nested_classes, uncarried_classes
 from bridgeforge.mod_files import read_mod_info
@@ -234,6 +235,7 @@ def identity(kind: str, members: list[dict]) -> str:
     return hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
 
 
+@keep_within()
 def describe(mod: Path, anchor: str, *, vanilla_core: Path | None = None, policy_path: Path | None = None) -> dict:
     """The gene manifest for one content piece (`kind:id`) of a mod folder or workspace."""
     kind, _, ident = anchor.partition(":")
