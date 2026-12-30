@@ -92,6 +92,7 @@ progress rather than waiting blind.
 - RC8 content behaviour, live-proven 2026-09-27: a variant naming a missing weapon is a Fatal dialog at New
   Game; a missing hull mod in a variant is a Fatal once a fleet gets that variant (RC8-86, 2026-12-26). A Fatal dialog never reaches the redirected log:
   `bf-test.ps1` records dialog text in `<TESTID>.windows.txt`, and `log-triage` reads it.
+- Automated runs close the game themselves (its window's close command, RC8-112); `<rig>/logs/<TESTID>.exit.json` says NATURAL, or KILLED and why.
 - `bf-test launch` logs only the session it starts; a player relaunch logs only to the rig's `starsector.log`.
 - Rebuild or patch a jar only with the JDK `jar` tool (or `patch-jar-class`): a jar rewritten with .NET `ZipArchive` Update mode loaded no class at all in RC8 (every class fell back to loose-script compile; Station Augments 2026-10-11).
 - Edit code with Write/Edit, not Python-in-bash heredocs: `
@@ -174,7 +175,8 @@ on the second PC) and `memory-mirror`.
   zipfile on Windows reads `\` in a name as `/`, Java does not (93.48).
 - Accepted-finding baselines are stamped with the mod version and expire on any version change (`baseline-audit`,
   `baseline-accept`); `archive` refuses a stale baseline unless `reports/SHIPPED_CHANGES.json` carries a written `baseline` reason.
-- `tests/known_failures.json` lists known environmental failures with an expiry; `test_guard` reports them without failing.
+- `tests/known_failures.json` lists known environmental failures by full test id (`tests.test_x.Class.test_y`) with an expiry;
+  `test_guard` reports them without failing.
 - `tests/test_cli_golden.py` pins the `--help` hash of every command: a change to the command line fails it; if deliberate,
   `python -m tests.test_cli_golden --write` and review the diff.
 - Before merging an agent's branch run `bridgeforge agent-diff-check BRANCH` (deleted files, files cut by over a fifth).
@@ -196,7 +198,7 @@ on the second PC) and `memory-mirror`.
 
 ```bash
 uvx ruff@0.17.5 check .                   # pyflakes + bugbear + syntax; one-line statements are house style
-python -m bridgeforge.test_guard          # full suite; also fails if the checkout changed
+python -m bridgeforge.test_guard --jobs   # full suite in parts at once (9 minutes in 20 parts on Test1); also fails if the checkout changed
 python tools/type-check.py                # pinned mypy; no file may gain type errors
 python -m bridgeforge docs-index          # after adding a check or CLI option; commit docs/*.md
 uv lock --check                           # after touching pyproject dependencies

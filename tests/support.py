@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from pathlib import Path
 import os
+import platform
 import tempfile
 import zipfile
 
@@ -65,6 +66,9 @@ def install_registry_guard() -> None:
             setattr(winreg, name, _guarded(name, current))
 
 
+# Python asks Windows for its name and version once and keeps the answer. When that times out on a busy machine it reads HKLM instead,
+# and the guard then failed whichever test asked first (two modules in a 20-part suite, 2026-12-29). So it is asked before the guard.
+platform.uname()
 install_registry_guard()
 
 

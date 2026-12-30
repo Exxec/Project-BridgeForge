@@ -1,6 +1,7 @@
 """96.5 C4 (narrowed by the owner 2026-11-18): tests cannot reach the real Windows registry unless they patch winreg."""
 from __future__ import annotations
 
+import platform
 import re
 import sys
 import unittest
@@ -57,6 +58,10 @@ class RegistryGuardTests(unittest.TestCase):
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, path)
         with self.assertRaises(RegistryGuardError):  # a look-alike prefix is not the root
             winreg.OpenKey(winreg.HKEY_CURRENT_USER, TEST_REGISTRY_ROOT + "Evil")
+
+    def test_the_computers_name_is_known_before_the_guard(self) -> None:
+        with mock.patch.object(platform, "win32_ver", side_effect=RegistryGuardError("asked again")):
+            self.assertIsInstance(platform.node() + platform.system(), str)
 
     def test_a_patched_call_replaces_the_guard(self) -> None:
         import winreg

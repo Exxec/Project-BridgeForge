@@ -53,6 +53,7 @@ PASSED, FAILED, SKIPPED, STOPPED = "PASSED", "FAILED", "SKIPPED", "STOPPED"
 NOT_ASKED = "not asked for (--record)"
 PAUSED_TEXT = b"live testing is paused"  # how `pause.refusal` begins: the harness did not start the game
 LOCK_FOLDER, OWED_FILE = "live-run-queue", "owed.json"
+KNOWN_FILE, KNOWN_KEPT = "queues.json", 30  # where the last queues of this machine wrote, for `morning-report`
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 _GATE_STOPS = {idle_gate.PAUSED: "live testing is paused", idle_gate.NOT_IDLE: "the computer was not free in time"}
 
@@ -293,9 +294,27 @@ def _outcome(code: int | None, minutes: float) -> str:
     return f"stopped after {minutes:g} minutes" if code is None else f"exit code {code}"
 
 
-def _needs_a_look(row: dict, record: bool) -> bool:
+def needs_a_look(row: dict, record: bool) -> bool:
     fine = ("done",) if record else ("done", NOT_ASKED)  # a pass from before --record was given is not recorded later: the rig has changed since
     return row["result"] != PASSED or row.get("put_back", "done") != "done" or row.get("when_passed", "done") not in fine
+
+
+def checkpoint_of(out: Path) -> Path:
+    return out.with_name(f"{out.stem}.partial.jsonl")
+
+
+def remembered_queues(folder: Path) -> list[Path]:
+    """The result files of this machine's last queues, newest first."""
+    try:
+        known = json.loads((folder / KNOWN_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []  # no queue yet, or a file cut short: the next queue writes it anew, and `morning-report --queue-result` names one by hand
+    return [Path(name) for name in known if isinstance(name, str)] if isinstance(known, list) else []
+
+
+def _remember(folder: Path, out: Path) -> None:
+    others = [str(path) for path in remembered_queues(folder) if path != out]
+    atomic_write_json(folder / KNOWN_FILE, [str(out), *others][:KNOWN_KEPT])
 
 
 def _refuse_owed(owed: Path, out: Path) -> None:
@@ -322,7 +341,7 @@ def run_queue(plan: Path, out: Path, *, record: bool = False, quiet: bool = Fals
     """Play the plan's runs in order and write the summary to `out`. A finished queue is not played again under the same `out`."""
     (rig, runs), out = read_plan(plan), Path(out).resolve()
     folder = (state if state is not None else machine_dir()) / LOCK_FOLDER
-    unfinished = out.with_name(f"{out.stem}.partial.jsonl")
+    unfinished = checkpoint_of(out)
     if out.exists() and not unfinished.exists():
         raise ValueError(f"{out} is the result of a finished queue; write to another file")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -331,6 +350,7 @@ def run_queue(plan: Path, out: Path, *, record: bool = False, quiet: bool = Fals
     with _only_queue(folder), Checkpoint(unfinished, {"command": "live run-queue"}) as checkpoint:
         _refuse_owed(folder / OWED_FILE, out)
         _refuse_changed(runs, checkpoint.done)
+        _remember(folder, out)
         queue = _Queue(checkpoint, out, rig, folder / OWED_FILE, record, gate or (lambda: idle_gate.wait(12, 300, queued=lambda: False)), runner, running, sleep)
         for number, run in enumerate(runs, 1):
             row, started = checkpoint.get(run["id"]), None
@@ -349,7 +369,7 @@ def run_queue(plan: Path, out: Path, *, record: bool = False, quiet: bool = Fals
             if stopped:
                 break
         result = {"mode": "LIVE_RUN_QUEUE", "record": record, "runs": list(rows.values()), "stopped": stopped,
-                  "not_played": [run["id"] for run in runs if run["id"] not in rows], "attention": [row for row in rows.values() if _needs_a_look(row, record)]}
+                  "not_played": [run["id"] for run in runs if run["id"] not in rows], "attention": [row for row in rows.values() if needs_a_look(row, record)]}
         atomic_write_json(out, result, indent=2)
         if not stopped:
             checkpoint.finish()

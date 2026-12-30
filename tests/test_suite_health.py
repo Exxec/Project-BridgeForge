@@ -52,11 +52,16 @@ class JudgeTests(unittest.TestCase):
 
 
 class HealthTests(unittest.TestCase):
-    def _health(self, *, head: str = "a" * 40, runs=None, tagged=None, waiting=(), pulls=(), fail: str = "", roadmap: str = "**1. A (S)**\n- 1.1 (S) **Work.** Text.\n  Status: OPEN\n") -> dict:
+    def _health(self, *, head: str = "a" * 40, runs=None, tagged=None, waiting=(), pulls=(), fail: str = "", roadmap: str = "**1. A (S)**\n- 1.1 (S) **Work.** Text.\n  Status: OPEN\n",
+                target: str | None = None, checked: object = None) -> dict:
         def runner(command):
             text = " ".join(command)
             if fail and fail in text:
                 return SimpleNamespace(returncode=1, stdout="", stderr="HTTP 503")
+            if "/contents/bridgeforge-pins/target-build.json" in text:
+                if checked is None:
+                    return SimpleNamespace(returncode=1, stdout='{"message": "Not Found"}', stderr="gh: Not Found (HTTP 404)")
+                return SimpleNamespace(returncode=0, stdout=json.dumps(checked), stderr="")
             if "pr list" in text:
                 answer: object = list(pulls)
             elif "/tags?" in text:
@@ -78,7 +83,7 @@ class HealthTests(unittest.TestCase):
         with resolved_temp_dir() as folder:
             path = Path(folder) / "ROADMAP.md"
             _write(path, roadmap)
-            return health(runner, ("o/a", "o/b"), path, NOW)
+            return health(runner, ("o/a", "o/b"), path, NOW, target)
 
     def test_all_green_is_healthy(self) -> None:
         self.assertEqual("HEALTHY", self._health()["verdict"])
@@ -113,6 +118,27 @@ class HealthTests(unittest.TestCase):
         report = self._health(roadmap=roadmap, pulls=[{"number": 7, "state": "MERGED", "title": "x", "headRefOid": "d" * 40}])
         self.assertEqual(1, len(report["roadmap"]["disagree"]))
         self.assertEqual("LOOK", report["verdict"])
+
+    def _target(self, checked: object, target: str | None = "1.0-RC2", **options) -> tuple[str, list[str]]:
+        report = self._health(target=target, checked=checked, **options)
+        return report["verdict"], [f"{row['outcome']} {row['why']}" for row in report["repos"][0]["rows"] if row["workflow"] == "target build"]
+
+    def test_a_project_on_the_target_behind_it_and_one_that_says_nothing(self) -> None:
+        self.assertEqual(("HEALTHY", []), self._target({"build": "1.0-RC2", "checked": "2026-12-20"}))
+        self.assertEqual(("LOOK", ["BEHIND last checked against 1.0-RC1 on 2026-11-02; the target is 1.0-RC2"]), self._target({"build": "1.0-RC1", "checked": "2026-11-02"}))
+        verdict, rows = self._target(None)
+        self.assertEqual(("LOOK", 1), (verdict, len(rows)))
+        self.assertIn("NOT_CHECKED it does not say which build", rows[0])
+
+    def test_a_target_file_without_a_build_is_named(self) -> None:
+        for broken in ({}, {"build": 3}, ["1.0-RC2"]):
+            self.assertIn("names no build", self._target(broken)[1][0])
+
+    def test_a_target_file_that_cannot_be_read_is_not_a_missing_one(self) -> None:
+        self.assertEqual("INCOMPLETE", self._health(target="1.0-RC2", fail="/contents/")["verdict"])
+
+    def test_without_a_target_nobody_is_asked(self) -> None:
+        self.assertEqual(("HEALTHY", []), self._target(None, target=None))
 
     def test_pull_requests_that_cannot_be_read_leave_it_incomplete(self) -> None:
         self.assertEqual("INCOMPLETE", self._health(fail="--state all")["verdict"])

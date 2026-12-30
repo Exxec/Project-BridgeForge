@@ -19,7 +19,7 @@ from bridgeforge.regress import _attention, _judge_row
 from bridgeforge.rig import rig_prefs
 from bridgeforge.rig.rig_doctor import _check_real_install_saves_untouched
 from bridgeforge.rig.rig_reset import apply_reset, plan_reset
-from bridgeforge.run_manifest import ManifestError, _milestones, prepare_run
+from bridgeforge.run_manifest import ManifestError, milestones_of, prepare_run
 from tests.bound_runs import COMBAT, COMBAT_DEFINED, bound_run
 from tests.support import resolved_temp_dir
 from tests.test_group_accept import OK, PREFIX, _Fixture
@@ -39,7 +39,7 @@ class RecordTests(unittest.TestCase):
         for lines, fought in (([COMBAT_DEFINED], False), ([COMBAT_DEFINED, COMBAT.splitlines()[1]], False), ([COMBAT], True)):
             log = self.root / "x.stdout.log"
             log.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            self.assertEqual(fought, _milestones(log, None)["combat"], lines)
+            self.assertEqual(fought, milestones_of(log, None)["combat"], lines)
 
     def test_accept_stops_when_a_planned_round_never_started(self) -> None:
         def record(second_round: bool) -> dict:
