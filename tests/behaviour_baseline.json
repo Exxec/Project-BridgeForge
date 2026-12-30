@@ -1,6 +1,9 @@
 {
  "about": "What no test touched when tests/behaviour_map.py was made (ROADMAP-3 114.1). The lists may only become shorter, and `systems` must all have been run; `boundaries` names the programs BridgeForge starts and what it asks of them.",
- "systems": ["linux", "win32"],
+ "systems": [
+  "linux",
+  "win32"
+ ],
  "boundaries": {
   "gh": "GitHub's runs, pull requests and releases; the tests answer from texts",
   "git": "commits, worktrees and clones",
@@ -12,9 +15,1986 @@
   "taskkill": "ending a game that hangs",
   "tasklist": "whether a game runs"
  },
- "commands_never_run": [],
- "commands_that_never_fail": [],
- "commands_that_never_work": [],
- "tests_without_a_check": [],
- "unreached_refusals": {}
+ "commands_never_run": [
+  "api how",
+  "apply",
+  "archaeology",
+  "atlas precision",
+  "baseline-stats",
+  "battle-scenario put-back",
+  "behavior-decide",
+  "behavior-diff",
+  "behavior-map",
+  "build-input-manifest",
+  "build-plan",
+  "build-probe-mod",
+  "bump-version",
+  "bytecode-apply",
+  "bytecode-plan",
+  "campaign-identity-inventory",
+  "case-exchange export",
+  "close",
+  "compile-feedback",
+  "conflicts",
+  "corpus-compare",
+  "cross-mod-analyze",
+  "declare-providers",
+  "decompile-jar",
+  "delegate-method",
+  "dependency-substitutes",
+  "descriptions apply",
+  "descriptions draft",
+  "descriptions sheet",
+  "docs-index",
+  "doctor",
+  "dossier",
+  "escalation apply",
+  "escalation queue",
+  "escalation review",
+  "escalation triage",
+  "expect add",
+  "expect approve",
+  "expect retire",
+  "export-patch",
+  "failures list",
+  "findings-diff",
+  "gene bank alleles",
+  "gene bank licences",
+  "gene bank lineage",
+  "gene bank lineage-scan",
+  "gene bank list",
+  "gene bank put",
+  "gene bank put-plan",
+  "gene bank rebuild",
+  "gene boot evaluate",
+  "gene boot stage",
+  "gene compose",
+  "gene contract",
+  "gene prove-set",
+  "gene sisters",
+  "gene trace",
+  "hypotheses",
+  "inspect",
+  "integration-scenarios",
+  "jar-packets",
+  "java-matrix discover",
+  "java-matrix run",
+  "java-matrix setup",
+  "library-api-match",
+  "live free-hours",
+  "live go-now",
+  "live hold",
+  "live pause",
+  "live resume",
+  "live status",
+  "live wait",
+  "local-kit build",
+  "lookup",
+  "migration-pack-candidate",
+  "mod-changelog add",
+  "mod-changelog seed",
+  "mods-compat",
+  "novelty",
+  "obf-relink",
+  "opportunities",
+  "package-jar",
+  "packs",
+  "patch-jar-class",
+  "pipeline",
+  "plan",
+  "pr-runs",
+  "probe-baseline",
+  "probe-group bisect",
+  "probe-group duel",
+  "probe-group install",
+  "probe-group regress",
+  "probe-group report",
+  "probe-group smoke",
+  "provenance",
+  "provider-index build",
+  "rebuild-jar",
+  "recipe-trial",
+  "release",
+  "release-behavior-evaluate",
+  "release-evaluate",
+  "release-lineage",
+  "renamed-ids",
+  "restore-from-done",
+  "retarget",
+  "review-bundle",
+  "revise finalize",
+  "revise migration",
+  "revise prepare",
+  "revise status",
+  "revival-report-draft",
+  "revive-batch finish",
+  "revive-batch start",
+  "revive-queue",
+  "revive-review",
+  "rig-doctor",
+  "rig-reset",
+  "rig-up",
+  "risk-register",
+  "rollback",
+  "run-manifest prepare",
+  "run-manifest release",
+  "runtime-profile",
+  "runtime-smoke",
+  "save-baseline",
+  "save-content",
+  "save-diff",
+  "save-format-survey",
+  "save-growth",
+  "save-inspect",
+  "save-provenance",
+  "save-removal",
+  "save-risk",
+  "save-scripts",
+  "save-snapshot list",
+  "save-snapshot restore",
+  "save-snapshot tag",
+  "save-summary",
+  "scenario list",
+  "scenario plan",
+  "sibling-assets",
+  "soak-report",
+  "source-authority",
+  "src-to-jar",
+  "substitution-proposals",
+  "suite-health",
+  "suite-review gaps",
+  "suite-review settle",
+  "target export",
+  "target set",
+  "target show",
+  "target-bump",
+  "translate-apply",
+  "translate-tm",
+  "vanilla-migration",
+  "who-locks",
+  "working-tree-layout"
+ ],
+ "commands_that_never_fail": [
+  "archive-stage",
+  "atlas libraries",
+  "atlas migrations",
+  "atlas outcome",
+  "atlas runtime",
+  "atlas save-risk",
+  "boot-test",
+  "bootstrap",
+  "carry-records",
+  "case capture",
+  "case finalize",
+  "case prepare",
+  "case prepare-run",
+  "case-exchange import",
+  "case-exchange requirements",
+  "case-exchange summary",
+  "decision template",
+  "dependency-graph",
+  "duplication-audit",
+  "escalation list",
+  "escalation prune",
+  "escalation show",
+  "failures add",
+  "gene census",
+  "gene prove",
+  "java-matrix describe-log",
+  "java-matrix instances",
+  "live-ledger",
+  "migrate-inventory",
+  "owner-inbox answer",
+  "owner-inbox ask",
+  "probe-config",
+  "probe-group plan",
+  "promote",
+  "ready-list",
+  "release-policy show",
+  "relocate",
+  "rig-create",
+  "roadmap-archive-done",
+  "roadmap-status prune-baseline",
+  "roadmap-status show",
+  "save-upgrade plan",
+  "scan",
+  "state-snapshot",
+  "test-plan",
+  "value-proposals",
+  "workspace",
+  "worktree preview",
+  "worktree take"
+ ],
+ "commands_that_never_work": [
+  "accept",
+  "atlas sweep",
+  "audit-explain",
+  "audit-shipped",
+  "bytecode-diff",
+  "bytecode-inspect",
+  "campaign-identity-check",
+  "case qualify",
+  "check-impact",
+  "compile",
+  "compile-check",
+  "corpus-audit",
+  "coverage",
+  "dependency-api-check",
+  "env-check",
+  "escalation accept",
+  "escalation rule",
+  "expect check",
+  "failures verify",
+  "gates lint",
+  "gene bank verify",
+  "gene collisions",
+  "gene impact",
+  "gene insert",
+  "gene verify-edit",
+  "library-api-inventory",
+  "local-kit verify",
+  "patch-jar-sources",
+  "port-interfaces",
+  "preset-check",
+  "probe-group class-rule",
+  "probe-group live",
+  "relink",
+  "revival-audit",
+  "run-manifest check",
+  "save-compat",
+  "save-doctor",
+  "save-removal-plan",
+  "scenario check",
+  "shadow-triage",
+  "suite-finish",
+  "suite-review record",
+  "suite-review status",
+  "suite-skills",
+  "suite-sync",
+  "translate-batch",
+  "translate-check"
+ ],
+ "tests_without_a_check": [
+  "test_cli_output_encoding.ReconfigureStreamsForPipesTests.test_default_targets_real_sys_stdout_and_stderr",
+  "test_test_guard.KnownFailureTests.test_the_known_failures_file_names_a_reason_and_an_expiry_for_every_entry",
+  "test_test_shards._Case.runTest"
+ ],
+ "unreached_refusals": {
+  "bridgeforge/__main__.py": [
+   "<module>: raise SystemExit(main())"
+  ],
+  "bridgeforge/api_how.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/archive.py": [
+   "_archive_mod: raise ArchiveError(f'{workspace} has no working/mod_info.json.')",
+   "_archive_mod: raise ArchiveError(f'refusing to replace {target}: it is not directly inside {done_resolved}.')"
+  ],
+  "bridgeforge/archive_intake.py": [
+   "stage_zip_archive: raise ValueError('Archive staging is blocked by preflight extraction hazards.')",
+   "stage_zip_archive: raise ValueError(\"Archive staging destination must not be the archive's containing directory.\")",
+   "stage_zip_archive: raise ValueError('Selected archive mod root is not a preflight candidate.')",
+   "stage_zip_archive: raise ValueError('Archive stage manifest must be outside the staged destination and must not replace"
+  ],
+  "bridgeforge/archive_unpack.py": [
+   "_run: raise ValueError(f'7-Zip did not finish in {TIMEOUT_SECONDS} s') from exc",
+   "_zip_folder: raise ValueError(f\"it holds links, which intake never follows: {', '.join(links[:4])}\")",
+   "as_zip: raise ValueError(f'no file {archive}')"
+  ],
+  "bridgeforge/atlas/atlas.py": [
+   "connect: raise AtlasError(f'{db} cannot be opened ({exc})') from exc",
+   "default_vanilla: raise AtlasError(f'the target core {core} is not a starsector-core folder with data/config/settings."
+  ],
+  "bridgeforge/atlas/atlas_links.py": [
+   "_cores: raise AtlasError(f'{core} is not a starsector-core folder (no starfarer.api.jar)')"
+  ],
+  "bridgeforge/atlas/atlas_migrations.py": [
+   "run_migrations: raise ValueError('give both --old-api and --new-api, or neither')",
+   "run_migrations: raise ValueError('--pairs-installed needs --installed MODS_DIR')",
+   "run_migrations: raise ValueError('give OLD_DIR NEW_DIR, --pairs-from QUEUE, --pairs-json FILE or --pairs-installed Q"
+  ],
+  "bridgeforge/atlas/atlas_predictions.py": [
+   "_entries: raise LedgerError(f'{path} has no list of predictions, so nothing is read from it or written to it')"
+  ],
+  "bridgeforge/atlas/atlas_report.py": [
+   "run_cli: raise AtlasError(f\"none of the pack's mods is indexed ({len(missing)} id(s) missing)\")",
+   "run_cli: raise AtlasError(f'no indexed mod belongs to group {args.against!r}')"
+  ],
+  "bridgeforge/atlas/atlas_sweep.py": [
+   "read_pack: raise AtlasError(f'cannot read the pack file {path}: {exc}') from exc"
+  ],
+  "bridgeforge/automation.py": [
+   "_table: raise ValueError(f\"automation_tiers.json: '{key}' has unknown tier '{tier}'\")"
+  ],
+  "bridgeforge/balance_record.py": [
+   "read_targets: raise BalanceError(f'{path}: cannot read the target file: {error}') from error",
+   "record_path: raise BalanceError(f'{path} exists and is not this record; it is not replaced')"
+  ],
+  "bridgeforge/baseline_accept_finding.py": [
+   "accept_selected: raise ValueError('give at least one SELECTOR: FINDING_ID[:FILE_PART[:EVIDENCE_PART]].')"
+  ],
+  "bridgeforge/baseline_audit.py": [
+   "accept_workspace: raise ValueError(f'{workspace} has no baseline to accept')"
+  ],
+  "bridgeforge/behavior_comparison.py": [
+   "_vector: raise ValueError('Observed named probe assertions are unavailable')",
+   "_approval: raise ValueError('Deviation decision exceeds 1 MiB')",
+   "_approval: raise ValueError('Deviation authority changed during evaluation')",
+   "_mod_id: raise ValueError('Comparison subject mod identity is unavailable')",
+   "compare_behavior_scenarios: raise ValueError('No observed difference to approve')",
+   "compare_behavior_scenarios: raise ValueError('Scenario comparison engine changed during evaluation')",
+   "compare_behavior_scenarios: raise ValueError('Deviation authority changed before publication')"
+  ],
+  "bridgeforge/behavior_discovery.py": [
+   "_resolved_directory: raise DiscoveryError(f'{label} is not a directory: {result}')",
+   "_load_save_aliases: raise DiscoveryError(f'save-alias evidence does not exist: {resolved}')",
+   "_load_object: raise DiscoveryError(f'{label} must contain a JSON object')",
+   "build_behavior_model: raise DiscoveryError('unsupported architecture schema_version')",
+   "write_behavior_model: raise DiscoveryError('D1 output must be outside the selected mod directory')"
+  ],
+  "bridgeforge/behavior_evaluation.py": [
+   "_normalized_observations: raise DiscoveryError('observation input must be a list or an object with an observations list')",
+   "_normalized_observations: raise DiscoveryError(f'observation {index} must be an object')",
+   "_normalized_observations: raise DiscoveryError(f'observation {index} requires non-empty observation and subject')",
+   "_normalized_observations: raise DiscoveryError(f'observation {index} requires fields or field/value')",
+   "build_probe_baseline: raise DiscoveryError('build and scenario must be non-empty')",
+   "build_probe_baseline: raise DiscoveryError(f'observation input does not exist: {path}')",
+   "build_save_baseline: raise DiscoveryError('build and scenario must be non-empty')",
+   "synthesize_tests: raise DiscoveryError('hypotheses file has an unsupported schema or no hypotheses list')",
+   "add_expected_change: raise DiscoveryError('expected-change id must match EXP-<MOD>-nnn')",
+   "add_expected_change: raise DiscoveryError(f'invalid expected-change layer: {layer}')",
+   "add_expected_change: raise DiscoveryError(f'{matcher_kind} matcher requires --from and --to')",
+   "add_expected_change: raise DiscoveryError('renamed matcher requires --old and --new')",
+   "add_expected_change: raise DiscoveryError(f'invalid expected-change matcher: {matcher_kind}')",
+   "add_expected_change: raise DiscoveryError('expected-changes file must contain a JSON object')",
+   "add_expected_change: raise DiscoveryError(f\"mod id mismatch: file has {payload.get('mod_id')!r}, command supplied {mod_id",
+   "add_expected_change: raise DiscoveryError('expected-changes changes must be a list')",
+   "add_expected_change: raise DiscoveryError(f'expected-change id already exists: {change_id}')",
+   "update_expected_change_status: raise DiscoveryError(f'unsupported expected-change transition: {status}')",
+   "update_expected_change_status: raise DiscoveryError('expected-changes file must contain a changes list')",
+   "update_expected_change_status: raise DiscoveryError(f'expected exactly one entry for {change_id}; found {len(matches)}')",
+   "update_expected_change_status: raise DiscoveryError(f\"only a PROPOSED entry can be approved; {change_id} is {entry.get('status')}\")",
+   "update_expected_change_status: raise DiscoveryError('approving an expected change requires an approval date')",
+   "update_expected_change_status: raise DiscoveryError('retiring an expected change requires --why')",
+   "_flat_observations: raise DiscoveryError(f'duplicate observation field: {key}')",
+   "behavior_diff: raise DiscoveryError(f'{label} baseline has an unsupported schema or mode')",
+   "behavior_diff: raise DiscoveryError('static map diff requires both before_map_path and after_map_path')",
+   "behavior_diff: raise DiscoveryError('architecture map has an unsupported schema_version')",
+   "evaluate_behavior_release: raise DiscoveryError('behavior diff has an unsupported schema_version')",
+   "evaluate_behavior_release: raise DiscoveryError('risks file has an unsupported schema or no risks list')",
+   "evaluate_behavior_release: raise DiscoveryError('unknowns file has an unsupported schema or no unknowns list')",
+   "apply_behavior_decisions: raise DiscoveryError('decisions file needs schema_version 1 and a decisions list')",
+   "apply_behavior_decisions: raise DiscoveryError(f\"{where}: 'on' must be YYYY-MM-DD\")",
+   "apply_behavior_decisions: raise DiscoveryError(f'{where}: select needs only keys from {sorted(_DECISION_SELECTORS)}')",
+   "apply_behavior_decisions: raise DiscoveryError(f'{where}: applies_to must be unknowns and/or risks')",
+   "build_coverage: raise DiscoveryError('behavior map has an unsupported schema or no behaviors list')",
+   "build_coverage: raise DiscoveryError('baseline has an unsupported schema or mode')",
+   "build_coverage: raise DiscoveryError('behavior diff has an unsupported schema_version')",
+   "build_coverage: raise DiscoveryError('tests file has an unsupported schema or no tests list')",
+   "build_coverage: raise DiscoveryError('unknowns file has an unsupported schema or no unknowns list')"
+  ],
+  "bridgeforge/behavior_obligations.py": [
+   "plan_behavior_obligations: raise ValueError('Behavior core must be a bound physical tree')",
+   "plan_behavior_obligations: raise ValueError('Behavior providers must be bound physical trees')"
+  ],
+  "bridgeforge/behavior_observations.py": [
+   "_definition: raise ValueError('Invalid behavior scenario name')",
+   "_definition: raise ValueError('Unsupported behavior scenario definition/family')",
+   "_definition: raise ValueError('Unsupported probe assertion fields')",
+   "observe_behavior_scenario: raise ValueError('Scenario subject does not match candidate mod')",
+   "observe_behavior_scenario: raise ValueError('Scenario mod declarations must be lists')",
+   "observe_behavior_scenario: raise ValueError('Scenario enabled mod declaration differs from runtime')"
+  ],
+  "bridgeforge/build.py": [
+   "read_jdk: raise ValueError(f'JDK release metadata not found: {release}')",
+   "run_compile: raise ValueError('Configured JDK compiler is unavailable. Create a build plan with a complete JDK.')",
+   "run_compile: raise ValueError('Build output must remain inside the workspace.') from exc",
+   "run_compile: raise ValueError('Build profile contains no Java source files.')",
+   "package_compiled_jar: raise ValueError('Successful workspace compilation is required before packaging a JAR.')",
+   "package_compiled_jar: raise ValueError('Packaging requires an existing working-copy JAR.')",
+   "package_compiled_jar: raise ValueError('Compilation produced no class files to package.')",
+   "package_compiled_jar: raise ValueError('Packaged JAR output must differ from the working-copy input JAR.')",
+   "package_compiled_jar: raise ValueError('Packaging requires a readable JAR/ZIP archive.') from exc",
+   "compile_feedback: raise ValueError('No compile result found. Run `bridgeforge compile` first.')"
+  ],
+  "bridgeforge/build_inputs.py": [
+   "build_input_manifest: raise ValueError('Selected source root is not a non-generated Java source candidate.')",
+   "write_build_input_manifest: raise ValueError('Build-input manifest must not be written inside the input mod directory.')"
+  ],
+  "bridgeforge/build_tag.py": [
+   "_find_mod_info: raise BuildTagError(f'{root} is not an existing directory.')",
+   "build_tag: raise BuildTagError(f'{mod_info_path} could not be read: {exc}') from exc",
+   "build_tag: raise BuildTagError(f'{mod_info_path} is not valid UTF-8: {exc}') from exc",
+   "build_tag: raise BuildTagError(f'Edited mod_info.json failed to re-parse: {exc}') from exc",
+   "build_tag: raise BuildTagError('Edited mod_info.json did not parse back to a JSON object.')",
+   "build_tag: raise BuildTagError(\"Edited mod_info.json's name did not round-trip to the expected value.\")",
+   "build_tag: raise BuildTagError(\"Edited mod_info.json's version did not round-trip to the expected value.\")",
+   "_current_build: raise BuildTagError(f'{mod_info_path} could not be read: {exc}') from exc"
+  ],
+  "bridgeforge/bytecode/bytecode.py": [
+   "_run: raise BytecodeUnavailable(f'Could not start the JDK ({exc}); no JDK was found in the rig, JAVA_HOME ",
+   "_asm: raise BytecodeUnavailable('Pinned ASM dependency is missing or has an unexpected SHA-256.')",
+   "_compiled.compile_into: raise BytecodeUnavailable((done.stderr or done.stdout).strip()) (on one line with its condition: coverage cannot tell)",
+   "inspect_bytecode: raise ValueError('Bytecode inspection requires one or more existing .class or .jar files.')",
+   "inspect_bytecode: raise BytecodeUnavailable((done.stderr or done.stdout).strip()) (on one line with its condition: coverage cannot tell)",
+   "inspect_bytecode: raise BytecodeUnavailable('Bytecode helper returned an unsupported protocol response.') (on one line with its condition: coverage cannot tell)",
+   "append_constant_argument: raise ValueError('append_constant_argument needs an existing .class input and a different output pat",
+   "append_constant_argument: raise BytecodeUnavailable((done.stderr or done.stdout).strip()) (on one line with its condition: coverage cannot tell)",
+   "rename_method_call: raise ValueError('rename_method_call needs an existing .class input and a different output path.')",
+   "rename_method_call: raise ValueError('The new name is a plain Java identifier other than the old one.')",
+   "rename_method_call: raise BytecodeUnavailable((done.stderr or done.stdout).strip()) (on one line with its condition: coverage cannot tell)",
+   "relink_return_type: raise ValueError('relink_return_type needs an existing .class input and a different output path.')",
+   "relink_return_type: raise BytecodeUnavailable((done.stderr or done.stdout).strip()) (on one line with its condition: coverage cannot tell)",
+   "rewrite_class: raise ValueError('Bytecode rewrite currently requires an existing .class input.') (on one line with its condition: coverage cannot tell)",
+   "rewrite_class: raise ValueError('Bytecode output must differ from input; in-place replacement is forbidden.') (on one line with its condition: coverage cannot tell)",
+   "rewrite_class: raise ValueError('Class remaps require only an exact type opcode.')",
+   "rewrite_class: raise ValueError('Only exact same-descriptor method/field remaps are application-enabled.')",
+   "rewrite_class: raise BytecodeUnavailable((done.stderr or done.stdout).strip()) (on one line with its condition: coverage cannot tell)"
+  ],
+  "bridgeforge/bytecode/bytecode_rules.py": [
+   "load_bytecode_rules: raise ValueError('unsupported bytecode rule schema')",
+   "load_bytecode_rules: raise ValueError(f'Invalid bytecode rule pack {path}: {exc}') from exc",
+   "load_bytecode_rules: raise ValueError(f'Bytecode rule {rule.id} is not an allowed review-only remap.')",
+   "load_bytecode_rules: raise ValueError(f'Bytecode rule {rule.id} has invalid exact-match constraints.')",
+   "load_bytecode_rules: raise ValueError(f'Bytecode rule {rule.id} has an invalid target SHA-256.')",
+   "load_bytecode_rules: raise ValueError(f'Bytecode rule {rule.id} must specify only an exact type opcode.')",
+   "load_bytecode_rules: raise ValueError(f'Bytecode rule {rule.id} must retain an exact descriptor and specify name, opcode,",
+   "load_bytecode_rules: raise ValueError(f'Bytecode rule {rule.id} requires verified evidence: ' + ', '.join(sorted(required",
+   "load_bytecode_rules: raise ValueError('Duplicate bytecode rule IDs')",
+   "apply_bytecode_class: raise ValueError('Bytecode output must differ from input; in-place replacement is forbidden.') (on one line with its condition: coverage cannot tell)",
+   "apply_bytecode_class: raise ValueError('No approved bytecode rules matched this class exactly.') (on one line with its condition: coverage cannot tell)",
+   "apply_bytecode_class: raise ValueError('Bytecode rewrite changed an unexpected class set.')",
+   "apply_bytecode_class: raise ValueError('Bytecode rewrite violated a structural invariant; output was discarded.')",
+   "apply_bytecode_jar: raise ValueError('Bytecode JAR output must be a distinct .jar path.') (on one line with its condition: coverage cannot tell)",
+   "apply_bytecode_jar: raise ValueError('No approved bytecode rules matched this JAR exactly.') (on one line with its condition: coverage cannot tell)",
+   "apply_bytecode_jar: raise ValueError('Bytecode JAR rewrite changed an unselected archive member.')",
+   "apply_bytecode_jar: raise ValueError('Bytecode JAR rewrite changed an unexpected class set.')",
+   "apply_bytecode_jar: raise ValueError('Bytecode JAR rewrite violated a structural invariant; output was discarded.')"
+  ],
+  "bridgeforge/bytecode/class_code.py": [
+   "_listings: raise ClassCodeError(f'a class cannot be read: {exc}') from exc"
+  ],
+  "bridgeforge/bytecode/helper_cache.py": [
+   "build_helper: raise unavailable(f'Could not build the helper in {folder} ({exc}); remove it, {_ELSEWHERE}.') from "
+  ],
+  "bridgeforge/bytecode/jar_audit.py": [
+   "parse_constant_pool: raise ClassFileError(f'Unsupported constant-pool tag {tag}.')",
+   "parse_constant_pool: raise ClassFileError(f'Truncated or malformed constant pool: {exc}') from exc",
+   "_load_original_classes: raise ValueError(f'{original} is not an existing .jar file or a .zip archive containing one.')"
+  ],
+  "bridgeforge/bytecode/jar_batch.py": [
+   "source_text: raise SourceTextError(f'{Path(path).name} is neither UTF-8 nor cp1252 text; save it as UTF-8 first')",
+   "port_interfaces: raise SourceTextError('no source')",
+   "port_interfaces: raise SourceTextError('no source')"
+  ],
+  "bridgeforge/bytecode/jar_patch.py": [
+   "patch_jar_classes: raise JarPatchError(f'{jar_path} is not a file.')",
+   "patch_jar_classes: raise JarPatchError('Missing sources: ' + ', '.join(missing))",
+   "patch_jar_classes: raise JarPatchError('No JDK found (checked --jdk, In operation/_rig/jdk-*, JAVA_HOME, PATH).')"
+  ],
+  "bridgeforge/bytecode/java_ast.py": [
+   "utf16_offset_to_index: raise ValueError(f'Invalid UTF-16 source offset: {offset}')",
+   "_ensure_helper.compile_into: raise AstUnavailable((completed.stderr or completed.stdout or 'javac unavailable').strip())",
+   "_analyze: raise AstUnavailable((completed.stderr or completed.stdout or 'Java AST helper failed').strip())",
+   "_analyze: raise AstUnavailable(f'Java AST helper emitted an unknown fact type: {kind}')"
+  ],
+  "bridgeforge/bytecode/java_matrix.py": [
+   "write_launcher_files: raise ValueError(f\"{source} not found; the Fast Rendering launcher needs fr.vmparams in the install'",
+   "_write_miko_args: raise ValueError(f\"{source} not found; the miko launcher mirrors the owner's {MIKO_ARGS}\")"
+  ],
+  "bridgeforge/bytecode/java_toolchain.py": [
+   "assemble_classpath: raise JavaToolchainError(f'{core} is not an existing directory; is this a starsector-core path?')"
+  ],
+  "bridgeforge/bytecode/obf_model.py": [
+   "parse_model: raise ClassFormatError(str(exc)) from exc",
+   "_parse_model: raise ClassFormatError('not a class file')",
+   "load_core: raise FileNotFoundError(f\"{root} holds none of {', '.join(OBF_JARS)}: not a starsector-core folder\")"
+  ],
+  "bridgeforge/bytecode/obf_rewrite.py": [
+   "_Pool.text: raise ClassFormatError(f'pool entry {index} is not Utf8')",
+   "_Pool.encode: raise ClassFormatError('the rewritten constant pool would exceed 65535 entries')",
+   "rewrite_class_bytes: raise ClassFormatError('not a class file')",
+   "rewrite_class_bytes: raise ClassFormatError(str(exc)) from exc",
+   "describe: raise ClassFormatError('not a class file')"
+  ],
+  "bridgeforge/bytecode/src_to_jar.py": [
+   "_jar_classes: raise SrcToJarError(f\"Cannot read every class of the jar, so nothing is proved: {'; '.join(unread[:3",
+   "_jdk: raise SrcToJarError('No JDK found (checked --jdk, In operation/_rig/jdk-*, JAVA_HOME, PATH).')",
+   "_reproduction_problems: raise SrcToJarError(str(exc)) from exc",
+   "confirm_built: raise SrcToJarError(f'{jar} is not a file.')",
+   "src_to_jar: raise SrcToJarError(f'{working / jar_rel} is not a file.')"
+  ],
+  "bridgeforge/carry_records.py": [
+   "_read_json: raise ValueError(f'{path} holds no JSON object; mend it first, nothing was carried')",
+   "_entries: raise ValueError(f'{path}: `{key}` is no list; mend it first, nothing was carried')",
+   "carry_records: raise ValueError(f'{ws} is not a workspace (no working/ folder)')",
+   "carry_records: raise ValueError('carry-records needs two different workspaces')",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/case_evidence.py": [
+   "main: raise ValueError('Worker requires request and response paths')",
+   "<module>: raise SystemExit(main())"
+  ],
+  "bridgeforge/case_exchange.py": [
+   "_validate: raise ValueError('Unsupported case exchange fields')",
+   "_validate: raise ValueError('Exchange subject/profile mismatch')",
+   "_validate: raise ValueError('Expected explicit historical receipt records')",
+   "_validate: raise ValueError('Historical receipt belongs to another subject')",
+   "read_exchange: raise ValueError('Case exchange exceeds the 64 MiB metadata limit')",
+   "export_private_case: raise ValueError('Export never overwrites an existing metadata file')",
+   "export_private_case: raise ValueError('Export requires current candidate inputs')",
+   "export_private_case: raise ValueError('Case changed during export; retry after its writers stop')",
+   "import_private_case: raise ValueError('Restored workspace layout differs; an explicit layout migration is required')",
+   "import_private_case: raise ValueError('Imported identity must differ from historical source')",
+   "import_private_case: raise ValueError('Historical exchange identity collision')",
+   "import_private_case: raise ValueError('Restored input changed while rebinding; no qualification was performed')"
+  ],
+  "bridgeforge/case_identity.py": [
+   "validate_record: raise ValueError('Missing/unsupported record envelope')",
+   "_stable_digest: raise ValueError(f'Not a regular evidence/input file: {path}')",
+   "tree_files: raise ValueError(f'Input tree is missing: {root}')",
+   "tree_files.walk_error: raise ValueError(f'Cannot enumerate input tree: {exc}') from exc",
+   "tree_files: raise ValueError(f'Case-colliding input paths: {relative}')",
+   "tree_files: raise ValueError(f'Non-regular input path: {path}')",
+   "_working: raise ValueError(f'Shipped selection escapes physical inventory: {name}')",
+   "_context: raise ValueError('Unknown context role')",
+   "_context: raise ValueError(f'{role}: expected named inputs or None')",
+   "_context: raise ValueError(f'{role}: input name required')",
+   "capture_candidate: raise ValueError('Invalid case identity')",
+   "capture_candidate: raise ValueError('Explicit target profile required')",
+   "_stamp: raise ValueError('Timezone-aware timestamp required')",
+   "_validate_content: raise ValueError('Invalid case identity')",
+   "_validate_content: raise ValueError('Unsupported workspace layout')",
+   "_validate_content: raise ValueError('Absolute workspace reference required')",
+   "_validate_content: raise ValueError('Explicit target profile required')",
+   "_validate_content: raise ValueError('Unsupported original identity')",
+   "_validate_content: raise ValueError('Payload digest mismatch')",
+   "_validate_content: raise ValueError('Unsupported analysis identity')",
+   "_validate_content: raise ValueError('Unsupported context provenance/completeness')",
+   "_validate_content: raise ValueError('Invalid context input group')",
+   "_validate_content: raise ValueError('Invalid context input identity')",
+   "_validate_content: raise ValueError('Absolute context input reference required')",
+   "_validate_content: raise ValueError('Invalid context tree identity')",
+   "_validate_content: raise ValueError('Invalid receipt evidence')",
+   "_validate_content: raise ValueError('Unsupported record kind')"
+  ],
+  "bridgeforge/case_operations.py": [
+   "_current: raise OperationError('Candidate or context changed; prepare a new candidate')",
+   "_copy: raise OperationError('Source changed during preparation: ' + relative)",
+   "_copy: raise OperationError('Copied bytes do not match candidate: ' + relative)",
+   "_copy: raise OperationError('Prepared input inventory mismatch')",
+   "prepare_case: raise OperationError('Operation identity collision')",
+   "prepare_case: raise OperationError('Original identity changed')",
+   "prepare_case: raise OperationError('Evaluator changed during preparation')",
+   "_prepared: raise OperationError('Prepared path is outside this operation namespace')",
+   "_prepared: raise OperationError('Unsupported operation state')",
+   "_prepared: raise OperationError('Prepared payload differs from candidate')",
+   "_prepared: raise OperationError('Prepared original differs from candidate')",
+   "_verify_archive: raise OperationError('Published/private archive changed; refusing recovery')",
+   "_verify_archive: raise OperationError('Archived original differs from preserved original')",
+   "_verify_archive: raise OperationError('Archive payload differs from tested candidate')",
+   "_verify_archive: raise OperationError('Expected exactly one main archive zip')",
+   "_verify_archive: raise OperationError('Zip inventory differs from tested payload')",
+   "_verify_archive: raise OperationError('Zip member size differs from tested file')",
+   "_verify_archive: raise OperationError('Zip bytes differ from tested payload')",
+   "finalize_case: raise OperationError('Operation plan/path mismatch')",
+   "finalize_case: raise OperationError('Evaluator changed; prepare an operation with the current evaluator')",
+   "finalize_case: raise OperationError('Qualification artifacts/run changed since packaging; preserve archive and prep",
+   "finalize_case: raise OperationError('Private archive is outside this operation namespace')",
+   "finalize_case: raise OperationError('Destination collision; private and published copies both exist')",
+   "finalize_case: raise OperationError('Completed archive is missing; refusing automatic republication')",
+   "finalize_case: raise OperationError('Evaluator changed before publication')",
+   "finalize_case: raise OperationError('Live artifacts changed before publication')",
+   "prepare_case_run: raise OperationError('Operation identity mismatch')",
+   "prepare_case_run: raise OperationError('Run requires a prepared operation with the current evaluator')",
+   "prepare_case_run: raise OperationError('Previously bound run manifest changed')",
+   "prepare_case_run: raise OperationError('Unreadable rig ownership record; refusing preparation')",
+   "prepare_case_run: raise OperationError('Run needs a bound launcher and external runtime JDK')",
+   "prepare_case_run: raise OperationError('Staging state must select only this case candidate for the live harness')",
+   "prepare_case_run: raise OperationError('Prepared run context changed: ' + mismatch['reason'])",
+   "prepare_case_run: raise OperationError('Run receipt collision')"
+  ],
+  "bridgeforge/case_qualification.py": [
+   "profile_milestones: raise ValueError('Unsupported declared target/profile')",
+   "_json: raise ValueError('Evidence/policy record must be an object')",
+   "_deps: raise ValueError('Unsupported dependency declaration')",
+   "_deps: raise ValueError('Missing/duplicate dependency ID')",
+   "_deps: raise ValueError('Version-constrained dependency needs an evidenced resolution policy')",
+   "_dependencies.visit: raise ValueError('Missing selected dependency: ' + name)",
+   "qualify_case: raise ValueError('Invalid declared jar path')"
+  ],
+  "bridgeforge/case_store.py": [
+   "CaseStore.__init__: raise ValueError('Case store must be a directory')",
+   "CaseStore.add_candidate: raise ValueError('Context inputs must be a mapping')",
+   "CaseStore.add_candidate: raise ValueError('Context input group must be a mapping or None')",
+   "CaseStore.load_receipt: raise ValueError('Receipt subject/path mismatch')"
+  ],
+  "bridgeforge/case_workspace.py": [
+   "_relative: raise ValueError(f'{field}: path escapes workspace boundary')"
+  ],
+  "bridgeforge/ci_triage.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/cmd_analysis.py": [
+   "_run_cross_mod_analyze: raise ValueError('Each --alias must be a unique DIRECTORY_NAME=MOD_ID pair.')",
+   "_run_cross_mod_analyze: return 2",
+   "_run_cross_mod_analyze: return 2",
+   "_run_campaign_identity_inventory: raise ValueError('Campaign identity inventory output must not be inside an input mod directory.')",
+   "_run_campaign_identity_inventory: return 2",
+   "_run_campaign_identity_check: return 2",
+   "_run_release_lineage: return 2",
+   "_run_release_lineage: return 2",
+   "_run_library_api_inventory: return 2",
+   "_run_library_api_match: return 2",
+   "_run_library_api_match: return 2",
+   "_run_dependency_api_check: return 2",
+   "_run_corpus_compare: return 2",
+   "_run_release_evaluate: return 2",
+   "_run_revival_audit: return 2"
+  ],
+  "bridgeforge/cmd_archive.py": [
+   "_run_audit_explain: return 2",
+   "_run_relink: return 2",
+   "_run_bump_version: return 2",
+   "_run_close: return 2",
+   "_run_restore_from_done: return 2",
+   "_run_promote: return 2",
+   "_run_intake_or_board: raise ValueError('--name and --selected-root apply to one source; intake the others separately')",
+   "_run_archive_stage: return 2",
+   "_run_release: return 2",
+   "_run_done_audit: return 2"
+  ],
+  "bridgeforge/cmd_battle_scenario.py": [
+   "_play: raise ScenarioError('--first-round must be 0 or more')"
+  ],
+  "bridgeforge/cmd_behavior.py": [
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: raise DiscoveryError(f'--link expects risk|hyp|test|bug_class=ID, got {item!r}')",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/cmd_behavior_comparison.py": [
+   "run_cli: raise ValueError('Comparison selection exceeds 1 MiB')"
+  ],
+  "bridgeforge/cmd_bytecode.py": [
+   "_run_decompile_jar: return 2",
+   "_run_delegate_method: return 2",
+   "_run_port_interfaces: return 2",
+   "_run_patch_jar_sources: return 2",
+   "_run_bytecode_plan: return 2",
+   "_run_bytecode_apply: return 2",
+   "_run_jar_packets: return 2",
+   "_run_port_hullmod_state: return 2",
+   "_run_patch_jar_class: return 2",
+   "_run_confirm_built: return 2",
+   "_run_src_to_jar: return 2",
+   "_run_rebuild_jar: return 2"
+  ],
+  "bridgeforge/cmd_case.py": [
+   "load_inputs: raise ValueError(role + ': expected named path inputs or null')",
+   "status: raise ValueError('Operation plan identity/path mismatch')",
+   "status: raise ValueError('Unsupported operation checkpoint')"
+  ],
+  "bridgeforge/cmd_case_exchange.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/cmd_local_kit.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/cmd_recipes.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/cmd_revive.py": [
+   "_run_ready_list: return 2",
+   "_run_escalation: return 2",
+   "_run_escalation: raise SheetError('--write needs the queue folder.')",
+   "_run_escalation: return 2"
+  ],
+  "bridgeforge/cmd_shadow.py": [
+   "run_cli: return 2",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/cmd_translate.py": [
+   "_run_translate_export: return 2",
+   "_run_translate_export: return 2",
+   "_run_translate_apply: return 2",
+   "_run_translate_tm: return 2",
+   "_run_fix: return 2",
+   "_run_strip_plan: raise StripPlanError(f'--link expects risk|hyp|test|bug_class=ID, got {item!r}')",
+   "_run_descriptions: return 2",
+   "_run_translate_batch: return 2"
+  ],
+  "bridgeforge/cmd_workspace.py": [
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: raise ValueError('Each --scenario-expect must be SCENARIO=LOG_MARKER.')",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/compat_sets.py": [
+   "load_compat_sets: raise CompatSetError(f'Could not read compat-set definitions at {data_path}: {exc}') from exc",
+   "load_compat_sets: raise CompatSetError(f'Invalid JSON in compat-set definitions at {data_path}: {exc}') from exc",
+   "load_compat_sets: raise CompatSetError(f\"{data_path} is not a recognized compat-set definitions file (schema_version 1",
+   "resolve_set: raise CompatSetError(f\"Compat set '{name}' has a circular 'extends' chain.\")",
+   "resolve_set: raise CompatSetError(f\"Compat set '{name}' is malformed.\")",
+   "resolve_set: raise CompatSetError(f\"Compat set '{name}' has no 'mods' object.\")",
+   "_refuse_non_rig: raise CompatSetError(str(exc)) from exc",
+   "_refuse_non_rig: raise CompatSetError('reference-rig manifest does not name this runtime directory')",
+   "_refuse_non_rig: raise CompatSetError('reference-rig manifest verification failed; run rig-doctor for details')"
+  ],
+  "bridgeforge/content_parity.py": [
+   "open_tree: raise ValueError('archive refused by preflight: ' + ', '.join(hazards))"
+  ],
+  "bridgeforge/contract_check.py": [
+   "clone: raise Inaccessible((done.stderr.strip().splitlines() or ['git clone failed'])[-1])",
+   "clone: raise Inaccessible(str(error)) from None"
+  ],
+  "bridgeforge/contract_hunt.py": [
+   "_hunt: raise BisectError(f\"{args.repo} is not a side to hunt on of {args.contract}: {', '.join(OTHER_SIDES["
+  ],
+  "bridgeforge/conversion_checks.py": [
+   "faction_copy_without: raise ValueError('a variant is not on a line of its own')",
+   "add_replace_entries: raise ValueError('no replace array')"
+  ],
+  "bridgeforge/corpus/cmd_corpus.py": [
+   "_run_dependency_substitutes: return 2",
+   "_run_dependency_graph: return 2",
+   "_run_corpus_recheck: return 2",
+   "_run_sibling_assets: return 2",
+   "_run_vendor_copy: return 2",
+   "_run_vendor_copy: return 2"
+  ],
+  "bridgeforge/corpus/corpus.py": [
+   "compare_corpus: raise ValueError(f'Invalid corpus baseline: {baseline_path}: {exc}') from exc",
+   "compare_corpus: raise ValueError(f'Invalid corpus baseline: {baseline_path}')",
+   "compare_corpus: raise ValueError('Corpus comparison requires mod_info.json at the selected mod root.')"
+  ],
+  "bridgeforge/corpus/corpus_audit.py": [
+   "audit_directories: raise ValueError(f'Corpus mod directory does not exist: {directory}')"
+  ],
+  "bridgeforge/corpus/corpus_index.py": [
+   "_connect: raise CorpusIndexError(f\"this Python's SQLite ({sqlite3.sqlite_version}) lacks FTS5 with the trigram",
+   "build_index: raise CorpusIndexError(f'{root} is not a folder.')"
+  ],
+  "bridgeforge/corpus/corpus_releases.py": [
+   "_7z_backend: raise ArchiveNotRead('encrypted .7z')",
+   "_7z_backend: raise ArchiveNotRead(f'not a readable .7z ({type(exc).__name__}: {exc})') from None",
+   "_7z_backend.fetch: raise ArchiveNotRead(f'.7z member could not be read ({type(exc).__name__}: {exc})') from None",
+   "_drain: raise ArchiveNotRead('member larger than its declared size')",
+   "_seven_zip_run: raise ArchiveNotRead(f'7-Zip failed ({type(exc).__name__})') from None",
+   "_seven_zip_run: raise ArchiveNotRead(f'7-Zip exit code {done.returncode} (damaged, encrypted or unsupported)')"
+  ],
+  "bridgeforge/corpus_coverage.py": [
+   "Reason.__post_init__: raise ValueError('a skip reason needs a text')"
+  ],
+  "bridgeforge/cross_mod.py": [
+   "analyze_mod_set: raise ValueError('Cross-mod analysis requires one or more existing mod directories.')",
+   "analyze_mod_set: raise ValueError(f\"Cross-mod aliases do not match selected directory names: {', '.join(unknown_alias"
+  ],
+  "bridgeforge/data_diff.py": [
+   "_csv_rows: raise DataDiffError(f'{path} could not be read as CSV: {exc}') from None"
+  ],
+  "bridgeforge/decision.py": [
+   "parse_actions: raise DecisionError(f'bf-decision block is not valid JSON: {exc}') from exc",
+   "parse_actions: raise DecisionError('bf-decision block must be {\"schema\": 1, \"actions\": [...]}')",
+   "parse_actions: raise DecisionError(f\"{where}: `type` must be one of {', '.join(ACTION_FIELDS)}\")",
+   "parse_actions: raise DecisionError(f'{where}: `when` (the checkbox text) is required')",
+   "parse_actions: raise DecisionError(f\"{where} ({action['type']}): missing {', '.join(missing)}\")",
+   "_schedule: raise DecisionError(f'schedule: {path} does not exist')",
+   "_rig_step: raise DecisionError('rig_step: `gate` must be an object with an `id`')",
+   "_rig_step: raise DecisionError(f'rig_step: {path} has no gates list')",
+   "template: raise DecisionError(f\"unknown template kind {kind!r} (one of {', '.join(TEMPLATE_KINDS)})\")"
+  ],
+  "bridgeforge/decompile.py": [
+   "decompile_jar: raise ValueError(f'{jar} is not a file')",
+   "decompile_jar: raise ValueError('Vineflower not found: put vineflower-*.jar in In operation/_tools/ or pass --vinef",
+   "decompile_jar: raise ValueError('no JDK found (pass --jdk)')"
+  ],
+  "bridgeforge/decompiler.py": [
+   "create_decompiler_review: raise ValueError('Decompiler review requires an existing .jar or .class input.')",
+   "create_decompiler_review: raise ValueError('Decompiler adapter executable does not exist.')",
+   "create_decompiler_review: raise ValueError('Decompiler review output must not contain the input file.')",
+   "create_decompiler_review: raise ValueError('Decompiler review output must be new or empty.')",
+   "create_decompiler_review: raise ValueError('Decompiler adapter arguments must include both {input} and {output} placeholders.'",
+   "run_decompiler_review: raise ValueError('No decompiler review plan found.')",
+   "run_decompiler_review: raise ValueError('Decompiler output directory is not empty; create a new review plan.')"
+  ],
+  "bridgeforge/delegate_method.py": [
+   "load_spec: raise ValueError(f'expected schema_version 1 and kind {SPEC_KIND}')",
+   "load_spec: raise ValueError(f'Invalid delegation spec {path}: {exc}') from exc",
+   "load_spec: raise ValueError(f'Delegation spec {path} names no methods')",
+   "load_spec: raise ValueError(f'Delegation spec {path} names a method twice')",
+   "_delegate_helper.compile_into: raise BytecodeUnavailable((done.stderr or done.stdout).strip())",
+   "delegate_methods: raise ValueError(f'{jar} is not a file')",
+   "delegate_methods: raise ValueError('no JDK with a jar tool found (pass --jdk)')",
+   "delegate_methods: raise ValueError(f'helper class {compiled.name} cannot be read as a class file')",
+   "delegate_methods: raise ValueError(f'{entry} is not in {jar.name}')",
+   "delegate_methods: raise ValueError(f'jar tool failed: {(done.stderr or done.stdout).strip()}')"
+  ],
+  "bridgeforge/descriptions.py": [
+   "_records: raise ValueError('no id column')",
+   "_copied_cells: raise DescriptionsError(f'{cid} {kind}: {file} no longer has this row; write a new draft.')",
+   "apply_draft: raise DescriptionsError(f'{draft} has no `| \\\\`id\\\\` | TYPE | text |` rows.')"
+  ],
+  "bridgeforge/descriptions_draft.py": [
+   "draft_workspace: raise ValueError(f'{workspace} has no readable working/mod_info.json.')"
+  ],
+  "bridgeforge/dropped_sweep.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/escalation/escalation.py": [
+   "_start_agent: raise EscalationError(f'Could not start the agent command {(command if isinstance(command, str) else",
+   "_rebuild_attempt_jar: raise EscalationError(f'--rebuild-jar needs exactly one jar in mod_info.json (found {len(jars)}); re",
+   "_attempt_to_apply: raise EscalationError(f'attempt {attempt} of {packet_id} is not recorded as VERIFIED.')",
+   "_attempt_to_apply: raise EscalationError(f\"{folder / 'working'} is gone; run the packet again.\")",
+   "_attempt_changes: raise EscalationError('working/ changed these files since the attempt started (' + ', '.join(edited)",
+   "_attempt_changes: raise EscalationError('the attempt changed files outside the packet: ' + ', '.join(outside))",
+   "_attempt_changes: raise EscalationError('the attempt matches working/ already; nothing to apply.')",
+   "_patch_into_jars: raise EscalationError(f'{name}: class {entry} is in no declared jar; nothing to patch.')",
+   "_apply_locked: raise EscalationError('the attempt no longer verifies: ' + '; '.join(check['reasons']))"
+  ],
+  "bridgeforge/escalation/escalation_policy.py": [
+   "workspace_apply_lock.__enter__: raise AutoAcceptError(f'could not take {self.path}')",
+   "_safe_target: raise AutoAcceptError(f'path escape refused: {name}')",
+   "_safe_target: raise AutoAcceptError(f'path escape refused: {name}')"
+  ],
+  "bridgeforge/escalation/escalation_queue.py": [
+   "_approve_fixer: raise ValueError(f'{policy} cannot be read ({exc}); mend it, then give the ruling again.') from exc",
+   "rule: raise ValueError('choose exactly one of accept or approve_fixer.')"
+  ],
+  "bridgeforge/escalation/escalation_revoke.py": [
+   "_start: raise ValueError(f'no ruling with id {target_id} in {RULINGS_FILE}{lost}.')",
+   "revoke_ruling: raise ValueError('a revocation needs a reason.')"
+  ],
+  "bridgeforge/escalation/escalation_sheet.py": [
+   "read_sheet: raise SheetError(f\"{path} has no '{column}' column; write the sheet with `escalation sheet QUEUE --w",
+   "apply_sheet: raise ValueError(f\"queue folder '{target}' not found; pass it explicitly\")",
+   "apply_sheet: raise ValueError('`accept` needs a reason')"
+  ],
+  "bridgeforge/evaluation.py": [
+   "evaluate_releases: raise ValueError('Release evaluation requires two distinct mod directories.')",
+   "evaluate_releases: raise ValueError('Release evaluation requires two existing mod directories.')",
+   "evaluate_releases: raise ValueError('Release evaluation requires mod_info.json at both selected mod roots.')"
+  ],
+  "bridgeforge/exit_observation.py": [
+   "check_observation: raise ExitObservationError(f\"process_exit_observed must be one of {', '.join(OBSERVATIONS)}\")",
+   "write_exit_observation: raise ExitObservationError(f'{reason!r} is no reason for a {observed} exit')",
+   "read_exit_observation: raise ExitObservationError(f'unreadable exit observation {path}: {exc}') from exc"
+  ],
+  "bridgeforge/explain_proofs.py": [
+   "writable_ledger: raise LedgerError(f'{path} is not a copy ledger, so nothing was added to it; mend it first')"
+  ],
+  "bridgeforge/failure_index.py": [
+   "add: raise ValueError(f\"{old['id']} is {old['state']}; only a suggestion is completed\")",
+   "prove_code: raise ValueError('a code remedy is proved by its commit (40 digits) and a test (tests.module.Class.t",
+   "_add_from: raise ValueError(f\"name one failure with --id: {', '.join((failure['id'] for failure in found)) or '",
+   "_add_from: raise ValueError('--mod is ID=VERSION, each mod once')"
+  ],
+  "bridgeforge/fixers/__init__.py": [
+   "compute_fix: raise FixerError(f'{root} is not an existing directory.')"
+  ],
+  "bridgeforge/fixers/carrier_bays.py": [
+   "_parse_hull_bay_assignments: raise FixerError('--hull ID=N is required (repeatable) for carrier-bays-proposal.')",
+   "_parse_hull_bay_assignments: raise FixerError(f\"--hull '{item}' has no hull id.\")",
+   "_parse_hull_bay_assignments: raise FixerError(f'--hull {hull_id} was given more than once with different values.')",
+   "_carrier_bays_edit: raise FixerError(f'No ship_data.csv found at {path}.')",
+   "_carrier_bays_edit: raise FixerError(f'{path} is empty.')",
+   "_carrier_bays_edit: raise FixerError(f'{path} has a quoted field spanning several lines; add fighter bays by hand rather",
+   "_carrier_bays_edit: raise FixerError(f\"{path} has no 'id' column.\")",
+   "_carrier_bays_edit: raise FixerError(f\"{path}: could not locate row(s) for hull id(s): {', '.join(missed)}.\")"
+  ],
+  "bridgeforge/fixers/commander_skills.py": [
+   "_drop_entries: raise FixerError(f'{len(lists)} {key} lists; edit by hand.')",
+   "_fix_faction_commander_skill_unregistered: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_fix_faction_commander_skill_unregistered: raise FixerError(f'{path}: the edit would change more than the unregistered skills; edit by hand.')"
+  ],
+  "bridgeforge/fixers/common.py": [
+   "_csv_record_texts: raise FixerError(f'{path}: not readable as CSV ({exc}); edit it by hand.') from exc",
+   "_parse_rgb: raise FixerError('--design-color must be R,G,B.')",
+   "_parse_rgb: raise FixerError(f'--design-color must be three integers: {exc}') from exc",
+   "_parse_rgb: raise FixerError('--design-color values must each be 0-255.')"
+  ],
+  "bridgeforge/fixers/conversion.py": [
+   "_fix_dependency_version_major_mismatch: raise FixerError('No dependency-version-major-mismatch found (pass provider roots with --providers).",
+   "_fix_dependency_version_major_mismatch: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_fix_dependency_version_major_mismatch: raise FixerError(f\"The version of {', '.join(missed)} in {path.name} could not be placed in the depe",
+   "_fix_conversion_faction_names_removed_hull: raise FixerError('--vanilla-core is required for conversion-faction-names-removed-hull.')",
+   "_fix_conversion_faction_names_removed_hull: raise FixerError('No faction file names a variant of a removed hull.')",
+   "_fix_conversion_faction_names_removed_hull: raise FixerError(f'Could not add the files to mod_info.json replace: {exc}') from exc",
+   "_fix_conversion_faction_names_missing_content: raise FixerError('--vanilla-core is required for conversion-faction-names-missing-content.')",
+   "_fix_conversion_faction_names_missing_content: raise FixerError(\"No faction file lists a hull, fighter or weapon the mod's replaced tables removed.",
+   "_fix_conversion_faction_names_missing_content: raise FixerError(f'Could not add the files to mod_info.json replace: {exc}') from exc",
+   "_fix_conversion_vanilla_lifecycle_plugin: raise FixerError('This mod does not replace ship_data.csv, or already sets plugins.coreLifecyclePlug",
+   "_fix_conversion_vanilla_lifecycle_plugin: raise FixerError(f'{_relative_path(root, source)} already exists; register it in settings.json by ha",
+   "_fix_conversion_vanilla_lifecycle_plugin: raise FixerError(f'Could not add the plugin to settings.json: {exc}') from exc",
+   "_fix_factions_csv_relists_neutral: raise FixerError('No factions.csv in this mod.')",
+   "_fix_factions_csv_relists_neutral: raise FixerError('factions.csv does not list neutral.faction.')",
+   "_fix_vanilla_path_shadowing: raise FixerError('--vanilla-core is required for vanilla-path-shadowing.')",
+   "_fix_ship_data_supplies_legacy_column: raise FixerError('No data/hulls/ship_data.csv in this mod.')",
+   "_fix_ship_data_supplies_legacy_column: raise FixerError('ship_data.csv has no supplies/day column.' if 'id' in header else 'ship_data.csv h",
+   "_fix_ship_data_supplies_legacy_column: raise FixerError('No hull row could be converted' + (f\" (no readable hull size for: {', '.join(skipp"
+  ],
+  "bridgeforge/fixers/csv_data.py": [
+   "_fix_csv_row_extra_columns: raise FixerError('No csv-row-extra-columns rows with only empty extra fields were found to fix.')",
+   "_fix_csv_missing_design_type_column: raise FixerError('At least one --id-prefix is required for csv-missing-design-type-column.')",
+   "_fix_csv_missing_design_type_column: raise FixerError('--design-color R,G,B is required for csv-missing-design-type-column.')",
+   "_fix_csv_missing_design_type_column: raise FixerError('Neither ship_data.csv nor weapon_data.csv is missing a tech/manufacturer column.')",
+   "_add_design_type_color: raise FixerError(f'Generated {path} failed to parse: {exc}') from exc",
+   "_add_design_type_color: raise FixerError(f\"{path} has no '{{' to insert designTypeColors after.\")",
+   "_add_design_type_color: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_add_design_type_color: raise FixerError(f'Edited {path} did not round-trip designTypeColors as expected.')",
+   "_fix_csv_fullwidth_number: raise FixerError(f'{path}: the full-width cell {value!r} could not be rewritten in place; fix it by ",
+   "_fix_csv_fullwidth_number: raise FixerError(f'{path}: the full-width cells sit inside multi-line or unusual quoting; fix them b",
+   "_fix_rules_csv_duplicate_id: raise FixerError('No data/campaign/rules.csv in this mod.')",
+   "_fix_rules_csv_duplicate_id: raise FixerError('No repeated rules.csv id found.')",
+   "_fix_rules_csv_whitespace_only_line: raise FixerError('No data/campaign/rules.csv in this mod.')",
+   "_fix_rules_csv_whitespace_only_line: raise FixerError('No whitespace-only line in a rules.csv conditions or script cell.')",
+   "_fix_rules_csv_curly_quote_unreadable: raise FixerError('No data/campaign/rules.csv in this mod.')",
+   "_fix_rules_csv_curly_quote_unreadable: raise FixerError('No rules.csv text alternative holds an unreadable curly double quote.')",
+   "_fix_person_names_duplicate_row: raise FixerError('No repeated person_names.csv row found.')"
+  ],
+  "bridgeforge/fixers/data.py": [
+   "_Context.__init__: raise _f.FixerError(f'local-weapon-spec-unregistered: {_WEAPON_CSV} does not exist; nothing to regis",
+   "_Context.__init__: raise _f.FixerError('local-weapon-spec-unregistered: weapon_data.csv has no id column.')"
+  ],
+  "bridgeforge/fixers/dependencies.py": [
+   "_fix_revenantlib_fold_conflict: raise FixerError(f'No mod_info.json found at {path}.')",
+   "_fix_revenantlib_fold_conflict: raise FixerError(f\"{path}: could not locate a removable dependency entry among {', '.join(conflictin",
+   "_fix_revenantlib_fold_conflict: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_fix_revenantlib_fold_conflict: raise FixerError(f\"Edited {path} still declares {', '.join(removed)} after removal; refusing to writ",
+   "_fix_revenantlib_fold_conflict: raise FixerError(f'Edited {path} no longer declares revenantlib; refusing to write an edit that woul",
+   "_add_dependency_entry: raise FixerError(\"mod_info.json has no '{' to insert dependencies after.\")",
+   "_fix_undeclared_library_dependency: raise FixerError(f'declare_providers entry {provider!r} needs an id.')",
+   "_fix_undeclared_library_dependency: raise FixerError(f'No mod_info.json found at {path}.')",
+   "_fix_undeclared_library_dependency: raise FixerError(f'{path} could not be parsed as JSON.')",
+   "_fix_undeclared_library_dependency: raise FixerError(f\"{path} 'dependencies' is not a JSON array; add the dependency by hand.\")",
+   "_fix_undeclared_library_dependency: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_fix_undeclared_library_dependency: raise FixerError(f\"Edited {path} did not round-trip {', '.join(missing)} as expected.\")"
+  ],
+  "bridgeforge/fixers/drone_variants.py": [
+   "_fix_drone_system_variant_missing: raise FixerError(f'{path}: {len(values)} droneVariant values; edit by hand.')",
+   "_fix_drone_system_variant_missing: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_fix_drone_system_variant_missing: raise FixerError(f'{path}: the edit would change more than droneVariant; edit by hand.')"
+  ],
+  "bridgeforge/fixers/encoding.py": [
+   "_reencode_invalid: raise FixerError(f'{relative}: byte 0x{raw[i]:02x} at offset {i} does not decode as {encoding}.')",
+   "_reencode_chinese: raise FixerError(f'{relative}: line {number}, byte 0x{line[exc.start]:02x} does not decode as {encod"
+  ],
+  "bridgeforge/fixers/faction_weights.py": [
+   "_matching_close_brace: raise ValueError(f\"no matching close brace for the '{{' at offset {open_index}\")",
+   "_fix_faction_trait_weight_legacy_personality_id: raise FixerError(f'No {faction_dir} directory.')",
+   "_fix_faction_trait_weight_legacy_personality_id: raise FixerError(f\"{path}: could not locate a 'traits' key to anchor the edit.\")",
+   "_fix_faction_trait_weight_legacy_personality_id: raise FixerError(f\"{path}: could not locate role '{role}' text inside 'traits'.\")",
+   "_fix_faction_trait_weight_legacy_personality_id: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_fix_faction_trait_weight_legacy_personality_id: raise FixerError(f'Edited {path} still has a legacy personality id in its traits block.')",
+   "_fix_shiproles_wing_id: raise FixerError(f'No {faction_dir} directory.')",
+   "_fix_shiproles_wing_id: raise FixerError(f\"{path}: could not locate a 'shipRoles' key to anchor the edit.\")",
+   "_fix_shiproles_wing_id: raise FixerError(f\"{path}: could not locate role '{role}' text inside 'shipRoles'.\")",
+   "_fix_shiproles_wing_id: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_fix_shiproles_wing_id: raise FixerError(f'Edited {path} still has a wing id in its shipRoles block.')"
+  ],
+  "bridgeforge/fixers/factions.py": [
+   "_fix_faction_known_lists_missing: raise FixerError('--vanilla-core is required for faction-known-lists-missing.')",
+   "_fix_faction_known_lists_missing: raise FixerError(f'{faction_path} does not exist.')",
+   "_fix_faction_known_lists_missing: raise FixerError(f'{faction_path} could not be parsed as JSON.')",
+   "_fix_faction_known_lists_missing: raise FixerError(f'{faction_path} has no shipRoles or fleetCompositions ships to derive known lists ",
+   "_fix_faction_known_lists_missing: raise FixerError(f'{faction_path} already declares knownShips, knownWeapons and knownFighters.')",
+   "_fix_faction_known_lists_missing: raise FixerError(f\"{faction_path} has no top-level 'shipRoles' or 'fleetCompositions' key to insert ",
+   "_fix_faction_known_lists_missing: raise FixerError(f'Edited {faction_path} failed to re-parse: {exc}') from exc",
+   "_fix_faction_known_lists_missing: raise FixerError(f'Edited {faction_path} did not round-trip knownShips as expected.')"
+  ],
+  "bridgeforge/fixers/interfaces.py": [
+   "_fix_target_interface_method_missing: raise FixerError('The flagged loose scripts could not be rewritten mechanically; fix them by hand.')",
+   "_fix_rc8_signature_changed: raise FixerError('No old-form call with an exact equivalent on the target found.')"
+  ],
+  "bridgeforge/fixers/jars.py": [
+   "_fix_forwarding_class_method_missing: raise _f.FixerError('forwarding-class-method-missing needs the target core (--vanilla-core).')",
+   "_fix_forwarding_class_method_missing: raise _f.FixerError('No forwarding class with a single delegate found to extend.')"
+  ],
+  "bridgeforge/fixers/java_guards.py": [
+   "_fix_rules_firebest_populate_options: raise FixerError(f'No rules.csv found at {path}.')",
+   "_fix_personality_id_unknown: raise FixerError('The flagged loose scripts could not be rewritten mechanically; fix them by hand.')",
+   "_fix_nexerelin_corvus_mode_import: raise FixerError(\"No loose script imports Nexerelin's SectorManager only for getCorvusMode().\")",
+   "_fix_lookup_dereferenced_unguarded: raise FixerError('No unguarded lookup is the first statement of a void method' + (f\" (refused: {', '",
+   "_temporary_market_sources: raise FixerError(f'{file}: no bundled source for this class (jars/src/ or src/); decompile it first'",
+   "_fix_temporary_market_fleet_source: raise FixerError('No removeMarket of a never-added temporary market found' + (f\" (refused: {', '.joi"
+  ],
+  "bridgeforge/fixers/json_data.py": [
+   "_ObjectScan.string: raise ValueError('unterminated string')",
+   "_ObjectScan.value: raise ValueError('value expected')",
+   "_ObjectScan.arr: raise ValueError('unterminated array')",
+   "_ObjectScan.obj: raise ValueError('unterminated object')",
+   "_ObjectScan.obj: raise ValueError('key expected')",
+   "_ObjectScan.obj: raise ValueError(\"':' expected\")",
+   "_fix_json_duplicate_key: raise FixerError('No json-duplicate-key finding for this mod.')"
+  ],
+  "bridgeforge/fixers/mod_info.py": [
+   "_fix_mod_info_game_version_inexact: raise FixerError(f'No mod_info.json found at {path}.')",
+   "_fix_mod_info_game_version_inexact: raise FixerError(f'{path} does not parse: {exc}') from exc",
+   "_fix_mod_info_game_version_inexact: raise FixerError(f'Edited {path} did not round-trip gameVersion as expected.')",
+   "_fix_mod_info_triage_banner: raise FixerError(f'No mod_info.json found at {path}.')",
+   "_fix_mod_info_triage_banner: raise FixerError(f\"{path} has no top-level 'name' string.\")",
+   "_fix_mod_info_triage_banner: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_fix_mod_info_triage_banner: raise FixerError(f'Edited {path} did not round-trip name as expected.')"
+  ],
+  "bridgeforge/fixers/player_faction.py": [
+   "_member_span: raise FixerError(f'{len(starts)} \"{key}\" entries in {PLAYER_FACTION}; edit by hand.')",
+   "_member_span: raise FixerError(f'The \"{key}\" entry in {PLAYER_FACTION} is not closed; edit by hand.')",
+   "_fixed: raise FixerError(f'{path} is not UTF-8; fix data-file-not-utf8 first.') from exc",
+   "_fixed: raise FixerError(f'{path} does not parse, before or after the edit: {exc}') from exc",
+   "_fixed: raise FixerError(f'{path}: the edit would change more than the added entries; edit by hand.')",
+   "_portrait_copies: raise FixerError('The New Game portrait lists need no copy.')",
+   "_fix_player_respawn_fleet_missing: raise FixerError('No respawn fleet is missing.')"
+  ],
+  "bridgeforge/fixers/presets.py": [
+   "_verify: raise _f.FixerError(f'{relative}: the edited text no longer parses ({exc}); nothing written.') from ",
+   "_verify: raise _f.FixerError(f\"{relative}: '{key}' lost or changed one of the mod's own values; nothing writt",
+   "_verify: raise _f.FixerError(f\"{relative}: '{key}' gained an unapproved field ({', '.join(sorted(added - allo",
+   "_verify: raise _f.FixerError(f\"{relative}: '{key}' has a restored value that differs from RC8's; nothing writ"
+  ],
+  "bridgeforge/fixers/procgen.py": [
+   "_fix_procgen_row_missing: raise FixerError(f'--type-id is required for {finding_id}.')",
+   "_fix_procgen_row_missing: raise FixerError(f'--from-vanilla-id is required for {finding_id}.')",
+   "_fix_procgen_row_missing: raise FixerError(f'Vanilla {csv_name} not found at {vanilla_path}.')",
+   "_fix_procgen_row_missing: raise FixerError(f'{vanilla_path} has no header row.')",
+   "_fix_procgen_row_missing: raise FixerError(f\"No row with id '{from_vanilla_id}' found in vanilla {csv_name}.\")",
+   "_fix_procgen_row_missing: raise FixerError(f\"{mod_path} already has a row with id '{type_id}'.\")"
+  ],
+  "bridgeforge/fixers/removed_api.py": [
+   "_fix_removed_api_call: raise FixerError(f'Every removed-api-call match found has no safe mechanical rewrite: {names}. Fix b",
+   "_fix_removed_api_call: raise FixerError(f'{_relative(root, source)}: two removed calls overlap; rewrite them by hand.')",
+   "_fix_removed_api_call: raise FixerError('The flagged loose scripts could not be rewritten mechanically; fix them by hand.')",
+   "_add_revenantlib_dependency: raise FixerError(f'No mod_info.json found at {path}.')",
+   "_add_revenantlib_dependency: raise FixerError(f'{path} could not be parsed as JSON.')",
+   "_add_revenantlib_dependency: raise FixerError(f\"{path} has no '{{' to insert dependencies after.\")",
+   "_add_revenantlib_dependency: raise FixerError(f'Edited {path} failed to re-parse: {exc}') from exc",
+   "_add_revenantlib_dependency: raise FixerError(f'Edited {path} did not round-trip the revenantlib dependency as expected.')"
+  ],
+  "bridgeforge/fixers/runtime.py": [
+   "_fix_spawned_ship_captain: raise FixerError(f'{rel}: the braces do not balance, so the captain helper cannot be placed; edit it",
+   "_fix_spawned_ship_captain: raise FixerError('No flagged loose-script spawnShipOrWing call could be given a captain mechanically",
+   "_fix_black_hole_type_missing_flag: raise FixerError('No planets.json star type is flagged as a black hole without isBlackHole.')",
+   "_fix_hulk_death_effect_repeats: raise FixerError(f'{rel}: the braces do not balance, so the first-death helper cannot be placed; edi",
+   "_fix_hulk_death_effect_repeats: raise FixerError('The flagged wreck checks no longer spawn anything; nothing to guard.')",
+   "_fix_hullmod_instance_state: raise FixerError('No loose hull mod script keeps per-ship instance fields (jar classes need patch-ja"
+  ],
+  "bridgeforge/fixers/substitute.py": [
+   "_check: raise FixerError(f'{label}: not a valid substitution ({old!r} -> {new!r}).')",
+   "_check: raise FixerError(f'{label}: unknown source {source!r}.')",
+   "_check: raise FixerError(f'{label}: the proposal names no referencing file.')"
+  ],
+  "bridgeforge/fixers/variants.py": [
+   "_fix_variant_wings_exceed_bays: raise FixerError('No variant-wings-exceed-bays finding could be trimmed: ' + '; '.join(refused))",
+   "_fix_variant_weapon_slot_removed: raise FixerError(f'No {finding_id} finding could be fixed: ' + '; '.join(refused))",
+   "_fix_variant_op_over_budget: raise FixerError('variant-op-over-budget needs --vanilla-core (vanilla weapon, hull mod and hull cos"
+  ],
+  "bridgeforge/fixers/wing_costs.py": [
+   "_approved_wing_costs: raise FixerError('wing-op-cost-blank: no approved proposals were given.')",
+   "_fix_wing_op_cost_blank: raise FixerError(\"the vanilla core's wing_data.csv has no op costs to compare with.\")",
+   "_fix_wing_op_cost_blank: raise FixerError('No blank-cost wing is fitted by a variant or known to a faction: nothing is ever c",
+   "_fix_builtin_wing_is_hullmod: raise FixerError('No builtInWings list can be renamed mechanically' + (f\" (refused: {', '.join(refus"
+  ],
+  "bridgeforge/fixers/wing_data.py": [
+   "_fix_wing_data_missing_role_desc_column: raise FixerError(f'No wing_data.csv found at {path}.')",
+   "_fix_wing_data_missing_role_desc_column: raise FixerError(f'{path} is empty.')"
+  ],
+  "bridgeforge/fixers/wing_role.py": [
+   "_fix_wing_role_assault_removed: raise FixerError(f'No wing_data.csv found at {path}.')",
+   "_fix_wing_role_assault_removed: raise FixerError(f'{path} is empty.')",
+   "_fix_wing_role_assault_removed: raise FixerError(f\"{path} has no 'role' column.\")",
+   "_fix_wing_role_assault_removed: raise FixerError(f'No wing_data.csv row has role ASSAULT; nothing to fix in {path}.')"
+  ],
+  "bridgeforge/fixtures.py": [
+   "discover_compatibility_fixtures: raise ValueError(f'Fixture missing mod_info.json: {case_root}')",
+   "discover_corpus_baselines: raise ValueError(f'Invalid corpus baseline: {path}')"
+  ],
+  "bridgeforge/fold.py": [
+   "_mod_metadata: raise FoldError(f\"{mod_info} could not be parsed, or has no non-empty 'id'.\")",
+   "_append_successors_entry: raise FoldError(f'{path} could not be parsed as JSON: {exc}') from exc",
+   "_append_successors_entry: raise FoldError(f'{path} must contain a JSON object.')",
+   "_append_successors_entry: raise FoldError(f\"{path} 'successors' is not a JSON array.\")"
+  ],
+  "bridgeforge/gates.py": [
+   "load_gates: raise ValueError(f'{path}: {exc}') from None"
+  ],
+  "bridgeforge/genome/alleles.py": [
+   "plan: raise AllelesError(f'{corpus} is not a folder')",
+   "run_alleles_cli: return 2"
+  ],
+  "bridgeforge/genome/bank.py": [
+   "member_bytes: raise BankError(f'{path}: no bank form for a member of kind {what!r}')",
+   "Bank.check_folder: raise BankError(f'{self.root} is a file, not a bank folder')",
+   "source_entry: raise BankError(f\"folder kind {folder!r} is not one of {', '.join(FOLDER_KINDS)}\")"
+  ],
+  "bridgeforge/genome/bank_reports.py": [
+   "vanilla_file_hashes: raise BankError(f'{vanilla_core} has no data folder: name a starsector-core')",
+   "_manifest: raise BankError(f\"record of {record.get('anchor')}: its manifest {digest[:12]} cannot be read ({exc}"
+  ],
+  "bridgeforge/genome/boot.py": [
+   "_read_json: raise BootError(f'cannot read {what} {path}: {exc}') from exc",
+   "_read_json: raise BootError(f'{what} {path} is not a JSON object')",
+   "_proof_parts: raise BootError(f\"unknown half {half!r} (one of {', '.join(HALVES)})\")",
+   "_proof_parts: raise BootError(f\"{work} holds no mod_info.json: not a proof's work copy\")",
+   "_mod_id: raise BootError(f\"{folder / 'mod_info.json'} names no mod id\")",
+   "_rig_mod_ids: raise BootError(f'{rig} has no mods folder: not a test rig')",
+   "_work_copy: raise BootError(str(exc)) from exc",
+   "stage: raise BootError(str(exc)) from exc",
+   "stage: raise BootError(f'cannot move the older {workspace} aside: {exc}') from exc"
+  ],
+  "bridgeforge/genome/campaign.py": [
+   "registrations: raise GeneError(f\"{generator} is the mod plugin itself: its system is built inside the plugin's hook"
+  ],
+  "bridgeforge/genome/carrier_plugin.py": [
+   "call_of: raise CarrierPluginRefused(f\"hook {hook!r} has no generated form (known: {', '.join(HOOK_SIGNATURES)",
+   "build: raise CarrierPluginRefused(\"compiling the carrier's plugin needs the core's starfarer.api.jar (--van",
+   "build: raise CarrierPluginRefused(\"no JDK found to compile the carrier's plugin\")",
+   "build: raise CarrierPluginRefused(f'javac could not be started: {error}') from error"
+  ],
+  "bridgeforge/genome/class_members.py": [
+   "_jar_member: raise GeneError(f'{member}: the class the closure names cannot be read: {exc}') from exc"
+  ],
+  "bridgeforge/genome/cmd_gene.py": [
+   "_run_boot: return 2",
+   "_run_evidence: return 2",
+   "_run_census: return 2",
+   "_run_prove: return 2",
+   "_run_prove_set: return 2",
+   "run_cli: return 2",
+   "_run_trace: return 2",
+   "_run_sisters: return 2",
+   "_run_sisters: return 2"
+  ],
+  "bridgeforge/genome/collisions.py": [
+   "_bank_side: raise CollisionError(str(exc)) from exc",
+   "_bank_side: raise CollisionError(f'the bank at {bank.root} is malformed ({type(exc).__name__}: {exc}); run `gene",
+   "collisions: raise CollisionError(str(exc)) from exc"
+  ],
+  "bridgeforge/genome/compose.py": [
+   "read_design: raise CompositionError(f'cannot read the design {path}: {exc}') from exc",
+   "read_design: raise CompositionError(f'{path}: {exc}') from exc",
+   "read_design: raise CompositionError(f'{path} is not a {SCHEMA} {SCHEMA_VERSION}')",
+   "read_design: raise CompositionError(\"the design's id is bf_comp_ and then letters, digits and '_'\")",
+   "read_design: raise CompositionError(\"the design's genes are one or more {mod, anchor: 'kind:id'}\")",
+   "_object: raise CompositionError(f'{path.name} is not a JSON object')",
+   "_merge_json: raise CompositionError(f'two donors give {where}/{key} different values')",
+   "_join_table: raise CompositionError(f'two donors have a row {row.get(key)} in {relative}')",
+   "_join_table: raise CompositionError(f'{relative}: {exc}') from exc",
+   "_hull_file: raise CompositionError(f'no .ship file of the composition has the hull {hull}')",
+   "_build_in: raise CompositionError(f'{path.name}: its builtInMods is not a list')",
+   "_build_in: raise CompositionError(f'{hull} has {hullmod} built in already')",
+   "_build_in: raise CompositionError(f'{path.name} names builtInMods {count} times')",
+   "_build_in: raise CompositionError(f'{path.name}: building {hullmod} in would change more than its list')",
+   "_field: raise CompositionError(f'the composition has {relative} or {ROLES} already')",
+   "expression_checks: raise CompositionError(f'two edits expect something of {ref}; one is verified at a time')",
+   "_parts: raise CompositionError('; '.join((f'{a}: {why}' for a, why in sorted(refused.items()))))",
+   "_parts: raise CompositionError('genes of one mod hold one path with different contents: ' + ', '.join((c['pa",
+   "_parts: raise CompositionError('; '.join(escaping[:4]))",
+   "_write_info: raise CompositionError(f\"the genes are described on different builds: {', '.join(sorted(map(str, bui",
+   "compose: raise CompositionError(f\"{design['id']} is a donor's id\")",
+   "compose: raise CompositionError(f\"two donors provide {', '.join(shared)}\")",
+   "compose: raise CompositionError(f\"joined, these parts are not the donors' any more: {', '.join(changed[:8])}\"",
+   "compose: raise CompositionError(f\"the departures changed other files than they name: {', '.join(sorted(differ",
+   "compose: raise CompositionError(str(exc)) from exc",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/genome/contract.py": [
+   "contract_files: raise AssertionError(f\"fixture {name} is judged {('invalid' if problems else 'valid')}: {problems}\")",
+   "contract_files: raise AssertionError(f\"evidence fixture {name} is judged {('invalid' if problems else 'valid')}: {pr"
+  ],
+  "bridgeforge/genome/edit.py": [
+   "_defines: raise EditError(f'{relative} cannot be read with the edit made: {exc}') from exc",
+   "_defines: raise EditError(f'{relative} would not be a JSON object any more')",
+   "apply_edit: raise EditError(f'{relative} is not a text file an edit can change')",
+   "apply_edit: raise EditError(f'{relative} is not UTF-8: {exc}') from exc",
+   "_read: raise EditError(f'cannot read {what} {path}: {exc}') from exc",
+   "_read: raise EditError(f'{path} is not a JSON object')",
+   "_side: raise EditError(f'{name} names no log or no run manifest')",
+   "_same_but_for_the_edit: raise EditError(f'the edited design has {len(edits)} edits the control has not; one is verified at a",
+   "verify: raise EditError(f'{out.name} exists; an edit is verified once per run')"
+  ],
+  "bridgeforge/genome/evidence.py": [
+   "header: raise ValueError('the header does not meet its schema: ' + '; '.join(problems))"
+  ],
+  "bridgeforge/genome/faction.py": [
+   "describe_faction: raise GeneError(f'the manifest does not meet schema {GENE_SCHEMA_VERSION}: ' + '; '.join(problems))"
+  ],
+  "bridgeforge/genome/gene.py": [
+   "describe: raise GeneError(f\"vendor-plan named a part of an unknown kind: {entry['what']!r}\")",
+   "describe: raise GeneError(f'the manifest does not meet schema {GENE_SCHEMA_VERSION}: ' + '; '.join(problems))"
+  ],
+  "bridgeforge/genome/gene_set.py": [
+   "prove_set: raise ProofError(f\"the carrier cannot make the star system's registered call: {refusal}\") from refus"
+  ],
+  "bridgeforge/genome/impact.py": [
+   "gene_bank_impact: raise GeneImpactError(f'{target.root} holds no gene bank (no entries.json).')"
+  ],
+  "bridgeforge/genome/insertion.py": [
+   "choose: raise InsertionError(f'manifest {digest[:12]} is not a gene: ' + '; '.join(problems))",
+   "check_carrier_boot: raise InsertionError(f'{evidence_file} is not readable evidence: {exc}') from exc",
+   "check_carrier_boot: raise InsertionError(f'{evidence_file} is not gene evidence')",
+   "_jar_entries: raise InsertionError(f'{rel} cannot be read, so its classes cannot be compared: {exc}') from exc",
+   "_json_object: raise InsertionError(f'{path.name} cannot be read as JSON: {exc}') from exc",
+   "_json_object: raise InsertionError(f'{path.name} is not a JSON object')",
+   "_table_ids: raise InsertionError(f'{path.name} has no {key} column')",
+   "spec_ids: raise InsertionError(f\"{member['path']}: its id cannot be read: {exc}\") from exc",
+   "add_keys: raise InsertionError(f'{label} is not a JSON object')",
+   "_text_of: raise InsertionError(f'{path.name} is not UTF-8: {exc}') from exc",
+   "_check_host: raise InsertionError(f'{host} is not a mod folder (no readable mod_info.json)')",
+   "_check_host: raise InsertionError(f'{linked} is a link; a copy could not be told from what it leads to')"
+  ],
+  "bridgeforge/genome/lineage_scan.py": [
+   "run_lineage_scan_cli: return 2"
+  ],
+  "bridgeforge/genome/made_against.py": [
+   "_providers: raise OSError(str(exc)) from exc"
+  ],
+  "bridgeforge/genome/proof.py": [
+   "cut_csv_row: raise ProofError('an empty table')",
+   "_table_text: raise ProofError(f'{path} is not UTF-8 (byte {exc.start}): {exc.reason}') from exc",
+   "work_tree: raise ProofError(str(exc)) from exc"
+  ],
+  "bridgeforge/genome/recipe.py": [
+   "_filled: raise RecipeError('two keys of the recipe become one with these values')",
+   "fill: raise RecipeError(f'a recipe is a {SCHEMA} {SCHEMA_VERSION} with a name')",
+   "fill: raise RecipeError('a recipe has parameters ({name: what it is}) and a design')",
+   "fill: raise RecipeError(\"a recipe's design may not say what recipe it is from\")"
+  ],
+  "bridgeforge/genome/registration_cut.py": [
+   "javap_lines: raise CutRefused(f'javap could not be started: {error}') from error",
+   "javap_lines: raise CutRefused(f'javap could not read {class_file.name}: {done.stderr.strip()[:200]}')",
+   "_compile: raise CutRefused('no JDK found')",
+   "_compile: raise CutRefused(f'javac could not be started: {error}') from error",
+   "_compile: raise CutRefused(f'javac: {first}')",
+   "_compile: raise CutRefused(f'javac wrote no {internal}.class')",
+   "_jar_holding: raise CutRefused(f'no loaded jar of {root.name} holds {entry}')",
+   "plan_site: raise CutRefused(f\"{element['statement']}: one method call is cut, not {len(methods)}\")",
+   "plan_site: raise CutRefused('no JDK found')",
+   "_put: raise CutRefused(f'{path.name} stayed locked for 10 s (an indexer or scanner holding it): {error}') "
+  ],
+  "bridgeforge/genome/rename.py": [
+   "_compile: raise RenameError('no JDK found to compile the alias plugin')",
+   "_compile: raise RenameError(f\"javac refused the alias plugin: {(run.errors[0].get('message') if run.errors els",
+   "_set_plugin: raise RenameError(\"mod_info.json's modPlugin line could not be changed exactly\")",
+   "_rename: raise RenameError('mod_info.json gives no id')",
+   "_rename: raise RenameError(f'{odd!r} is not a plain class name')",
+   "rename_classes: raise RenameError('name a mod folder holding mod_info.json, and a starsector-core holding starfarer.",
+   "rename_classes: raise RenameError('name at least one class to rename')",
+   "run_cli: raise RenameError('a class is named twice')"
+  ],
+  "bridgeforge/genome/sisters.py": [
+   "github_reader: raise RuntimeError(f'gh api {owner}/{repo}:{path} failed: {result.stderr.strip()[:200]}')"
+  ],
+  "bridgeforge/genome/trace.py": [
+   "_git: raise RuntimeError(f\"git {' '.join(args)} failed: {result.stderr.strip()[:200]}\")"
+  ],
+  "bridgeforge/hand_remove.py": [
+   "remove_files: raise RemoveError(f'{workspace} has no working/ folder')",
+   "remove_files: raise RemoveError(f\"--source must be one of {', '.join(SOURCES)}\")",
+   "remove_files: raise RemoveError('give at least one PATH')"
+  ],
+  "bridgeforge/hullmod_state.py": [
+   "_close_brace: raise HullModStateError('unbalanced braces')",
+   "port_hullmod_state: raise HullModStateError(f\"{match.group('name')} is static or final\")",
+   "port_hullmod_state: raise HullModStateError(f\"no single-field declaration for {', '.join(missing)} (shared line or other",
+   "port_hullmod_state: raise HullModStateError(f'{m.group(1)} is used outside a method')",
+   "port_hullmod_state: raise HullModStateError('a local or parameter shadows a moved field')",
+   "port_hullmod_state: raise HullModStateError('no method uses the fields')"
+  ],
+  "bridgeforge/identity_registry.py": [
+   "build_campaign_identity_inventory: raise ValueError('Campaign identity inventory requires one or more existing mod directories.')",
+   "load_campaign_identity_inventory: raise ValueError('Unsupported campaign identity inventory schema.')",
+   "load_campaign_identity_inventory: raise ValueError('Campaign identity inventory contains invalid entries.')"
+  ],
+  "bridgeforge/intake.py": [
+   "operation_root: raise ValueError(f'repository directory does not exist: {repo}')",
+   "operation_root: raise ValueError('In operation exists but is not a directory')",
+   "resolve_mod_folder: raise ValueError(f'nothing to match in {query!r}')",
+   "intake_archive: raise ValueError('selected root is not an archive mod-root candidate')",
+   "intake_archive: raise ValueError('archive changed during intake; no working copy published')",
+   "intake_archive: raise ValueError('input archive changed before publication')"
+  ],
+  "bridgeforge/interface.py": [
+   "export_patch: raise ValueError(f'Patch export destination already exists: {output}')",
+   "export_patch: raise ValueError('Patch export must not be written inside the original reference.')"
+  ],
+  "bridgeforge/kit_resources/verify_kit.py": [
+   "_unique: raise ValueError('Duplicate kit field: ' + key)",
+   "verify_kit: raise ValueError('Kit refuses linked roots')",
+   "verify_kit: raise ValueError('Invalid kit manifest file')",
+   "verify_kit: raise ValueError('Kit manifest content hash mismatch')",
+   "verify_kit: raise ValueError('Kit privacy/files contract is unsupported')",
+   "verify_kit: raise ValueError('Unsupported trial profile/platform; obtain a compatible kit')",
+   "verify_kit: raise ValueError('Linked kit member')",
+   "<module>: raise SystemExit(0 if value['state'] == 'READY_FOR_LOCAL_TRIAL' else 1)"
+  ],
+  "bridgeforge/library_api.py": [
+   "_inventory_classes: raise ValueError('Library API inventory must contain a classes array of strings.')",
+   "validate_library_api_inventory: raise ValueError('Library API inventory must be a JSON object.')",
+   "validate_library_api_inventory: raise ValueError('Library API inventory has an unsupported schema.')",
+   "validate_library_api_inventory: raise ValueError('Library API inventory has an unsupported mode.')",
+   "validate_library_api_inventory: raise ValueError('Library API inventory must contain a classes array of strings.')",
+   "validate_library_api_inventory: raise ValueError('Library API inventory must contain a SHA-256 digest.')",
+   "validate_library_api_inventory: raise ValueError('Library API inventory must contain string identity fields.')",
+   "inventory_library_api: raise ValueError(f'Library API JAR is unreadable: {jar}') from exc"
+  ],
+  "bridgeforge/library_changes.py": [
+   "Library.read: raise LibraryUnreadable(f\"{jar}: {', '.join(broken[:5]) or 'no classes'} cannot be read, so its user"
+  ],
+  "bridgeforge/library_registry.py": [
+   "load_library_registry: raise ValueError(f'Invalid library registry {path}: {exc}') from exc"
+  ],
+  "bridgeforge/licence_ledger.py": [
+   "licence_allows: raise ValueError('the vendor use needs the target mod')"
+  ],
+  "bridgeforge/lineage.py": [
+   "analyze_release_lineage: raise ValueError('Release lineage requires two or more existing mod roots with mod_info.json, in chr",
+   "analyze_release_lineage: raise ValueError('Release lineage directories must be distinct.')"
+  ],
+  "bridgeforge/live/live_accept.py": [
+   "accept_run: raise AcceptError('--note is required: say what the owner did and saw.')"
+  ],
+  "bridgeforge/live/live_run.py": [
+   "real_hands.geometry: raise GameWindowGone('the game window is gone')",
+   "running_game: raise GameRefused('java is already running under the rig; close it first')",
+   "running_game: raise GameRefused(f'launcher not found: {bat}')",
+   "running_game: raise GameRefused(f'no pre-launch manifest: {exc}') from exc",
+   "running_game.alive_and_click: raise LaunchNoProcess(watchdog_message(rig, LAUNCH_WATCHDOG_SECONDS))"
+  ],
+  "bridgeforge/live/live_trust.py": [
+   "explain_shipped: raise ValueError('an explanation needs a reason.')"
+  ],
+  "bridgeforge/local_kit.py": [
+   "_assets: raise ValueError('Owned source asset inventory timed out; no kit was published') from exc",
+   "_assets: raise ValueError('Kit assets require a readable validated source checkout')",
+   "_assets: raise ValueError('Owned probe/harness assets are incomplete')",
+   "_build_local_kit: raise ValueError('Build the trial kit from the currently loaded validated checkout')",
+   "_build_local_kit: raise ValueError('A built .whl file is required for the local kit')",
+   "_build_local_kit: raise ValueError('Kit output must be a new directory under this checkout bridgeforge-state')",
+   "_build_local_kit: raise ValueError('Kit archive already exists; choose a new output name')",
+   "_build_local_kit: raise ValueError('Wheel exceeds local kit file/byte limits')",
+   "_build_local_kit: raise ValueError('Wheel member names must use canonical portable separators')",
+   "_build_local_kit: raise ValueError('Duplicate/linked wheel member')",
+   "_build_local_kit: raise ValueError('Owned kit asset changed while reading')",
+   "_build_local_kit: raise ValueError('Unexpected/missing files in partial code kit; refusing publication')",
+   "_build_local_kit: raise ValueError('Kit source inputs changed during packaging; preserve partial output and rebuild')",
+   "_build_local_kit: raise ValueError('Prepared kit failed its code/environment verification: ' + str(checked))",
+   "_build_local_kit: raise ValueError('Kit output appeared during build; refusing replacement')"
+  ],
+  "bridgeforge/locks.py": [
+   "_restart_manager: raise OSError('Restart Manager is Windows-only')",
+   "_restart_manager: raise OSError(f'RmStartSession error {error}')",
+   "_restart_manager: raise OSError(f'RmRegisterResources error {error}')",
+   "_restart_manager: raise OSError(f'RmGetList error {error}')",
+   "_restart_manager: raise OSError('Restart Manager process list kept changing; retry')"
+  ],
+  "bridgeforge/log_triage.py": [
+   "class_owner_index: raise ValueError(f'{root} is not an existing directory.')"
+  ],
+  "bridgeforge/machine_ready.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/merge_plan.py": [
+   "collect: raise PlanError('gh pr list gave no list')"
+  ],
+  "bridgeforge/merge_train.py": [
+   "Train._wait_head: raise TrainStop(f'PR {pr}: GitHub did not show the pushed head {sha[:10]} within {self.timeout:.0f}s",
+   "Train.merge_when_green: raise TrainStop(f'PR {pr}: merge failed: {merged.stderr.strip() or merged.stdout.strip()}')",
+   "Train.regenerate: raise TrainStop(f\"regeneration failed: python {' '.join(step)}\")"
+  ],
+  "bridgeforge/migrate.py": [
+   "load_rules: raise ValueError('unsupported schema version or missing pack id')",
+   "load_rules: raise ValueError(f'Invalid migration pack {path}: {exc}') from exc",
+   "load_rules: raise ValueError(f'Invalid rule in migration pack {path}: {exc}') from exc",
+   "load_rules: raise ValueError(f'Duplicate migration rule ID across packs: {rule.id}')",
+   "load_rules: raise ValueError(f'Invalid classification for rule {rule.id}: {rule.classification}')",
+   "_value_for: raise ValueError(f'Unsupported rule value source: {rule.value_from_target}')",
+   "build_plan: raise ValueError(f'Import rule {rule.id} must provide from_import and to_import')",
+   "build_plan: raise ValueError(f'Method rule {rule.id} must provide from_invocation and to_invocation')",
+   "build_plan: raise ValueError(f'Unsupported migration action for rule {rule.id}: {rule.action}')",
+   "apply_plan: raise ValueError('No migration plan found. Run `bridgeforge plan` first.')"
+  ],
+  "bridgeforge/mod_info_version.py": [
+   "version_of: raise VersionFormError(f'version is neither a string nor a major/minor/patch object ({version!r}); s",
+   "with_version: raise VersionFormError('mod_info.json has no top-level version to set; set it by hand')",
+   "_patch_edit: raise VersionFormError(f'the version object names patch {len(found)} times; set it by hand')",
+   "_patch_edit: raise VersionFormError(f\"{new} does not keep the version object's major.minor {prefix.rstrip('.')!r}",
+   "_check: raise VersionFormError(f'the edited mod_info.json does not parse: {exc}') from exc",
+   "_check: raise VersionFormError(f'the edited mod_info.json does not read back as version {new}; set it by han"
+  ],
+  "bridgeforge/mod_set_minimize.py": [
+   "read_mods: raise MinimizeError(f'{enabled} is no enabled_mods.json: {error}') from None",
+   "read_mods: raise MinimizeError(f'{enabled} must list each enabled mod once')"
+  ],
+  "bridgeforge/mods_compat.py": [
+   "mods_compat: raise ModsCompatError(f'{mods_dir} is not a folder')"
+  ],
+  "bridgeforge/morning_report.py": [
+   "_json_object: raise ValueError(f'{path.name} holds no object')",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/obf_relink.py": [
+   "mod_folder: raise ObfRelinkError(f'{path} holds no mod_info.json (itself, working/ or one folder down)')",
+   "_stage_jar: raise ObfRelinkError(f'{jar.name}: class {class_name} has no plain entry name to write')",
+   "_stage_jar: raise ObfRelinkError(f'{jar.name}!{entry} is over the class size limit')",
+   "_stage_jar: raise ObfRelinkError(f'{jar.name}!{entry}: its constant pool does not round-trip; not rewritten')",
+   "_stage_jar: raise ObfRelinkError('; '.join(errors))",
+   "_stage_jar: raise ObfRelinkError(f'{jar.name}!{entry} would be written outside the stage')",
+   "relink_jar: raise ObfRelinkError('no JDK with a jar tool found (pass --jdk)')",
+   "relink_jar: raise ObfRelinkError(f'jar tool failed: {(done.stderr or done.stdout).strip()}')",
+   "run: raise ObfRelinkError(f'{folder} declares no jar that exists')",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/orbit_bounds.py": [
+   "_Parser.__init__: raise Unproven(f\"unsupported syntax near '{text[position:position + 12].strip()}'\")",
+   "_Parser.parse: raise Unproven('trailing tokens after the expression')",
+   "_Parser._atom: raise Unproven('the expression ends unexpectedly')",
+   "_Parser._atom: raise Unproven('unbalanced parentheses')",
+   "_Parser._atom: raise Unproven(f\"unsupported token '{text}'\")"
+  ],
+  "bridgeforge/owner_inbox.py": [
+   "_load: raise InboxError(f'{path} is not a question')",
+   "_parked: raise InboxError(f'the list of parked mods cannot be read: {error}') from error"
+  ],
+  "bridgeforge/pack_candidate.py": [
+   "create_migration_pack_candidate: raise ValueError('Library ID, mapping ID, source symbol, and target symbol are required.')"
+  ],
+  "bridgeforge/packs.py": [
+   "discover_packs: raise ValueError('unsupported schema version')",
+   "discover_packs: raise ValueError(f'Invalid migration-pack manifest {manifest}: {exc}') from exc",
+   "discover_packs: raise ValueError('Duplicate migration-pack IDs')",
+   "_version: raise ValueError(f'unsupported Bridgeforge version: {value}')",
+   "resolve_pack_rule_paths: raise ValueError('Unknown migration pack(s): ' + ', '.join(unknown))",
+   "resolve_pack_rule_paths: raise ValueError(f'Migration pack {pack_id} declares a missing rules file: {path}')"
+  ],
+  "bridgeforge/pipeline.py": [
+   "run_pipeline: raise ValueError('Pipeline bytecode application requires both a working-copy class file and bytecode",
+   "run_pipeline: raise ValueError('Pipeline compile requires --jdk and a generated build profile.')"
+  ],
+  "bridgeforge/portfolio.py": [
+   "_read: raise ValueError('Analysis artifact exceeds 64 MiB limit')",
+   "_read: raise ValueError('Expected an analysis record object')",
+   "_subjects: raise ValueError('Nonempty explicit candidate selection required')",
+   "_subjects: raise ValueError('Each selection must contain case_id and candidate_id only')",
+   "_subjects: raise ValueError('Portfolio supports only the declared RC8 local-new-game target')",
+   "_subjects: raise ValueError('Analysis requires bound core and current Python without fallback')",
+   "_subjects: raise ValueError('Java analysis requires an explicit bound JDK')",
+   "_subjects: raise ValueError('Providers must be explicit physical mod directories')",
+   "_subjects: raise ValueError('Mod metadata is unavailable')",
+   "_fresh: raise ValueError('Original input changed')",
+   "_response: raise ValueError('Invalid read-only analysis response')",
+   "scan_portfolio: raise ValueError('Windows analysis output path is too long; choose a shorter output directory')"
+  ],
+  "bridgeforge/portfolio_process.py": [
+   "_WindowsJob.__init__: raise c.WinError(c.get_last_error())",
+   "_WindowsJob.__init__: raise error",
+   "_WindowsJob.assign: raise c.WinError(c.get_last_error())",
+   "_WindowsJob.assign: raise c.WinError(c.get_last_error())",
+   "_WindowsJob.assign: raise c.WinError(c.get_last_error())",
+   "_die_with_parent.setup: raise OSError(ctypes.get_errno(), 'prctl(PR_SET_PDEATHSIG) failed')",
+   "AnalysisProcess.rss: raise RuntimeError('Cannot observe the owned analysis resource budget') from exc",
+   "AnalysisProcess.close: raise RuntimeError('Owned analysis process tree did not terminate')"
+  ],
+  "bridgeforge/portfolio_worker.py": [
+   "main: raise SystemExit(125)",
+   "main: raise ValueError('Analysis engine changed before worker execution')",
+   "main: raise ValueError('Analysis engine changed during worker execution')"
+  ],
+  "bridgeforge/pr_runs.py": [
+   "_expected: raise argparse.ArgumentTypeError(f'{value!r} is not WORKFLOW:EVENT, e.g. CI:pull_request')",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/prepare_test.py": [
+   "_check_rig: raise RigRefused(f'{rig_mod_dir} is a link to {target}, outside the rig; --sync refused, nothing was",
+   "prepare_test: raise PrepareTestError(f'{rig_resolved} is not an existing directory.')",
+   "prepare_test: raise PrepareTestError(f'--bump failed: {exc}') from exc"
+  ],
+  "bridgeforge/probe/cmd_probe_group.py": [
+   "_probe_plan: raise ProbeGroupError('--retest needs a workspace with working/mod_info.json: ' + ', '.join(missing)",
+   "_probe_live: return 2",
+   "_probe_live: return 2",
+   "_probe_live_queue: return 2",
+   "_probe_regress: raise ProbeGroupError(str(exc)) from exc",
+   "_probe_smoke: return 2",
+   "_probe_links: return 2",
+   "_probe_record: return 2",
+   "_probe_class_rule: return 2"
+  ],
+  "bridgeforge/probe/fix_coverage.py": [
+   "fix_coverage: raise FixCoverageError(f'no log {log}')"
+  ],
+  "bridgeforge/probe/probe_config.py": [
+   "_install_probe_mod: raise ProbeConfigError(f'{release_dir} not found; build the probe mod first (build_probe_mod + insta"
+  ],
+  "bridgeforge/probe/probe_group.py": [
+   "ready_workspaces: raise ProbeGroupError(f'{queue} is not a directory.')",
+   "stage_providers: raise ProbeGroupError(f\"{target.name} already holds {provider['mod_id']} but differs from {provider[",
+   "stage_providers: raise ProbeGroupError(f\"staged {provider['workspace']} does not match its workspace (id, version or ",
+   "bisect_group: raise ProbeGroupError(f'no group {group_number} in the plan.')",
+   "install_group: raise ProbeGroupError(f\"no group {group_number} in the plan (it has {len(plan.get('groups', []))}).\""
+  ],
+  "bridgeforge/probe/probe_mod_build.py": [
+   "_core_classpath: raise ProbeModBuildError(f'{jar_path} not found under --core; is this a starsector-core directory?')",
+   "_run_javac: raise ProbeModBuildError(f'javac failed (exit {completed.returncode}):\\n{completed.stdout}\\n{complet",
+   "build_probe_mod: raise ProbeModBuildError(f'{src_dir} not found.')",
+   "build_probe_mod: raise ProbeModBuildError(f'No .java sources found under {src_dir}.')",
+   "build_probe_mod: raise ProbeModBuildError(f'the loose bounty check {BOUNTY_CHECK_SOURCE_RELATIVE} does not compile: {",
+   "install_release: raise ProbeModBuildError(f'{jar_src} not found; run build_probe_mod() first.')"
+  ],
+  "bridgeforge/probe/probe_scenario.py": [
+   "_number: raise ScenarioError(f'{what} must be a number, got {value!r}.')",
+   "_check_relative_path: raise ScenarioError(f'settings key {raw!r} must be a mod-relative file path.')",
+   "_validate_settings: raise ScenarioError(\"'settings' must be an object {relative json path: {key: value}}.\")",
+   "_validate_settings: raise ScenarioError(f'settings[{path!r}] must be a non-empty object of top-level key edits.')",
+   "_validate_step: raise ScenarioError(f\"{where} must be an object with a string 'step'.\")",
+   "_validate_step: raise ScenarioError(f'{where}.{key} must be a hull id (letters, digits, _ and -).')",
+   "_validate_expect: raise ScenarioError(f'{where} must be an object.')",
+   "_validate_expect: raise ScenarioError(f'{where}.id must be a short id (letters, digits, _ and -).')",
+   "_validate_expect: raise ScenarioError(f'{where}: duplicate id {ident!r}.')",
+   "_validate_expect: raise ScenarioError(f'{where}.line must be a regex string of 1 to {MAX_REGEX} characters.')",
+   "validate_scenario: raise ScenarioError('a scenario must be a JSON object.')",
+   "validate_scenario: raise ScenarioError(\"'steps' and 'expect' must be lists.\")",
+   "validate_scenario: raise ScenarioError(\"'pass_requires' must be a list of distinct expectation ids.\")",
+   "load_scenario: raise ScenarioError(f'{path}: cannot read: {exc}') from exc",
+   "stage_settings: raise ScenarioError(f'settings path {relative!r} escapes the rig copy {rig_copy}.')",
+   "stage_settings: raise ScenarioError(f'settings file {relative!r} is not a JSON object.')"
+  ],
+  "bridgeforge/probe/revalidate_plan.py": [
+   "plan_revalidation: raise RevalidatePlanError(f'{done} is not a directory.')",
+   "run_cli: raise RevalidatePlanError(f'{args.impact} is not a TARGET_IMPACT.json (no records list).')"
+  ],
+  "bridgeforge/project_board.py": [
+   "_object: raise ValueError('expected JSON object')"
+  ],
+  "bridgeforge/promote.py": [
+   "_physical: raise ValueError(f'promotion refuses linked/junction paths: {path}')",
+   "promote_mod: raise ValueError('promotion requires a convention-layout working copy with a declared id')",
+   "promote_mod: raise ValueError('Done mod target is not a directory')",
+   "promote_mod: raise ValueError('Done contains a different/unknown mod; no prior release moved')",
+   "promote_mod: raise ValueError(f'destination appeared during promotion: {destination}')"
+  ],
+  "bridgeforge/raid_run.py": [
+   "check_raid_mod: raise ProbeModBuildError(f\"{nexerelin} not found; pass Nexerelin's jars/ExerelinCore.jar\")",
+   "main_check: return 2"
+  ],
+  "bridgeforge/rebuild_jar.py": [
+   "_resolve_sources_dir: raise RebuildJarError(f'--sources {sources_arg} is not an existing directory.')",
+   "_resolve_original_jar: raise RebuildJarError(f'--jar {jar_arg} is not an existing file.')"
+  ],
+  "bridgeforge/reference_rigs.py": [
+   "build_reference_rig_manifest: raise ReferenceRigError('game version must be non-empty')",
+   "build_reference_rig_manifest: raise ReferenceRigError('reference install has no starsector.bat, starsector.exe, or starsector.sh r",
+   "load_reference_rig_manifest: raise ReferenceRigError(f'{path} is not a reference-rig schema version 1 manifest')"
+  ],
+  "bridgeforge/release.py": [
+   "_overlay_policy_fragments: raise ReleaseError(f'Cannot read release decision {fragment}: {exc}') from exc",
+   "record_policy_decision: raise ReleaseError('a mod id is required')",
+   "record_policy_decision: raise ReleaseError(problem)",
+   "record_path_exception: raise ReleaseError('a reason is required: record the evidence the exception rests on')",
+   "record_path_exception: raise ReleaseError(f'{mod_id} has no path exception {prefix!r}')"
+  ],
+  "bridgeforge/release_notes.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/removals.py": [
+   "validate_entry: raise RemovalsError(f'{where}: not an object')",
+   "validate_entry: raise RemovalsError(f'{where}: `item`/`pattern` must be a non-empty string')"
+  ],
+  "bridgeforge/research/cmd_research.py": [
+   "_run_diff: return 2",
+   "run_cli: return 2",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/research/research_report.py": [
+   "build_report: raise ResearchError(f'{workspace} holds no mod tree to search')"
+  ],
+  "bridgeforge/research/research_sides.py": [
+   "read_side: raise DiffError(f'{path} is not a .jar file or a folder')"
+  ],
+  "bridgeforge/revise.py": [
+   "_journal_path: raise ReviseError(f'{revision_id!r} is not a revision id')",
+   "read_journal: raise ReviseError(f'no readable revision {revision_id} in {revisions_dir(workspace)}: {exc}') from e",
+   "read_journal: raise ReviseError(f'revision {revision_id} has an unsupported journal')",
+   "_info: raise ReviseError(f\"{working / 'mod_info.json'} is missing or unreadable\")",
+   "_write_version: raise ReviseError(f'{exc} Or set the version by hand and use --keep-version.') from exc",
+   "prepare: raise ReviseError('say what changed: the reason goes into the journal and the mod changelog')",
+   "prepare: raise ReviseError(f'{len(pending)} revisions are pending in {revisions_dir(workspace)}; finish or re",
+   "prepare: raise ReviseError(f\"revision {journal['revision_id']} is {journal['state']} and its candidate change",
+   "prepare: raise ReviseError(f'mod_info {exc} and use --keep-version') from exc",
+   "_bound_run: raise ReviseError(f'no readable run log {log}: {exc}') from exc",
+   "_bound_run: raise ReviseError(f\"the live status is {status['status']} (test {status.get('test_id')}), not CURREN",
+   "finalize: raise ReviseError(str(exc)) from exc",
+   "finalize: raise ReviseError(f\"revision {revision_id} was accepted with run {journal.get('live', {}).get('test_",
+   "_step_archive: raise ReviseError('the journal says ARCHIVED but the archive no longer holds the tested bytes; recov",
+   "_step_archive: raise ReviseError('the archived files differ from the tested candidate; the archive was written but ",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/revival_audit.py": [
+   "_zip_inventory: raise ValueError(f'Archive contains duplicate normalized path: {relative}')",
+   "audit_revival: raise ValueError(f'Revival candidate is not a directory: {root}')",
+   "audit_revival: raise ValueError(f'Missing required revival plan: {plan_path}')",
+   "audit_revival: raise ValueError(f'Release archive is not a file: {archive_path}')",
+   "audit_revival: raise ValueError(f'Release archive cannot be read: {exc}') from exc"
+  ],
+  "bridgeforge/revival_report_draft.py": [
+   "draft_revival_report: raise ValueError(f'{root} is not an existing directory.')"
+  ],
+  "bridgeforge/revive.py": [
+   "load_policy: raise ReviveError(f'{path}: {exc}') from exc",
+   "revive: raise ReviveError(f'{working} is a link; revive edits only a physical working copy.')"
+  ],
+  "bridgeforge/revive_batch.py": [
+   "_read_batch: raise BatchError(f'{path} cannot be read: {exc}') from exc",
+   "_read_batch: raise BatchError(f'{path} is not a batch record of this version')",
+   "_run_fixer: raise FixerError(options['refuse'])",
+   "_start_record: raise BatchError(f'no core at {core}')",
+   "run_cli: return 2",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/revive_batch_sheet.py": [
+   "mod_state: raise OSError(f'{workspace.name}: {len(unread)} file(s) of the working copy cannot be read ({unread["
+  ],
+  "bridgeforge/revive_jars.py": [
+   "_source_root: raise _Refused(f\"{source} does not lie in its package's folder; rebuild it by hand\")",
+   "_rebuild_one: raise _Refused('no target core in the packet: run revive with --vanilla-core, then src-to-jar')"
+  ],
+  "bridgeforge/rig/cmd_rig.py": [
+   "_run_soak_report: return 2",
+   "_run_log_triage: return 2",
+   "_run_java_matrix: return 2",
+   "_run_java_matrix: return 2",
+   "_run_java_matrix: return 2",
+   "_run_java_matrix: return 2",
+   "_run_boot_test: return 2",
+   "_run_boot_test: return 2",
+   "_run_boot_test: return 2",
+   "_run_dossier: return 2",
+   "_run_build_probe_mod: return 2",
+   "_run_probe_config: return 2",
+   "_run_bootstrap: return 2",
+   "_run_rig_create: return 2",
+   "_run_rig_doctor: return 2",
+   "_run_rig_doctor: return 2",
+   "_run_who_locks: return 2",
+   "_run_test_plan: return 2",
+   "_run_perf_gate: return 2"
+  ],
+  "bridgeforge/rig/prepatcher_namespace.py": [
+   "_detector: raise AgentUnreadable(f'{DETECTOR} is not a readable class file')"
+  ],
+  "bridgeforge/rig/rig_create.py": [
+   "_refuse_links: raise RigCreateError(f'{what} {root} is a junction/symlink; give the folder it points at')",
+   "_requested_ids: raise RigCreateError(f'--deps-of {mod}: no mod_info.json there or in its working/')",
+   "fr_rig_vmparams: raise RigCreateError('fr.vmparams has no -javaagent:fr.jar line or no -classpath line starting with ",
+   "_check_inputs: raise RigCreateError(f'--jdk {jdk} has no bin/java.exe (the launchers are Windows batch files)')",
+   "_plan_libraries: raise RigCreateError(f'--libs-from {libs_from} is not a folder')",
+   "_plan_libraries: raise RigCreateError(f\"{entry['source']} has no {PREPATCHER_AGENT} for the Fast Rendering launcher\")",
+   "_jdk_major: raise RigCreateError(f'--jdk {jdk}: no Java version in its release file or folder name')",
+   "_build: raise RigCreateError(f\"{rig / 'starsector-core'} did not become a junction/symlink\")",
+   "_build: raise RigCreateError('launcher self-test failed: ' + '; '.join((f\"{p['bat']}: {p['id']} ({p['message"
+  ],
+  "bridgeforge/rig/rig_doctor.py": [
+   "rig_doctor: raise ValueError(f'runtime {runtime_dir} does not match reference-rig manifest install {registered_r"
+  ],
+  "bridgeforge/rig/rig_prefs.py": [
+   "pref_names: raise OSError(f'listing the preference names failed (RegEnumValueW {code}) after {len(names)} name(s"
+  ],
+  "bridgeforge/rig/rig_reset.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/rig/rig_up.py": [
+   "rig_up: raise RigUpError('--probe-config needs at least one mod that comes from a workspace')",
+   "rig_up: raise RigUpError(f\"{mod_id}: dependencies not in the rig: {', '.join(gone)}\")",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/rig_guard.py": [
+   "rig_of_mod_folder: raise RigRefused(f'{placed} is not in the mods folder of a rig')"
+  ],
+  "bridgeforge/roadmap_archive.py": [
+   "finished_items: raise StatusError('fix the roadmap first: ' + '; '.join((f\"line {e['line']}: {e['error']}\" for e in "
+  ],
+  "bridgeforge/roadmap_status.py": [
+   "validate_table: raise StatusError('the table must be a JSON object of id -> status')"
+  ],
+  "bridgeforge/run_manifest.py": [
+   "_tree_hash: raise ManifestError(f'cannot read {folder}: {exc}') from exc",
+   "_enabled_ids: raise ManifestError(f'{path} has no usable enabledMods list')",
+   "prepare_run: raise ManifestError(f\"unknown run kind {kind!r} (one of {', '.join(sorted(KIND_CAPABILITY))})\")",
+   "prepare_run: raise ManifestError(f\"unknown milestone(s) {', '.join(unknown)} (known: {', '.join(MILESTONES)})\")",
+   "prepare_run: raise ManifestError(f'target {mod_id} has no recorded candidate working copy (stage it with rig-up o",
+   "read_manifest: raise ManifestError(f'{path} is not a version {MANIFEST_VERSION} manifest')",
+   "read_manifest: raise ManifestError(f\"{path} was hashed with {data.get('fileset_algorithm')!r}, not {FILESET_ALGORIT"
+  ],
+  "bridgeforge/runtime.py": [
+   "create_runtime_profile: raise ValueError('Runtime executable or working directory does not exist.')",
+   "create_runtime_profile: raise ValueError('Runtime timeout must be positive.')",
+   "create_runtime_profile: raise ValueError('Scenario marker assertions require the corresponding scenario to be selected.')",
+   "create_runtime_profile: raise ValueError('Scenario marker assertions may not be empty.')",
+   "run_runtime_smoke: raise ValueError('No runtime profile found. Create one first.')"
+  ],
+  "bridgeforge/safeio.py": [
+   "check_deletable: raise UnsafePathError(f'{lexical} leads to {target}, which is outside the allowed roots (a link out ",
+   "safe_unlink: raise FileNotFoundError(str(raw))",
+   "_lexically_inside: raise UnsafePathError(f'{lexical} is outside the allowed roots')",
+   "safe_rmtree: raise UnsafePathError(f'{target} is a file; use safe_unlink')"
+  ],
+  "bridgeforge/save/cmd_save.py": [
+   "_run_save_compat: return 2",
+   "_run_save_fingerprint: return 2",
+   "_run_save_doctor: return 2",
+   "_run_save_doctor: return 2",
+   "_run_save_format_survey: return 2",
+   "_run_save_readers: return 2",
+   "_run_save_snapshot: return 2",
+   "_run_scenario: return 2"
+  ],
+  "bridgeforge/save/save_class_index.py": [
+   "_class_index: raise SaveCompatError(f'{source} does not exist.')"
+  ],
+  "bridgeforge/save/save_compat.py": [
+   "_resolve_save_path: raise SaveCompatError(f'{save_path} is not an existing save directory or campaign.xml file.')"
+  ],
+  "bridgeforge/save/save_fingerprint_offline.py": [
+   "_scan: raise FingerprintError(f'more than {MAX_MARKETS} markets: refusing to read further')",
+   "_validate: raise FingerprintError(f'{campaign} is over {MAX_BYTES} bytes: refusing to read it')",
+   "_validate: raise FingerprintError(str(exc)) from exc"
+  ],
+  "bridgeforge/save/save_reader.py": [
+   "mark_uncompressed: raise SaveReadError('descriptor.xml does not say the save is compressed, so the game would not load ",
+   "parse_descriptor: raise SaveReadError(f'{descriptor} is not well-formed XML: {exc}') from exc",
+   "PeekableElements.__next__: raise StopIteration",
+   "PeekableElements.__next__: raise StopIteration"
+  ],
+  "bridgeforge/save/save_snapshot.py": [
+   "_refuse_running: raise SaveSnapshotError(f'java.exe already running under {runtime_dir} (pid {pids}). Stop it before ",
+   "_checked_hashes: raise SaveSnapshotError(f'{manifest_path} has no file hashes, so the snapshot cannot be checked; not",
+   "snapshot_restore: raise SaveSnapshotError(f'{manifest_path} could not be read: {exc}') from exc",
+   "snapshot_restore: raise SaveSnapshotError(f\"{manifest_path} has no usable 'source_save'.\")",
+   "snapshot_restore: raise SaveSnapshotError(f\"{snapshot_save_dir} (the snapshot's copied save) is missing.\")"
+  ],
+  "bridgeforge/save/save_upgrade.py": [
+   "_check_candidate: raise UpgradeError(f'{label}_candidate is missing')",
+   "_check_candidate: raise UpgradeError(f'{label}_candidate.version is missing')",
+   "validate_spec: raise UpgradeError('subject_mod is missing')",
+   "validate_spec: raise UpgradeError('save_identity is missing')",
+   "validate_spec: raise UpgradeError(f'save_identity.{key} is missing')",
+   "run_cli: raise UpgradeError('evidence must be a JSON object to take fingerprint records')"
+  ],
+  "bridgeforge/scan/cmd_scan.py": [
+   "_run_mods_compat: return 2",
+   "_run_scan: return 2",
+   "_run_scan: return 2",
+   "_run_scan: return 2",
+   "_run_working_tree_layout: return 2",
+   "_run_working_tree_layout: return 2",
+   "_run_source_authority: return 2",
+   "_run_build_input_manifest: return 2",
+   "_run_integration_scenarios: return 2",
+   "_run_integration_scenarios: return 2"
+  ],
+  "bridgeforge/scan/scan_content.py": [
+   "_scan_csv_rows: raise ValueError('CSV has no header row')"
+  ],
+  "bridgeforge/scan/scan_json.py": [
+   "_parse_json_uncached: raise original_error from None"
+  ],
+  "bridgeforge/scan/scan_registry.py": [
+   "read_index: raise TypeError('entries is not a list of objects')",
+   "register: raise RegistryError('scan inputs unreadable, not registered: ' + '; '.join(fp['incomplete'][:3]))"
+  ],
+  "bridgeforge/scenarios.py": [
+   "load_scenario: raise ScenarioError(f'{path} is not valid JSON: {exc}') from exc",
+   "load_scenario: raise ScenarioError(f'{path} is not a recognized scenario file (schema_version 1).')",
+   "scenario_check: raise ScenarioError(f'save cannot be read: {exc}') from exc"
+  ],
+  "bridgeforge/screen_read.py": [
+   "Bitmap.__init__: raise ValueError('not a BMP')",
+   "Bitmap.__init__: raise ValueError(f'unsupported BMP depth {bpp}')"
+  ],
+  "bridgeforge/shadow_triage.py": [
+   "record_ruling: raise ValueError('a shadow-removal ruling needs a reason.')",
+   "plan_changes: raise FixerError(f'{target} already exists; move or remove it before rerunning this fixer.')"
+  ],
+  "bridgeforge/sibling_assets.py": [
+   "fix_sibling_assets: raise SiblingAssetsError(f'{workspace} has no working/mod_info.json.')"
+  ],
+  "bridgeforge/snapshot_restore.py": [
+   "read_identity: raise RestoreRefused(f'{files[-1].name} lacks stamp or source_labels')",
+   "_walk_snapshot.unreadable: raise RestoreRefused(f'a folder of the snapshot cannot be listed, so what it holds is unknown: {exc}",
+   "_completeness: raise RestoreRefused(f'{name}: its file counts are damaged')",
+   "_earlier_differences: raise RestoreRefused(f'--compare-to {earlier_path}: not a restore manifest ({exc})') from exc",
+   "restore_check: raise RestoreRefused(f'{len(unreadable)} snapshot file(s) are unreadable, so it is incomplete: {unre",
+   "restore_check: raise RestoreRefused(f'copy failed, nothing was left at the destination: {exc}') from exc"
+  ],
+  "bridgeforge/soak_report.py": [
+   "soak_report: raise ValueError(f'{path} is not an existing log file.')"
+  ],
+  "bridgeforge/spw_bridge.py": [
+   "ingest_spw_report: raise SpwBridgeError(f'{report_path} did not parse to a JSON object.')"
+  ],
+  "bridgeforge/standing_acceptance.py": [
+   "_table: raise ValueError(f\"{TABLE_PATH.name}: {entry.get('id') or entry.get('finding') or '?'} lacks {', '.j",
+   "_table: raise ValueError(f\"{TABLE_PATH.name}: {entry['id']} names unknown classifications {', '.join(sorted("
+  ],
+  "bridgeforge/starsector_install.py": [
+   "inventory_starsector_install: raise ValueError('Selected Starsector install must contain starsector-core/starfarer.api.jar.')",
+   "inventory_starsector_install: raise ValueError('Selected Starsector install has no usable core JARs.')"
+  ],
+  "bridgeforge/state_snapshot.py": [
+   "_copy_into: raise OSError(f'{source}: copy has a different size')",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/strip_plan.py": [
+   "propose_expected_changes: raise StripPlanError(\"the mod's mod_info.json has no id\")"
+  ],
+  "bridgeforge/substitution_proposals.py": [
+   "run_cli: return 2",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/suite_graph.py": [
+   "project_name: raise argparse.ArgumentTypeError(f\"not a project of the suite: {text} (one of {', '.join(map(_short,"
+  ],
+  "bridgeforge/suite_health.py": [
+   "_listed: raise PlanError(f'GitHub gave no {field} for {url}')",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/suite_restore.py": [
+   "_run_git: raise Inaccessible(str(error)) from None"
+  ],
+  "bridgeforge/suite_review.py": [
+   "record: raise ReviewError(f'{source} is no JSON: {exc}') from exc"
+  ],
+  "bridgeforge/suite_session.py": [
+   "run_cli: return 2",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/suite_skills.py": [
+   "run_cli: return 2",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/suite_snapshot.py": [
+   "_use_record: raise use.RecordError(why)"
+  ],
+  "bridgeforge/suite_sync.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/supersession.py": [
+   "_index_rows: raise SupersessionError(f'--corpus-index {db} is not a corpus index ({exc})') from None",
+   "_reference_texts: raise FileNotFoundError(f'{folder} is not there')"
+  ],
+  "bridgeforge/target_bump.py": [
+   "_run_retarget: raise TargetError(f'{path} not found; run `bridgeforge target-bump` first or pass --impact.')"
+  ],
+  "bridgeforge/target_impact.py": [
+   "discover_with_skips: raise TargetImpactError(f'{root} is not a directory.')"
+  ],
+  "bridgeforge/target_impact_inputs.py": [
+   "core_input_parts: raise OSError('core unreadable: ' + '; '.join(incomplete[:3]))"
+  ],
+  "bridgeforge/targets.py": [
+   "core_build: raise TargetError(f'{core} is not a starsector-core folder (no starfarer.api.jar).')",
+   "core_build: raise TargetError(f'{core}: no game version found in starfarer_obf.jar.')"
+  ],
+  "bridgeforge/test_guard.py": [
+   "<module>: raise SystemExit(main())"
+  ],
+  "bridgeforge/translate_batch.py": [
+   "translate_batch: raise TranslateBatchError('choose exactly one of --out or --in-place.')",
+   "translate_batch: raise TranslateBatchError('the work folder must not be inside the mod.')"
+  ],
+  "bridgeforge/translation.py": [
+   "_class_units: raise OSError('Class exceeds size limit')",
+   "_strings_of: raise ValueError(f'Invalid class file ({exc!r})') from exc",
+   "_apply_translation: raise TranslationError('give exactly one of out_dir or in_place=True')",
+   "_apply_translation: raise TranslationError(f'source files changed since export (re-export first): {changed_sources[:5]}'",
+   "_apply_translation: raise TranslationError(f'{target} already exists; choose a new output folder')",
+   "_apply_translation: raise TranslationError('the output folder must not be inside the source mod')"
+  ],
+  "bridgeforge/translation_apply.py": [
+   "_apply_jar: raise TranslationError(f'{info.filename} does not parse after rewriting')",
+   "_apply_class: raise OSError('Class exceeds size limit')"
+  ],
+  "bridgeforge/translation_contract.py": [
+   "_contained: raise ValueError(f'Source path escapes root: {name}')",
+   "_contained: raise ValueError(f'Linked source path: {name}')",
+   "prepare_document: raise ValueError('Invalid translation collections')",
+   "prepare_document: raise ValueError('Translation mod_id differs from selected source')",
+   "prepare_document: raise ValueError('Invalid source hash')",
+   "prepare_document: raise ValueError('Glossary values must be text')",
+   "prepare_document: raise ValueError('roles_version must be text')",
+   "prepare_document: raise ValueError('Invalid or duplicate translation identity')",
+   "prepare_document: raise ValueError(f\"Invalid translation entry: {entry['id']}\")",
+   "prepare_document: raise ValueError('LINKED unit requires a group')",
+   "prepare_document: raise ValueError('Only LINKED units may carry a group')",
+   "prepare_document: raise ValueError(f'Linked group translated inconsistently: {group}')",
+   "prepare_document: raise ValueError('Linked groups would share one translation')",
+   "prepare_document: raise ValueError(f'Linked group omits same-source references: {group}')",
+   "apply_with_contract: raise ValueError('give exactly one of out_dir or in_place=True')",
+   "apply_with_contract: raise ValueError('Linked output must be a new directory outside the source')",
+   "apply_with_contract: raise ValueError('Source changed during linked translation preflight')",
+   "apply_with_contract: raise ValueError('Output appeared during linked translation preflight')"
+  ],
+  "bridgeforge/translation_formats.py": [
+   "_name_constants: raise ValueError(\"the class file's constant pool cannot be read\")",
+   "_rewrite_class_strings: raise TranslationError('the class has no room for more constants')",
+   "_utf8_entry: raise TranslationError(f'constant #{index} is too long after translation')",
+   "_units: raise OSError('Text exceeds size limit')"
+  ],
+  "bridgeforge/translation_memory.py": [
+   "load_memory: raise ValueError(f'translation memory {path} is unreadable: {exc}') from exc",
+   "load_memory: raise ValueError(f'translation memory {path} has no entries list.')"
+  ],
+  "bridgeforge/value_proposals.py": [
+   "_read_rows: raise ValueProposalError(f'cannot read {path}: {exc}') from exc",
+   "read_sheet: raise ValueProposalError(f'cannot read {path}: {exc}') from exc",
+   "approved_preset_fields: raise ValueProposalError(f\"{row['kind']} {row['target']}: a preset field is approved with yes or not",
+   "run_cli: return 2"
+  ],
+  "bridgeforge/vanilla_migration.py": [
+   "run_cli: return 2"
+  ],
+  "bridgeforge/working_tree.py": [
+   "analyze_working_tree: raise ValueError('Working-tree layout requires an existing directory.')",
+   "write_source_authority_selection: raise ValueError('Selected source root is not a non-generated Java source candidate.')",
+   "write_source_authority_selection: raise ValueError('Source-authority manifest must not be written inside the input mod directory.')"
+  ],
+  "bridgeforge/workspace.py": [
+   "_read_manifest: raise ValueError(f'Not a Bridgeforge workspace: {workspace}')",
+   "create_workspace: raise ValueError(f'Input mod directory does not exist: {source}')",
+   "create_workspace: raise ValueError(f'Workspace destination already exists: {destination}')",
+   "create_workspace: raise ValueError('Workspace must not be created inside the input mod directory.')",
+   "workspace_paths: raise ValueError('Workspace manifest is missing required paths.') from exc",
+   "workspace_paths: raise ValueError('Workspace is missing its original reference or working copy.')",
+   "checkpoint: raise ValueError('Checkpoint names may contain only lowercase letters, numbers, hyphens, and undersc",
+   "rollback: raise ValueError(f'Unknown checkpoint: {checkpoint_name}')",
+   "rollback: raise ValueError(f'Checkpoint contents unavailable: {checkpoint_name}')"
+  ],
+  "bridgeforge/workspace_tools.py": [
+   "_write_bumped_mod_info: raise ValueError(f\"{info_path}: the build tag and version would not agree ({tagged['new_version']} v",
+   "_write_bumped_mod_info: raise ValueError(f'{info_path}: {exc}.') from exc"
+  ],
+  "bridgeforge/worktree_tasks.py": [
+   "take: raise TaskError('no remote default branch is known; name the commit to start from (--at)')"
+  ],
+  "bridgeforge/zipsafe.py": [
+   "read_limited: raise ZipEntryTooLarge(f'{info.filename}: holds more than the {max_bytes} bytes its header declared'"
+  ]
+ }
 }

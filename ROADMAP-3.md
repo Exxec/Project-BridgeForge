@@ -339,8 +339,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   makes; `tests/behaviour_map.py` joins the shards of both systems with the coverage and names a command no test runs, one no test sees fail or work, a test that ran and checked nothing, and the
   refusals (`raise`, `return 2`, `parser.error`) no test reaches. A record of every shard must be there. What was so at the start is in `tests/behaviour_baseline.json` and may only become less. It runs in CI's coverage job, on every change
   instead of once a week: anything new makes that job red, its summary names it, and `suite-health` shows a red main branch in the weekly report. Skipped tests and programs only stand-ins speak for are
-  listed without a limit. The seeded command and failure check: `test_an_uncovered_command_and_a_missing_failure_check_are_named`. Tests: `test_behaviour_map.py`.
-  Status: OPEN
+  listed without a limit. The first whole run (6921 tests, both systems, 2026-12-30): 157 commands no test runs through the command line (many are tested by their functions only), 49 no test sees fail, 47 none sees
+  work, 1180 refusals no test reaches, and only 3 tests that check nothing. The seeded command and failure check: `test_an_uncovered_command_and_a_missing_failure_check_are_named`. Tests: `test_behaviour_map.py`.
+  Status: PR #444
 - 114.2 (S) **Rediscover documentation tests monthly.** Trace Markdown reads during the full suite, including
   subprocesses, compare with tests/doc_tests.json and propose a reviewed update. Prove a new reader is selected
   on a documentation-only PR and a removed reader is flagged.
@@ -391,7 +392,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   left-out refusal, a turned result, `True` for `False`), tries the week's share (each has a fixed week among 24) in throwaway clones, puts each clone back to the commit after every one, and tells CAUGHT, SURVIVED, TIMED OUT, INVALID, SKIPPED and NOT RUN apart; a module whose tests do not pass unbroken is
   not judged, before the round and once more after it. A mutant that changes nothing is left out under `equivalent`, with its reason. Survivors are named in the run's summary with a warning and do not make it red. The weekly workflow runs it on
   a thrown-away machine, because a broken deletion guard is really run. The seeded bug: `test_a_weak_test_lets_a_fault_live_and_a_strengthened_one_does_not`. Tests: `test_run_mutants.py`.
-  Status: OPEN
+  Status: PR #444
 
 **118. Keep unattended work recoverable.**
 - 118.1 (M) **Check workstation readiness.** Before long jobs and in weekly health reports, detect abandoned jobs,
