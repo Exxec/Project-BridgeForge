@@ -158,6 +158,7 @@ LONG_RUNNING_COMMANDS = (
     ("state-snapshot",),
     ("snapshot-restore-check",),
     ("target-impact",),
+    ("library-users",),
     ("migrate-verify", "write"),
     ("migrate-verify", "check"),
 )
