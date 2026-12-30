@@ -5,10 +5,11 @@ import io
 import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import date
 from pathlib import Path
 
 from bridgeforge.baseline import accept_findings, load_baseline_keys, remove_findings
-from bridgeforge.baseline_audit import accept_workspace, audit_queue, audit_workspace, stamp_baseline, summary
+from bridgeforge.baseline_audit import accept_workspace, audit_queue, audit_workspace, mod_version, stamp_baseline, stamp_keys, summary
 from bridgeforge.cli import main
 from tests.support import resolved_temp_dir
 
@@ -113,6 +114,84 @@ class BaselineAuditTests(unittest.TestCase):
                                                {"findings": ["a"], "stamp": "1.0"})):
                 _workspace(queue, f"W{number}", "1.0", baseline)
             self.assertEqual([row["status"] for row in audit_queue(queue)], ["UNSTAMPED", "OK", "UNSTAMPED"])
+
+    def test_a_version_written_in_parts_is_one_version(self) -> None:
+        with resolved_temp_dir() as queue:
+            for number, (version, said) in enumerate((({"major": 1, "minor": 2, "patch": "3a"}, "1.2.3a"), ({"major": 1, "minor": 0}, "1.0"), (None, ""), (7, "7"))):
+                self.assertEqual(mod_version(_workspace(queue, f"W{number}", version) / "working"), said)
+
+    def test_the_file_is_the_answer_and_is_written_for_reading(self) -> None:
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "A", "1.0", {"findings": ["k"]})
+            path = ws / "working" / "reports" / "baseline.json"
+            answer = stamp_baseline(path, ws / "working")
+            self.assertEqual(path.read_text(encoding="utf-8"), json.dumps(answer, indent=2, sort_keys=True) + "\n")
+            self.assertEqual(answer["stamp"], {"version": "1.0", "date": date.today().isoformat()})
+            (ws / "working" / "mod_info.json").write_text('{"id": "a", "version": "2.0"}', encoding="utf-8")
+            answer = stamp_keys(path, ws / "working", {"new"}, "r")  # `k` stays at 1.0, so the stamp does too
+            self.assertEqual(path.read_text(encoding="utf-8"), json.dumps(answer, indent=2, sort_keys=True) + "\n")
+            self.assertEqual((answer["stamp"]["version"], answer["accepted_at"]), ("1.0", {"new": "2.0"}))
+            first = stamp_keys(ws / "no" / "folder" / "b.json", ws / "working", {"new"}, "r")
+            self.assertEqual(first["stamp"]["version"], "2.0")
+
+    def test_a_finding_that_grew_keeps_both_reasons_and_one_that_did_not_keeps_its_own(self) -> None:
+        def names(*items: str) -> dict:
+            return {"k": {"classification": "REVIEW", "items": {item: [1, 1] for item in items}, "notes": []}}
+
+        with resolved_temp_dir() as queue:
+            ws = _workspace(queue, "A", "1.0")
+            path, said = ws / "working" / "reports" / "baseline.json", []
+            for reason, held in (("first", names("a")), ("again", names("a")), ("more", names("a", "b")), ("more", names("a", "b", "c"))):
+                payload = stamp_keys(path, ws / "working", {"k"}, reason, held)
+                said.append((payload["reasons"]["k"], sorted(payload["details"]["k"]["items"])))
+            self.assertEqual(said, [("first", ["a"]), ("first", ["a"]), ("first | later items: more", ["a", "b"]), ("first | later items: more", ["a", "b", "c"])])
+            (ws / "working" / "mod_info.json").write_text('{"id": "a", "version": "2.0"}', encoding="utf-8")
+            payload = stamp_keys(path, ws / "working", {"k"}, "at 2.0", names("d"))  # accepted anew: only what is there now
+            self.assertEqual((payload["reasons"]["k"], list(payload["details"]["k"]["items"])), ("at 2.0", ["d"]))
+
+    def test_what_the_audit_says_of_each_kind_of_baseline(self) -> None:
+        with resolved_temp_dir() as queue:
+            held = {"k": {"classification": "REVIEW", "items": {}, "notes": []}}
+            for name, baseline in (("None", None), ("Partly", {"findings": ["k", "old", "older"], "details": held, "reasons": {"k": "r"}, "stamp": {"version": "1.0"}}),
+                                   ("Empty", {"findings": [], "stamp": {"version": "1.0"}}), ("EmptyOld", {"findings": [], "stamp": {"version": "0.9"}}),
+                                   ("NoVersion", {"findings": [], "stamp": {"date": "2026-01-01"}}), ("_stale", {"findings": ["k"]})):
+                _workspace(queue, name, "1.0", baseline)
+            _workspace(queue, "Unread", "1.0", {})
+            (queue / "Unread" / "working" / "reports" / "baseline.json").write_text("{", encoding="utf-8")
+            (queue / "a file.txt").write_text("x", encoding="utf-8")
+            (queue / "no mod").mkdir()
+            rows = {row["workspace"]: row for row in audit_queue(queue)}
+            self.assertEqual({name: row["status"] for name, row in rows.items()},
+                             {"None": "NO_BASELINE", "Partly": "OK", "Empty": "OK", "EmptyOld": "STALE_VERSION", "NoVersion": "UNSTAMPED", "Unread": "UNSTAMPED"})
+            self.assertEqual(rows["None"], {"workspace": "None", "baseline": None, "status": "NO_BASELINE", "entries": 0, "without_reason": 0, "not_fully_recorded": 0, "stale_entries": 0,
+                                            "stamped_version": None, "current_version": "1.0"})
+            self.assertEqual([rows["Partly"][key] for key in ("entries", "without_reason", "not_fully_recorded")], [3, 2, 2])
+            with self.assertRaisesRegex(ValueError, "has no baseline to accept"):
+                accept_workspace(queue / "None", "r")
+
+    def test_the_commands_say_it_in_words(self) -> None:
+        def said(*words: str) -> str:
+            out = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(io.StringIO()):
+                self.assertEqual(main([*words, "--queue", str(queue)]), 0)
+            return out.getvalue()
+
+        with resolved_temp_dir() as queue:
+            _workspace(queue, "Fine", "1.0", {"findings": ["k"], "stamp": {"version": "1.0"}})
+            _workspace(queue, "Old", "2.0", {"findings": ["k"], "stamp": {"version": "1.0"}})
+            _workspace(queue, "Legacy", "1.0", {"findings": ["k"]})
+            whole, only = said("baseline-audit"), said("baseline-audit", "--only", "OK")
+            self.assertIn("3 of 3 accepted finding(s) are not fully recorded", whole)
+            self.assertIn("Old: 1 entr(ies), 1 without a reason; 1 accepted at another version (stamp 1.0), now 2.0\n", whole)
+            self.assertIn("Legacy: 1 entr(ies), 1 without a reason\n", whole)
+            self.assertNotIn("Fine", whole)
+            self.assertIn("Fine", only)
+            self.assertNotIn("Old", only)
+            for words in (["baseline-audit"], ["baseline-accept", "--all-unstamped", "--reason", "r"], ["baseline-accept", str(queue / "Old"), "--reason", "r"]):
+                text = said(*words, "--json")
+                self.assertEqual(text, json.dumps(json.loads(text), indent=2) + "\n")
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                main(["baseline-accept", str(queue / "Old")])
 
     def test_the_commands_list_and_stamp_legacy_baselines(self) -> None:
         with resolved_temp_dir() as queue:

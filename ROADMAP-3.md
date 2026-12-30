@@ -396,6 +396,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   First real round 2026-12-30 (43 of 1,141 mutants in two minutes): 29 caught, 14 survived. Nine were seen by tests the list did not name (it does now), or by none (tests added: a changed probe config or
   launcher told to the next selection, the default targets of `run-manifest prepare`, a rig held for exactly an hour); three change nothing (`equivalent`); two lost an exit code 2 that `cli.main` gives
   back, so a returned number is only changed, no longer lost. A run started by hand can take a larger share (`rounds`, `round`).
+  All faults at once, 2026-12-30: 822 of 1,130 caught, 296 survived. The guards of deletes, writes, bounded reads, the idle wait, the pause and accepted findings have tests for theirs now. Two were real: a folder
+  under a root that is itself reached through a link was refused (`check_deletable` compared with the resolved root twice), and a fallback for Python 3.11 could no longer run. The rest (run manifests 76, the
+  failure index 43, the run queue 28, `machine-ready` 18, signatures 12) stay for the weekly rounds.
   Status: DONE 2026-12-30 (#444)
 
 **118. Keep unattended work recoverable.**

@@ -25,6 +25,9 @@
     "bridgeforge/zipsafe.py:<module>:200 -> 201:MAX_ENTRY_BYTES = 200 * 1024 * 1024 # any resource a real mod ships is far below this:1": "a round limit far above what a real mod holds; nothing depends on its exact value",
     "bridgeforge/zipsafe.py:<module>:1 -> 2:def entry_sha256(archive: zipfile.ZipFile, member: str | zipfile.ZipInfo, chunk_bytes: int = 1 << 20) -> str::1": "the size of one step of reading; the hash is the same",
     "bridgeforge/zipsafe.py:<module>:32 -> 33:MAX_CLASS_BYTES = 32 * 1024 * 1024 # a compiled class is a few hundred KB at most:1": "a round limit far above what a real mod holds; nothing depends on its exact value",
-    "bridgeforge/zipsafe.py:<module>:1024 -> 1025:MAX_ENTRY_BYTES = 200 * 1024 * 1024 # any resource a real mod ships is far below this:1": "a round limit far above what a real mod holds; nothing depends on its exact value"
+    "bridgeforge/zipsafe.py:<module>:1024 -> 1025:MAX_ENTRY_BYTES = 200 * 1024 * 1024 # any resource a real mod ships is far below this:1": "a round limit far above what a real mod holds; nothing depends on its exact value",
+    "bridgeforge/live/idle_gate.py:inside:< -> <=:return start <= now < end if start < end else now >= start or now < end:1": "`parse_hours` refuses a start that is also the end",
+    "bridgeforge/live/idle_gate.py:<module>:20 -> 21:SHORT_POLL_SECONDS = 20:1": "how often it looks while 15 seconds are enough; one second changes no answer",
+    "bridgeforge/live/idle_gate.py:java_seen:60 -> 61:listed = subprocess.run([\"tasklist\", \"/fo\", \"csv\", \"/nh\"], capture_output=True, text=True, errors=\"replace\", timeout=60, check=False):1": "a second more before the list of programs is given up"
   }
 }
