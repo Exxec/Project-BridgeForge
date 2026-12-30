@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "kind": "failure",
+  "id": "F-64134944f5",
+  "signature": {
+    "exception": "JSONException",
+    "message": "JSONObject[\"logo\"] not found.",
+    "cause": null,
+    "frames": [
+      "com.fs.starfarer.loading.SpecStore.~",
+      "com.fs.starfarer.loading.SpecStore.init_vanilla",
+      "com.fs.starfarer.loading.ResourceLoaderState.lambda.initSpecStore"
+    ]
+  },
+  "seen": [
+    {
+      "run": "RC10M-20261226-G1",
+      "build": "0.98.5a-RC10",
+      "mods": {
+        "Antediluvians": "Dev15+bf.2"
+      }
+    },
+    {
+      "run": "RC10M-20261226-G2",
+      "build": "0.98.5a-RC10",
+      "mods": {
+        "C.A.P.S.Co": "Alpha 0.08+bf.2"
+      }
+    }
+  ],
+  "cause": "A faction the game does not have itself lacks a field the game reads without asking: id, logo, displayName, displayNameWithArticle, names or portraits (RC8-85).",
+  "remedy": {
+    "kind": "code",
+    "what": "Add the field to the .faction file. faction-required-field-missing names every missing one before a run (104.38).",
+    "commit": "95aff0666c73bffe265f118362df48d510a7191d"
+  },
+  "test": "tests.test_faction_fields.FactionFieldTests.test_a_faction_without_a_logo_and_article_name_is_critical_and_names_both",
+  "state": "VERIFIED",
+  "verified": {
+    "date": "2026-12-30",
+    "how": "tests.test_faction_fields.FactionFieldTests.test_a_faction_without_a_logo_and_article_name_is_critical_and_names_both fails on 95aff0666c73^ and passes on it and on e6b83d55135d",
+    "of": "a45821a1e97f42b7"
+  }
+}

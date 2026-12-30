@@ -175,7 +175,7 @@ def read_archived(done: Path, since: float) -> list[str]:
     return sorted(rows)
 
 
-def build(rig: Path, queue: Path, done: Path, state: Path, since: float, *, named: list[Path] | None = None, health: Callable[[], dict] | None = None,
+def build(rig: Path, queue: Path, done: Path, state: Path, since: float, *, named: list[Path] | None = None, health: Callable[[], dict] | None = None, machine: Callable[[], list[str]] | None = None,
           now: float | None = None, running: Callable[[], bool] = idle_gate.game_running, at_work: Callable[[], bool] = idle_gate.queue_at_work) -> dict:
     missing = [str(folder) for folder in (rig / "logs", queue / "_live", done) if not folder.is_dir()]
     runs = read_rig(rig, since, _verdicts(queue), running, time.time() if now is None else now)
@@ -186,6 +186,7 @@ def build(rig: Path, queue: Path, done: Path, state: Path, since: float, *, name
     look += [f"{row['run']}: {row['end']}: {row['why']}" for row in runs if row["end"] not in _QUIET]
     look += [f"{row['run']}: {verdict}" for row in runs for verdict in row["verdict"] if not verdict.endswith(" PASS")]
     look += [f"{Path(row['queue']).name}: {text}" for row in queues for text in row["look"]]
+    look += machine() if machine else []
     owner: list[str] = []
     if checks:
         look += [f"{repo['repo']}: {repo['state']}" + (f" ({repo['why']})" if repo.get("why") else "") for repo in checks["repos"] if repo["state"] != "HEALTHY"]
@@ -249,13 +250,23 @@ def _ask_github(roadmap: Path) -> dict:
     return {**health(subprocess_runner, SUITE, roadmap, datetime.now(timezone.utc), target), "target_problem": problem}
 
 
+def _left_behind(data: Path) -> list[str]:
+    """What `machine-ready` finds, under "Needs a look"."""
+    from bridgeforge.machine_ready import look
+
+    found = look(paths.checkout_root(), data, machine_dir())
+    unread = found.pop("unread")
+    found.pop("now")  # the page says itself what runs
+    return [*(f"{part}: {text}" for part, texts in found.items() for text in texts), *unread]
+
+
 def run_cli(args: argparse.Namespace) -> int:
     if not args.hours > 0:
         print("--hours must be above 0")
         return 2
     queue = args.queue or paths.ops_dir()
     report = build(args.rig or queue / "_rig-0985a", queue, args.done or paths.done_dir(), machine_dir(), time.time() - args.hours * 3600,
-                   named=args.queue_result, health=None if args.offline else lambda: _ask_github(args.roadmap))
+                   named=args.queue_result, health=None if args.offline else lambda: _ask_github(args.roadmap), machine=lambda: _left_behind(queue.parent))
     page = render(report)
     if args.write:
         atomic_write_text(args.write, page)

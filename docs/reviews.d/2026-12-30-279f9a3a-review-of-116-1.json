@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "279f9a3a909dd257be87f59e2132753e5f74d245",
+  "date": "2026-12-30",
+  "by": "review of 116.1",
+  "scope": [
+    "bridgeforge/failure_index.py",
+    "bridgeforge/rig/cmd_rig.py",
+    "tests/test_failure_index.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "Real rig logs, real hs_err files and real mods were not tried.",
+    "The repairs themselves (84e53059) had no second reader."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K8",
+      "fault": "wrapped exceptions with different causes get one identity",
+      "case": "ExceptionInInitializerError over an NPE and over a NoSuchMethodError",
+      "status": "FIXED",
+      "evidence": "84e53059; SignatureTests.test_another_cause_is_another_failure",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K1",
+      "fault": "a failure without message and place is SAME as every other one",
+      "case": "an NPE without a stack",
+      "status": "FIXED",
+      "evidence": "84e53059; SignatureTests.test_a_failure_without_words_or_place_is_never_the_same",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/rig/cmd_rig.py",
+      "kind": "K8",
+      "fault": "log-triage shows the cause of an older session's crash, and drops the answer NEW",
+      "case": "--last-sessions 1",
+      "status": "FIXED",
+      "evidence": "84e53059; test_the_triage_shows_what_is_on_file_about_the_fatal_ones",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K1",
+      "fault": "a damaged record breaks log-triage and match",
+      "case": "frames: [1]",
+      "status": "FIXED",
+      "evidence": "84e53059; test_a_damaged_record_is_an_error_and_a_state_needs_its_proof",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "other",
+      "fault": "verify --copy writes the user's folder into a public file",
+      "case": "a fixer whose error names its path",
+      "status": "FIXED",
+      "evidence": "84e53059; test_a_record_names_no_person_and_no_machine, test_a_fixer_is_tried_on_a_copy_only",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K1",
+      "fault": "a Fatal dialog is dropped because another exception has the same text",
+      "case": "Fatal: null",
+      "status": "FIXED",
+      "evidence": "84e53059; test_a_dialog_is_dropped_only_for_the_same_fatal_failure",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K1",
+      "fault": "exit 0 when nothing could be judged",
+      "case": "a UTF-16 log, an unknown dialog",
+      "status": "FIXED",
+      "evidence": "84e53059; test_noise_is_left_out_and_an_empty_log_is_no_good_run, test_a_dialog_is_dropped_only_for_the_same_fatal_failure",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K8",
+      "fault": "text that tells failures apart is removed",
+      "case": "[mod-1] and [mod-2]",
+      "status": "FIXED",
+      "evidence": "84e53059; SignatureTests.test_what_tells_failures_apart_is_kept",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "other",
+      "fault": "the same crash gets other ids: names the obfuscator gave, times, search lists",
+      "case": "line 14.",
+      "status": "FIXED",
+      "evidence": "84e53059; SignatureTests.test_what_differs_between_machines_runs_and_builds_is_not",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K8",
+      "fault": "VERIFIED is not tied to what was proved",
+      "case": "the test changed afterwards",
+      "status": "FIXED",
+      "evidence": "84e53059; test_a_proof_holds_only_for_the_remedy_and_test_it_was_made_with",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K8",
+      "fault": "a fixer's refusal is taken for proof",
+      "case": "a file to be edited by hand",
+      "status": "FIXED",
+      "evidence": "84e53059; test_a_fixer_is_tried_on_a_copy_only",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K8",
+      "fault": "a test that breaks down counts as failing without the remedy",
+      "case": "import of a module the commit adds",
+      "status": "FIXED",
+      "evidence": "84e53059; test_a_code_remedy_is_proved_by_a_test_that_fails_without_it",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "other",
+      "fault": "user and machine names stay in a message",
+      "case": "a UNC path",
+      "status": "FIXED",
+      "evidence": "84e53059; SignatureTests.test_no_folder_of_a_person_stays, test_a_record_names_no_person_and_no_machine",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "other",
+      "fault": "verify with an unknown commit is a traceback",
+      "case": "a commit that is not here",
+      "status": "FIXED",
+      "evidence": "84e53059; Inaccessible is told with exit code 2",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K1",
+      "fault": "add drops --commit and --test without a word",
+      "case": "a record on file",
+      "status": "FIXED",
+      "evidence": "84e53059; test_a_suggestion_is_completed_and_a_contradiction_refused",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/failure_index.py",
+      "kind": "K1",
+      "fault": "two files with one id: the second wins",
+      "case": "F-zz.json",
+      "status": "FIXED",
+      "evidence": "84e53059; test_a_damaged_record_is_an_error_and_a_state_needs_its_proof",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "17",
+      "file": "tests/test_failure_index.py",
+      "kind": "K8",
+      "fault": "six broken behaviours pass the tests",
+      "case": "log-triage without the hook",
+      "status": "FIXED",
+      "evidence": "84e53059; the five that can break alone were tried again and are caught; `Ran 0 tests` is also caught by the loader's own error",
+      "settled": "2026-12-30"
+    }
+  ]
+}

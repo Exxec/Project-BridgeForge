@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "kind": "failure",
+  "id": "F-709cc05798",
+  "signature": {
+    "exception": "RuntimeException",
+    "message": "Market condition [orbital_station] not found",
+    "cause": null,
+    "frames": [
+      "com.fs.starfarer.campaign.econ.MarketCondition.readResolve",
+      "com.fs.starfarer.campaign.econ.MarketCondition.<init>",
+      "com.fs.starfarer.campaign.econ.Market.addCondition",
+      "com.fs.starfarer.campaign.econ.Market.addCondition"
+    ]
+  },
+  "seen": [
+    {
+      "run": "RC10P-20261226-G11",
+      "build": "0.98.5a-RC10",
+      "mods": {
+        "Firestorm_Federation": "0.5+bf.1"
+      }
+    }
+  ],
+  "cause": "A market file that economy.json lists starts with a condition the game removed after 0.8 (104.51).",
+  "remedy": {
+    "kind": "code",
+    "what": "Take the condition out, or give the market the industry that replaced it. legacy-market-condition reads the economy files too since 104.51.",
+    "commit": "ec89c7d2c1e757262ae16b51b15f7f2a6b67773f"
+  },
+  "test": "tests.test_legacy_market_conditions.LegacyMarketConditionTests.test_a_listed_market_file_with_removed_conditions_is_manual_and_an_unlisted_one_is_not_read",
+  "state": "VERIFIED",
+  "verified": {
+    "date": "2026-12-30",
+    "how": "tests.test_legacy_market_conditions.LegacyMarketConditionTests.test_a_listed_market_file_with_removed_conditions_is_manual_and_an_unlisted_one_is_not_read fails on ec89c7d2c1e7^ and passes on it and on e6b83d55135d",
+    "of": "dfa469d6375efe17"
+  }
+}

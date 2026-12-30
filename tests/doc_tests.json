@@ -1,27 +1,86 @@
 {
-  "measured_on": "2026-11-17",
-  "method": "The whole suite (2987 tests, OK) under an audit hook that credited every open() of a Markdown file inside the checkout to the test module running at the time (import, setUpClass or test), on White_Legion with Python 3.15 and JDK 25 (ROADMAP-3 96.5 C3). The tests that start a child process were read by hand: they run git or javac on temporary folders or are mocked, and read no repository document. test_standing_acceptance was added on 2026-12-29 (106.3 area 9) after the same hook on the modules written since; test_review_106_3_cut_lists and test_previous_build open docs/BUG_CLASSES.md through checks_index.gather() but use only what it reads from the source, so no document can fail them. A push to main runs everything, so a module missing here still fails there.",
+  "measured_on": "2026-12-30",
+  "method": "`python tests/run_doc_readers.py` (114.2): every test module in a process of its own under an audit hook that writes down each Markdown file of the checkout it opens for reading, also in the Python programs it starts. First measured on 2026-11-17 on White_Legion with a hook in one process (ROADMAP-3 96.5 C3). Tests that start git or javac do so on temporary folders. A push to main runs everything, so a module missing here still fails there.",
+  "not_by_content": {
+    "test_previous_build": {
+      "docs/BUG_CLASSES.md": "checks_index.gather() opens it and the test uses only what that reads from the source"
+    },
+    "test_review_106_3_cut_lists": {
+      "docs/BUG_CLASSES.md": "checks_index.gather() opens it and the test uses only what that reads from the source"
+    }
+  },
   "reads": {
-    "test_bug_class_registry": ["docs/BUG_CLASSES.md"],
-    "test_checks_index": ["docs/BUG_CLASSES.md", "docs/CHECKS.md", "docs/COMMANDS.md"],
-    "test_finding_stats": ["docs/BUG_CLASSES.md"],
-    "test_gene_trace": ["docs/FEATURE_GENOME_ROADMAP.md"],
-    "test_lints_on_real_files": ["ROADMAP-3.md", "docs/RC8_BEHAVIOUR.md", "docs/archive/ROADMAP-2.md", "docs/archive/ROADMAP.md"],
-    "test_roadmap_lint": ["ROADMAP-3.md", "docs/archive/ROADMAP-2.md", "docs/archive/ROADMAP.md"],
-    "test_roadmap_status": ["ROADMAP-3.md"],
-    "test_scan_port": ["docs/TEMPLAR_CRUSADE_PLAN.md"],
-    "test_source_paths": ["docs/BUG_CLASSES.md"],
-    "test_standing_acceptance": ["docs/RC8_BEHAVIOUR.md"]
+    "test_bug_class_registry": [
+      "docs/BUG_CLASSES.md"
+    ],
+    "test_checks_index": [
+      "docs/BUG_CLASSES.md",
+      "docs/CHECKS.md",
+      "docs/COMMANDS.md"
+    ],
+    "test_failure_index": [
+      "docs/BUG_CLASSES.md"
+    ],
+    "test_finding_stats": [
+      "docs/BUG_CLASSES.md"
+    ],
+    "test_gene_trace": [
+      "docs/FEATURE_GENOME_ROADMAP.md"
+    ],
+    "test_lints_on_real_files": [
+      "ROADMAP-3.md",
+      "docs/RC8_BEHAVIOUR.md",
+      "docs/archive/ROADMAP-2.md",
+      "docs/archive/ROADMAP-3-done.md",
+      "docs/archive/ROADMAP.md"
+    ],
+    "test_roadmap_lint": [
+      "ROADMAP-3.md",
+      "docs/archive/ROADMAP-2.md",
+      "docs/archive/ROADMAP.md"
+    ],
+    "test_roadmap_status": [
+      "ROADMAP-3.md"
+    ],
+    "test_scan_port": [
+      "docs/TEMPLAR_CRUSADE_PLAN.md"
+    ],
+    "test_shared_skills": [
+      ".agents/skills/bridgeforge-catalogue/SKILL.md",
+      ".agents/skills/bridgeforge-new-check/SKILL.md",
+      ".agents/skills/bridgeforge-parallel-items/SKILL.md",
+      ".agents/skills/bridgeforge-pr/SKILL.md",
+      ".agents/skills/bridgeforge-revive/SKILL.md",
+      ".agents/skills/bridgeforge-rule-experiment/SKILL.md",
+      ".agents/skills/suite-finish/SKILL.md",
+      ".agents/skills/suite-start/SKILL.md",
+      ".claude/skills/bridgeforge-catalogue/SKILL.md",
+      ".claude/skills/bridgeforge-new-check/SKILL.md",
+      ".claude/skills/bridgeforge-parallel-items/SKILL.md",
+      ".claude/skills/bridgeforge-pr/SKILL.md",
+      ".claude/skills/bridgeforge-revive/SKILL.md",
+      ".claude/skills/bridgeforge-rule-experiment/SKILL.md",
+      ".claude/skills/suite-finish/SKILL.md",
+      ".claude/skills/suite-start/SKILL.md"
+    ],
+    "test_source_paths": [
+      "docs/BUG_CLASSES.md"
+    ],
+    "test_standing_acceptance": [
+      "docs/RC8_BEHAVIOUR.md"
+    ]
   },
   "modules": [
     "test_bug_class_registry",
     "test_checks_index",
+    "test_failure_index",
     "test_finding_stats",
     "test_gene_trace",
     "test_lints_on_real_files",
     "test_roadmap_lint",
     "test_roadmap_status",
     "test_scan_port",
+    "test_shared_skills",
     "test_source_paths",
     "test_standing_acceptance"
   ]

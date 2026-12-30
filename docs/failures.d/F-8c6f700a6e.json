@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "kind": "failure",
+  "id": "F-8c6f700a6e",
+  "signature": {
+    "exception": "NoClassDefFoundError",
+    "message": "lunalib/lunaSettings/LunaSettingsListener",
+    "cause": {
+      "exception": "ClassNotFoundException",
+      "message": "lunalib.lunaSettings.LunaSettingsListener"
+    },
+    "frames": [
+      "org.dark.shaders.util.ShaderLib.init",
+      "data.scripts.NCModPlugin.onApplicationLoad",
+      "com.fs.starfarer.loading.ResourceLoaderState.lambda.initMods"
+    ]
+  },
+  "seen": [
+    {
+      "run": "RC9NC-LIVE5-0985a-20261126",
+      "build": "0.98.5a-RC9",
+      "mods": {
+        "Neutrino": "1.8.9+bf.3"
+      }
+    }
+  ],
+  "cause": "GraphicsLib's ShaderLib.init needs LunaLib's settings listener, and LunaLib was not enabled (RC8-25).",
+  "remedy": {
+    "kind": "code",
+    "what": "Enable LunaLib with GraphicsLib. rig-up and probe-group do so when GraphicsLib's own jars name that class, whatever its version (98.15).",
+    "commit": "97374304a457f782dae162adc6c29f7b77e1bb55"
+  },
+  "test": "tests.test_raw_intake_and_lunalib_rule.LunaLibRuleTests.test_any_graphicslib_whose_jar_references_lunalib_gets_it",
+  "state": "VERIFIED",
+  "verified": {
+    "date": "2026-12-30",
+    "how": "tests.test_raw_intake_and_lunalib_rule.LunaLibRuleTests.test_any_graphicslib_whose_jar_references_lunalib_gets_it fails on 97374304a457^ and passes on it and on e6b83d55135d",
+    "of": "d83a6d48ec72b69f"
+  }
+}

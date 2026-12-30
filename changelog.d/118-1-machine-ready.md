@@ -1,0 +1,1 @@
+- `machine-ready` says whether this machine can take a long job and what earlier ones left behind; `live run-queue` and `test_guard --jobs` do not start on a nearly full disk (118.1).

@@ -4,7 +4,9 @@ from pathlib import Path
 import os
 import platform
 import tempfile
+import unittest
 import zipfile
+from unittest import mock
 
 # Git hooks run with GIT_DIR, GIT_INDEX_FILE and similar set to the real repository. A test that runs `git init` in a temp
 # folder under those variables re-initialises the real repository instead (2026-10-21: the pre-push hook's test run set
@@ -71,6 +73,13 @@ def install_registry_guard() -> None:
 platform.uname()
 platform.platform()
 install_registry_guard()
+
+
+def room_on_disk() -> None:
+    """For a module's `setUpModule`: its queues are judged as on a machine with free disk space, whatever this one has (ROADMAP-3 118.1)."""
+    patched = mock.patch("bridgeforge.machine_ready.free_gb", return_value=1000.0)
+    patched.start()
+    unittest.addModuleCleanup(patched.stop)
 
 
 def write_text(path: Path, text: str) -> None:

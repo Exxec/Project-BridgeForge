@@ -15,7 +15,12 @@ from bridgeforge.live import idle_gate
 from bridgeforge.live.run_queue import KNOWN_FILE, KNOWN_KEPT, LOCK_FOLDER, OWED_FILE, _remember, remembered_queues, run_queue
 from bridgeforge.morning_report import build, render
 from bridgeforge.targets import TargetError
-from tests.support import resolved_temp_dir, write_text as _write
+from tests.support import resolved_temp_dir, room_on_disk, write_text as _write
+
+
+def setUpModule() -> None:
+    room_on_disk()
+
 
 NOW = 1_700_000_000.0  # past, so a file a test writes without a date is newer
 HOUR = 3600.0
@@ -271,7 +276,7 @@ class PageTests(unittest.TestCase):
             night, page = _Night(root), root / "page.md"
             words = ["morning-report", "--offline", "--rig", str(night.rig), "--queue", str(night.queue), "--done", str(night.done), "--write", str(page)]
             with mock.patch.object(morning_report, "machine_dir", return_value=night.state), mock.patch.object(idle_gate, "machine_dir", return_value=night.state), \
-                    contextlib.redirect_stdout(io.StringIO()) as said:
+                    mock.patch.object(morning_report, "_left_behind", return_value=[]), contextlib.redirect_stdout(io.StringIO()) as said:
                 quiet = main(words)
                 _write(night.rig / "logs" / "X.manifest.json", "{}")
                 loud = main(words)

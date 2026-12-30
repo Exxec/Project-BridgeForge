@@ -43,3 +43,51 @@ jobs:
           name: failed-rounds
           path: failed-rounds
           if-no-files-found: ignore
+
+  packages:
+    # ROADMAP-3 115.1: the wheel and the source package, built from the commit, installed and used without the checkout.
+    name: Packages in a clean environment (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+      - uses: ./.github/actions/setup-bridgeforge
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7
+      - run: python tools/package_smoke.py --keep "${{ runner.temp }}/package-smoke"  # outside the checkout: nothing there may find its way in
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: package-smoke-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/package-smoke/*.log
+            ${{ runner.temp }}/package-smoke/report.json
+            ${{ runner.temp }}/package-smoke/dist
+          if-no-files-found: ignore
+
+  document-readers:
+    # ROADMAP-3 114.2: which tests a pull request of documents must run. In the first week of a month, or when started by hand: a monthly
+    # workflow of its own would look like a stopped weekly clock to `suite-health`.
+    name: Tests that read documents (monthly, windows)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - id: month
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(date +%-d)" -le 7 ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not the first week of the month."
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        if: steps.month.outputs.due == 'true'
+      - uses: ./.github/actions/setup-bridgeforge
+        if: steps.month.outputs.due == 'true'
+        with:
+          install: '".[archives]" "setuptools>=68"'
+      - if: steps.month.outputs.due == 'true'
+        run: python tests/run_doc_readers.py --jobs 4

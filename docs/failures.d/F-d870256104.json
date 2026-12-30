@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "kind": "failure",
+  "id": "F-d870256104",
+  "signature": {
+    "exception": "RuntimeException",
+    "message": "Hullmod swp_shieldbypass not found!",
+    "cause": null,
+    "frames": [
+      "com.fs.starfarer.loading.specs.HullVariantSpec.getAllMods",
+      "com.fs.starfarer.campaign.fleet.FleetMember.updateStats",
+      "com.fs.starfarer.campaign.fleet.FleetMember.init",
+      "com.fs.starfarer.campaign.fleet.FleetMember.<init>"
+    ]
+  },
+  "seen": [
+    {
+      "run": "RC10P-20261226-G2",
+      "build": "0.98.5a-RC10",
+      "mods": {
+        "hullmod_expansion": "4.5a+bf.1"
+      }
+    }
+  ],
+  "cause": "A stock variant names a hull mod no enabled mod defines. Loading passes; the game stops when a fleet is built with that variant, so it depends on the new game's random fleets (RC8-86).",
+  "remedy": {
+    "kind": "code",
+    "what": "Take the hull mod out of the variant or enable the mod that has it. content-reference-unresolved is critical for a missing hull mod since 104.45.",
+    "commit": "6c3c6e9744701c7f6056a98e12b1f09fa5184eae"
+  },
+  "test": "tests.test_batch_lessons.UnresolvedContentTests.test_only_missing_hull_mods_is_critical",
+  "state": "VERIFIED",
+  "verified": {
+    "date": "2026-12-30",
+    "how": "tests.test_batch_lessons.UnresolvedContentTests.test_only_missing_hull_mods_is_critical fails on 6c3c6e974470^ and passes on it and on e6b83d55135d",
+    "of": "4914a868d90c5b7a"
+  }
+}

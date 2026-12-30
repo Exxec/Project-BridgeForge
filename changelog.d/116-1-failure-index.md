@@ -1,0 +1,1 @@
+- `failures match LOG` says whether a crash was seen before, on whatever machine or build, what caused it and whether its remedy is proved; `failures add` files one, `failures verify` proves the remedy on throwaway copies, and `log-triage` names what is on file. Five start-up crashes are filed and proved (116.1).
