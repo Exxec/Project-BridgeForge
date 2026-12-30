@@ -229,6 +229,10 @@ class RequalifyTests(unittest.TestCase):
         self.assertEqual(result["last_known_good"], {"file": "20260101-000000-KNOWN_GOOD.json", "at": "then", "build": RC9})
         self.assertIn(f"20260101-000000-KNOWN_GOOD.json ({RC9})", rq.render(result))
 
+    def test_without_an_archive_there_is_nothing_to_say(self) -> None:
+        with self.assertRaisesRegex(rq.RequalifyError, "is not a folder"):
+            rq.requalify(self.made.state, self.made.root / "nowhere", self.made.queue, RC10)
+
     def _command(self, *args: str) -> tuple[int, str, str]:
         with mock.patch.dict(os.environ, {"BRIDGEFORGE_DATA_ROOT": str(self.made.root)}), mock.patch.object(rq.targets, "state_dir", lambda: self.made.state), \
                 mock.patch("bridgeforge.target_bump.state_dir", lambda: self.made.state), \
