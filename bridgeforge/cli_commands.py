@@ -65,6 +65,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "probe.revalidate_plan": ("revalidate-plan",),
     "obf_relink": ("obf-relink",),
     "target_bump": ("target", "target-bump", "retarget"),
+    "requalify": ("requalify",),
     "vanilla_migration": ("vanilla-migration",),
     "move_machine": ("migrate-inventory", "relocate", "migrate-verify"),
     "state_snapshot": ("state-snapshot",),
