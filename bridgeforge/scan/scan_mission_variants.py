@@ -142,7 +142,8 @@ def scan_mission_variants_not_defined(root: Path, result: ScanResult, vanilla_co
     if not missing:
         return
     named = providers_of(set(missing), [Path(p) for p in provider_roots or []], root)
-    listed = listed_missions(root)
+    # A mission no list names never shows, so nobody can start it. The game's list counts too: a mod may replace one of the game's missions.
+    listed = {mission for folder in folders for mission in listed_missions(folder) or ()}
     for name, ref in sorted(missing.items()):
         providers = named.get(name, [])
         guard = "not inside an isModEnabled block" + ("; the mission tests isModEnabled elsewhere (a faction or case branch may guard it at run time)" if ref["tests_mods"] else "")
@@ -150,12 +151,12 @@ def scan_mission_variants_not_defined(root: Path, result: ScanResult, vanilla_co
         if ref["guarded"]:
             result.migration_context.setdefault("mission_guarded_missing", []).append(name)
             continue
-        startable = listed is None or any(mission_of(file) in listed for file in ref["files"])
+        startable = any(mission_of(file) in listed for file in ref["files"])
         result.add(
             id="mission-variant-not-defined", category="missions", severity="high" if startable else "low", classification="REVIEW", confidence="LOW" if ref["tests_mods"] else ("HIGH" if providers else "MEDIUM"),
             explanation=(f"A mission names {'wing' if ref['type'] == 'FIGHTER_WING' else 'variant'} '{name}', which this mod, RC8 and the declared "
                          f"dependencies do not define; {who}. RC8 stops with a Fatal when the mission is started. Add the defining mod as a "
                          "dependency, guard the line with an isModEnabled test, or drop the entry."
-                         + ("" if startable else " No player can start it now: mission_list.csv does not list it.")),
+                         + ("" if startable else " No player can start it now: no mission_list.csv of this mod, the game or a dependency lists it.")),
             file=ref["files"][0], evidence=[f"{ref['type']}:{name}", who, guard, *first_items([f"mission:{f}" for f in sorted(set(ref["files"]))], 3),
                       *([] if startable else ["mission-not-listed"])])

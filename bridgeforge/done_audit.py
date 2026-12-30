@@ -218,7 +218,7 @@ def _audit_one(folder: Path, queue: Path, vanilla_core: Path | None, provider_ro
         stale = _casefold_hash(working) != _casefold_hash(root)
     accepted = mod_baseline_keys(root) | (mod_baseline_keys(working) if working.is_dir() else set())
     hits, compat, every, others = [], [], [], 0
-    for finding in scan_mod(root, vanilla_core=vanilla_core, provider_roots=provider_roots or None).findings:
+    for finding in scan_mod(root, vanilla_core=vanilla_core, compile_check=vanilla_core is not None, provider_roots=provider_roots or None).findings:
         data = asdict(finding)
         covered = is_accepted(data, accepted)
         if all_findings:

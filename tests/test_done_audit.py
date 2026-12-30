@@ -1,10 +1,11 @@
 """`done-audit` (owner request 2026-10-04): stale archives and crash-class findings in Done/."""
 from __future__ import annotations
 
+import shutil
 import unittest
 
 from bridgeforge.done_audit import done_audit
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, stub_core
 from tests.support import write_text as _write
 
 
@@ -89,6 +90,20 @@ class DoneAuditTests(unittest.TestCase):
         self.assertNotEqual(resumed["mods"][0]["all_findings"], [])  # the other code's cached record was not reused
         with mock.patch("subprocess.run", side_effect=OSError("no git")):  # code_identity imports subprocess when called
             self.assertIsNone(audit.code_identity()["head"])
+
+    @unittest.skipUnless(shutil.which("javac"), "no javac on PATH")
+    def test_a_script_that_no_longer_compiles_on_the_core_is_a_finding(self) -> None:
+        """104.70: `loose-script-compile-error` was one of the crash findings, and the audit never compiled anything."""
+        with resolved_temp_dir() as root:
+            done, queue, core = root / "Done", root / "queue", stub_core(root / "core")
+            for name, call in (("Good", "String.valueOf(1)"), ("Broken", "gone.Api.call()")):
+                _write(done / name / "mod_info.json", f'{{"id": "{name.lower()}", "version": "1"}}')
+                _write(done / name / "data" / "scripts" / "S.java", f"package data.scripts;\npublic class S {{ Object o() {{ return {call}; }} }}\n")
+            with_core = {r["mod"]: [h["id"] for h in r["findings"]] for r in done_audit(done, queue, core, quiet=True)["mods"]}
+            without = {r["mod"]: [h["id"] for h in r["findings"]] for r in done_audit(done, queue, quiet=True)["mods"]}
+        self.assertIn("loose-script-compile-error", with_core["Broken"])
+        self.assertNotIn("loose-script-compile-error", with_core["Good"])
+        self.assertNotIn("loose-script-compile-error", without["Broken"])  # nothing to compile against
 
     def test_an_accepted_finding_is_listed_and_marked(self) -> None:
         from bridgeforge.baseline import accept_findings, finding_dict_baseline_key

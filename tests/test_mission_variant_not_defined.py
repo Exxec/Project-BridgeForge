@@ -84,6 +84,20 @@ class MissionVariantNotDefinedTests(unittest.TestCase):
             names = sorted(e.split(":", 1)[1] for f in _hits(mod, core, providers) for e in f.evidence[:1])
         self.assertEqual(names, ["condor_FS", "ghost_wing", "gone_wing", "ii_basileus_cs", "skr_gone"])
 
+    def test_only_a_mission_some_list_names_can_stop_the_game(self) -> None:
+        # KIND-STRANGER-Metelson-Industries (2026-12-30): its jar holds a mission `Test`, and neither it nor the game lists one.
+        with resolved_temp_dir() as base:
+            mod, core, providers = _build(Path(base))
+            unlisted = {(f.severity, "mission-not-listed" in f.evidence) for f in _hits(mod, core, providers)}
+            _write(core / "data" / "missions" / "mission_list.csv", "mission\ndemo\n")  # the mod replaces a mission of the game
+            of_the_game = {(f.severity, "mission-not-listed" in f.evidence) for f in _hits(mod, core, providers)}
+            _write(core / "data" / "missions" / "mission_list.csv", "mission\nother\n")
+            _write(mod / "data" / "missions" / "mission_list.csv", "mission\ndemo\n")
+            of_the_mod = {(f.severity, "mission-not-listed" in f.evidence) for f in _hits(mod, core, providers)}
+        self.assertEqual(unlisted, {("low", True)})
+        self.assertEqual(of_the_game, {("high", False)})
+        self.assertEqual(of_the_mod, {("high", False)})
+
     def test_without_vanilla_core_nothing_is_claimed(self) -> None:
         with resolved_temp_dir() as base:
             mod, _, providers = _build(Path(base))
