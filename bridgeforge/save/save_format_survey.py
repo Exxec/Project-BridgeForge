@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from .save_reader import campaign_size, campaign_xml_path, iter_elements, parse_descriptor, resolve_save_dir
 
@@ -37,7 +38,7 @@ def _subtree(campaign_xml: Path, z: str) -> list:
     return collected
 
 
-def _survey_cargo(elements: list) -> dict[str, object]:
+def _survey_cargo(elements: list) -> dict[str, Any]:
     """Structure of one cargo container's subtree; never a quantity, name or credit amount."""
     cargo = elements[0]
     stacks: Counter[str] = Counter()
@@ -56,11 +57,11 @@ def _survey_cargo(elements: list) -> dict[str, object]:
     }
 
 
-def survey_save(save: Path | str) -> dict[str, object]:
+def survey_save(save: Path | str) -> dict[str, Any]:
     folder = resolve_save_dir(save)
     campaign = campaign_xml_path(folder)
     descriptor = parse_descriptor(folder)
-    result: dict[str, object] = {
+    result: dict[str, Any] = {
         "game_version": descriptor.get("game_version") or descriptor.get("gameVersion"),
         "campaign_xml_bytes": campaign_size(campaign),
         "player_fleet": None,
@@ -102,7 +103,7 @@ def survey_save(save: Path | str) -> dict[str, object]:
     return result
 
 
-def survey_saves(saves: list[Path | str]) -> dict[str, object]:
+def survey_saves(saves: list[Path | str]) -> dict[str, Any]:
     """Survey each save and compare: which cargo attribute names and stack types every save shares."""
     surveys = []
     for save in saves:

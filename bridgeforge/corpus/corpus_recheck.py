@@ -18,6 +18,7 @@ from a full scan's slower compile-check integration.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from .. import corpus_coverage as cov
 from ..baseline import load_baseline_keys, mod_baseline_path as _mod_baseline_path, split_by_baseline
@@ -46,7 +47,7 @@ def _qualifying_mods(repo_root: Path, require_report: bool = True) -> tuple[list
     return sorted(rows, key=lambda r: r["folder"]), skips
 
 
-def _recheck_one(name: str, working: Path, vanilla_core: Path | None, declared_status: str | None, declared_status_confidence: str | None) -> dict[str, object]:
+def _recheck_one(name: str, working: Path, vanilla_core: Path | None, declared_status: str | None, declared_status_confidence: str | None) -> dict[str, Any]:
     try:
         result = scan_mod(Path(working), TargetProfile(), vanilla_core, compile_check=False)
     except (ValueError, OSError) as exc:

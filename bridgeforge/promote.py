@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import tempfile
 import uuid
+from typing import Any
 
 from .archive_intake import _sha256, _tree_sha256
 from .boot_test import _is_link
@@ -25,7 +26,7 @@ def promote_mod(mod: str, repo_root: Path, *, original: Path, baseline: Path,
                 behavior_diff: Path, behavior_risks: Path, behavior_unknowns: Path,
                 expected_changes: Path | None = None, vanilla_core: Path | None = None,
                 rig: Path | None = None, corpus_dir: Path | None = None, mods_dir: Path | None = None,
-                policy: Path | None = None, apply: bool = False) -> dict[str, object]:
+                policy: Path | None = None, apply: bool = False) -> dict[str, Any]:
     repo = repo_root.expanduser().resolve()
     folder = operation_root(repo) / _folder_name(mod)
     working = folder / "working"

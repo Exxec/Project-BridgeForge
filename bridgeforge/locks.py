@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 
 def _inside(path: str, target: Path) -> bool:
@@ -15,7 +16,7 @@ def _inside(path: str, target: Path) -> bool:
     return candidate == target or (target.is_dir() and target in candidate.parents)
 
 
-def _restart_manager(files: list[Path]) -> list[dict[str, object]]:
+def _restart_manager(files: list[Path]) -> list[dict[str, Any]]:
     if os.name != "nt":
         raise OSError("Restart Manager is Windows-only")
     if not files:
@@ -68,7 +69,7 @@ def _restart_manager(files: list[Path]) -> list[dict[str, object]]:
         dll.RmEndSession(handle)
 
 
-def _process_paths(target: Path) -> tuple[list[dict[str, object]], list[str]]:
+def _process_paths(target: Path) -> tuple[list[dict[str, Any]], list[str]]:
     try:
         import psutil
     except ImportError:
@@ -114,7 +115,7 @@ def _process_paths(target: Path) -> tuple[list[dict[str, object]], list[str]]:
 SCAN_TIMEOUT_SECONDS = 120
 
 
-def _isolated_process_paths(target: Path) -> tuple[list[dict[str, object]], list[str]]:
+def _isolated_process_paths(target: Path) -> tuple[list[dict[str, Any]], list[str]]:
     """`_process_paths` in one child interpreter. psutil 7.2.2's open_files() crashed the interpreter natively on Test1
     (an msedgewebview2.exe process, 2026-12-07; Python 3.14 and 3.15), taking rig-doctor and bf-test's launch gate with
     it. A crash, a timeout or unreadable output is a limitation here, never a clean result."""
@@ -136,7 +137,7 @@ def _isolated_process_paths(target: Path) -> tuple[list[dict[str, object]], list
     return list(found), list(limitations)
 
 
-def who_locks(path: Path) -> dict[str, object]:
+def who_locks(path: Path) -> dict[str, Any]:
     target = Path(path).expanduser().resolve()
     if not target.exists():
         raise ValueError(f"path does not exist: {target}")
@@ -148,7 +149,7 @@ def who_locks(path: Path) -> dict[str, object]:
         processes.extend(_restart_manager(files))
     except OSError as exc:
         limitations.append(str(exc))
-    by_pid: dict[int, dict[str, object]] = {}
+    by_pid: dict[int, dict[str, Any]] = {}
     for item in processes:
         pid = int(item["pid"])
         if pid in by_pid:

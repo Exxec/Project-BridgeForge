@@ -23,6 +23,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from .bytecode.helper_cache import build_helper, helper_built, helper_directory
 from .scan.scan_classfile import _parse_class_file
 from .scan.scan_sandbox import sandbox_forbidden
@@ -92,7 +93,7 @@ def _rewrite(before: Path, after: Path, items: list[Delegation]) -> None:
         raise BytecodeUnavailable((done.stderr or done.stdout).strip())
 
 
-def _verify(before: Path, after: Path, items: list[Delegation]) -> dict[str, object]:
+def _verify(before: Path, after: Path, items: list[Delegation]) -> dict[str, Any]:
     """Only the delegated methods may change; none may be added or removed."""
     old, new = inspect_bytecode([before])["classes"][0], inspect_bytecode([after])["classes"][0]
     verdict = changed_methods(old, new)
@@ -108,7 +109,7 @@ def _helper_files(helper_classes: Path, owner: str) -> list[Path]:
     return sorted(p for p in helper_classes.glob(f"{owner}*.class") if p.name == f"{name}.class" or p.name.startswith(f"{name}$"))
 
 
-def delegate_methods(jar: Path, spec: Path, helper_classes: Path, output: Path, jdk: Path | None = None) -> dict[str, object]:
+def delegate_methods(jar: Path, spec: Path, helper_classes: Path, output: Path, jdk: Path | None = None) -> dict[str, Any]:
     jar, output, helper_classes = Path(jar).resolve(), Path(output).resolve(), Path(helper_classes).resolve()
     if not jar.is_file():
         raise ValueError(f"{jar} is not a file")
@@ -135,7 +136,7 @@ def delegate_methods(jar: Path, spec: Path, helper_classes: Path, output: Path, 
     by_owner: dict[str, list[Delegation]] = {}
     for item in delegations:
         by_owner.setdefault(item.owner, []).append(item)
-    classes: list[dict[str, object]] = []
+    classes: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="bf-delegate-") as scratch:
         work = Path(scratch)
         stage = work / "stage"

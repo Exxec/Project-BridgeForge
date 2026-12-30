@@ -44,7 +44,7 @@ def _without_comments(script_text: str) -> str:
     return _COMMENT.sub(lambda m: re.sub(r"[^\r\n]", " ", m.group()) if m.group("comment") else m.group(), script_text)
 
 
-def parse_presets(script_text: str) -> dict[str, dict[str, object]]:
+def parse_presets(script_text: str) -> dict[str, dict[str, Any]]:
     presets = {}
     for match in _PRESET_LINE.finditer(_without_comments(script_text)):
         presets[match.group("name")] = {"folder": match.group("folder"), "mods": re.findall(r'"([^"]+)"', match.group("mods"))}

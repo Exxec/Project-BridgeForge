@@ -21,6 +21,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath
+from typing import Any
 
 from .source_paths import family_sources, python_sources
 
@@ -353,7 +354,7 @@ def build_commands_index() -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_reference_docs(repo_root: Path = REPO_ROOT, *, check_only: bool = False) -> dict[str, object]:
+def write_reference_docs(repo_root: Path = REPO_ROOT, *, check_only: bool = False) -> dict[str, Any]:
     outputs = {repo_root / "docs" / "CHECKS.md": build_checks_index(repo_root), repo_root / "docs" / "COMMANDS.md": build_commands_index()}
     stale, written = [], []
     for target, text in outputs.items():

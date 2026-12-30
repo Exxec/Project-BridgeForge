@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from collections import OrderedDict
 from pathlib import Path
+from typing import Any
 from .helper_cache import build_helper, helper_built, helper_directory
 
 
@@ -70,7 +71,7 @@ def _ensure_helper() -> Path:
 # (Sunrider), so a done-audit over hundreds of mods keeps only the most recent few.
 _MEMO_ENTRIES = 1024
 _MEMO_FACTS = 200_000
-_memo: OrderedDict[str, list[dict[str, object]]] = OrderedDict()
+_memo: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
 
 
 def clear_memo() -> None:
@@ -86,7 +87,7 @@ def _memo_key(root: Path, sources: list[Path]) -> str:
     return digest.hexdigest()
 
 
-def analyze_sources(root: Path) -> list[dict[str, object]]:
+def analyze_sources(root: Path) -> list[dict[str, Any]]:
     """The AST facts of every .java file under `root`; a repeat of the same sources returns copies of the last result. A file with a
     `syntax_error` fact was only partly parsed, so its other facts may be incomplete."""
     root = root.resolve()
@@ -105,7 +106,7 @@ def analyze_sources(root: Path) -> list[dict[str, object]]:
     return facts
 
 
-def _analyze(root: Path, sources: list[Path]) -> list[dict[str, object]]:
+def _analyze(root: Path, sources: list[Path]) -> list[dict[str, Any]]:
     helper = _ensure_helper()
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".sources", delete=False) as handle:
         handle.write("\n".join(map(str, sources)))
@@ -116,7 +117,7 @@ def _analyze(root: Path, sources: list[Path]) -> list[dict[str, object]]:
         sources_file.unlink(missing_ok=True)
     if completed.returncode != 0:
         raise AstUnavailable((completed.stderr or completed.stdout or "Java AST helper failed").strip())
-    facts: list[dict[str, object]] = []
+    facts: list[dict[str, Any]] = []
     # One resolve per source file, not per fact: Sunrider's 86 files gave 12,003 facts, and resolving each fact's path
     # took 3.4 of the 4.2 profiled seconds here (96.5 P5).
     relative_of: dict[str, str] = {}

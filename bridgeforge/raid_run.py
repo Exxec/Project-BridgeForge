@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.probe.probe_mod_build import ProbeModBuildError, _core_classpath, _find_javac, _janino_check, _run_javac
 from .paths import checkout_root
@@ -32,7 +33,7 @@ CALLED_OFF = frozenset({"MARKET_NO_LONGER_EXISTS", "NOT_ENOUGH_REACHED", "NO_LON
 
 
 def raid_config(target_market: str, from_market: str = "", attacker_faction: str = "", fleet_points: float = 120.0,
-                organize_days: float = 2.0, start_after_days: float = 3.0, max_days: float = 120.0, force_spawn: bool = False) -> dict[str, object]:
+                organize_days: float = 2.0, start_after_days: float = 3.0, max_days: float = 120.0, force_spawn: bool = False) -> dict[str, Any]:
     """The config the mod reads. A raid needs a target and a source: `from_market`, or an `attacker_faction` whose largest market is used."""
     if not target_market:
         raise ValueError("a raid needs a target market id")
@@ -105,7 +106,7 @@ def nexerelin_jar(mods_dir: Path | str) -> Path | None:
     return max(Path(mods_dir).glob("Nexerelin*/" + NEXERELIN_JAR_RELATIVE.as_posix()), key=version, default=None)
 
 
-def check_raid_mod(jdk_dir: Path | str, core_dir: Path | str, nexerelin: Path | str, work_dir: Path, source: Path = RAID_SOURCE) -> dict[str, object]:
+def check_raid_mod(jdk_dir: Path | str, core_dir: Path | str, nexerelin: Path | str, work_dir: Path, source: Path = RAID_SOURCE) -> dict[str, Any]:
     """Compile the mod's scripts with javac (API mistakes) and with the game's Janino (what the game does) against RC8 core plus
     Nexerelin's jar. Nothing is written beside the sources. Result: {'javac': 'PASS', 'janino': 'PASS' | 'FAIL' | 'UNAVAILABLE', 'error': ...}."""
     nexerelin = Path(nexerelin)

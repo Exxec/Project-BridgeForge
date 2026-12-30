@@ -371,7 +371,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_fleet_type_names` | `(path: Path) -> set[str]` | - |
 | `_float_or` | `(value: object, default: float=0.0) -> float` | - |
 | `_folder_content` | `(folder: Path) -> tuple[set[str], set[str], set[str]]` | (variant ids, wing ids, hull and skin ids) a mod folder defines. |
-| `_format_compile_error` | `(error: dict[str, object]) -> str` | - |
+| `_format_compile_error` | `(error: dict[str, Any]) -> str` | - |
 | `_game_csv_records` | `(text: str) -> dict[int, _GameCsvRecord]` | {first line: record} as the game's CSV reader splits a file: an unpaired `"` toggles quoting and `""` inside quotes is a literal quote, so a bare `"word"` inside a quoted field never ends it (RC8-39, live 2026-10-26). Keyed by line, not by id: ids repeat (a ship and a weapon description may share one) and the first row answered for the others. |
 | `_game_major` | `(version: str) -> str` | The launcher's major version, split as RC9's `ModManager$VersionInfo.setFromString` does (on `.`, `a-RC` and `a`; the first two parts, RC8-64): '0.98.5a-RC9' -> '0.98', '0.97a-RC11' -> '0.97', '0.9.1a' -> '0.9'. |
 | `_given_conditions` | `(data: bytes, found: set[str]) -> set[str]` | Those of a class's removed condition ids that it does more with than ask about them or take them off. |

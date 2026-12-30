@@ -28,6 +28,7 @@ import time
 from collections.abc import Callable
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from .agent_command import run_to_end
 from .contract_check import BROKEN, GENE_CONSUMERS, LIMIT, OK, Inaccessible, project_environment
@@ -212,7 +213,7 @@ def remember(rows: list[dict], state: Path, clean: bool) -> list[str]:
     path = state / LAST_GOOD
     kept: dict = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"schema_version": 1, "pairs": {}}
     fits = [row for row in rows if row["outcome"] == OK and row["commit"]] if clean else []
-    pairs: dict[str, object] = {**dict(kept["pairs"]), **{f"{row['contract']} {row['repo']}": {"bridgeforge": row["bridgeforge_commit"], "other": row["commit"], "date": date.today().isoformat()} for row in fits}}
+    pairs: dict[str, Any] = {**dict(kept["pairs"]), **{f"{row['contract']} {row['repo']}": {"bridgeforge": row["bridgeforge_commit"], "other": row["commit"], "date": date.today().isoformat()} for row in fits}}
     if fits:
         atomic_write_json(path, {**kept, "pairs": pairs})
     return [f"{row['contract']} {row['repo']}" for row in fits]

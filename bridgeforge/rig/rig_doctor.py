@@ -6,6 +6,7 @@ import re
 import sys
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from bridgeforge.boot_test import _is_link, _running_java_under
 from bridgeforge.copy_drift import compare_copies
@@ -73,7 +74,7 @@ def default_working_copies(repo_root: Path) -> dict[str, Path]:
     return found
 
 
-def _check(name: str, status: str, detail: str) -> dict[str, object]:
+def _check(name: str, status: str, detail: str) -> dict[str, Any]:
     return {"name": name, "status": status, "detail": detail}
 
 
@@ -95,7 +96,7 @@ def _mods_by_id(mods_dir: Path) -> dict[str, Path]:
     return by_id
 
 
-def _check_isolation(runtime_dir: Path) -> dict[str, object]:
+def _check_isolation(runtime_dir: Path) -> dict[str, Any]:
     core_path = runtime_dir / "starsector-core"
     if _is_link(core_path):
         return _check("isolation", "PASS", f"{core_path} is a junction/symlink.")
@@ -106,7 +107,7 @@ def _check_isolation(runtime_dir: Path) -> dict[str, object]:
     )
 
 
-def _check_game_not_running(runtime_dir: Path) -> dict[str, object]:
+def _check_game_not_running(runtime_dir: Path) -> dict[str, Any]:
     running = _running_java_under(runtime_dir)
     if not running:
         return _check("game_not_running", "PASS", "No java.exe process is running under this rig.")
@@ -118,7 +119,7 @@ def _check_game_not_running(runtime_dir: Path) -> dict[str, object]:
     )
 
 
-def _check_path_locks(runtime_dir: Path) -> dict[str, object]:
+def _check_path_locks(runtime_dir: Path) -> dict[str, Any]:
     result = who_locks(runtime_dir)
     processes = result["processes"]
     if processes:
@@ -156,7 +157,7 @@ def locked_workspaces(queue: Path) -> list[str]:
     return denied
 
 
-def _check_workspace_access(repo_root: Path) -> dict[str, object]:
+def _check_workspace_access(repo_root: Path) -> dict[str, Any]:
     queue = Path(repo_root) / "In operation"
     if not queue.is_dir():
         return _check("workspace_access", "SKIPPED", f"{queue} does not exist.")
@@ -168,7 +169,7 @@ def _check_workspace_access(repo_root: Path) -> dict[str, object]:
                   f"From an Administrator PowerShell run: {UNLOCK_COMMAND} (without -Apply it only lists them).")
 
 
-def _check_layout(repo_root: Path, working_copies: dict[str, Path]) -> dict[str, object]:
+def _check_layout(repo_root: Path, working_copies: dict[str, Path]) -> dict[str, Any]:
     try:
         findings = layout_findings(repo_root, working_copies)
     except (ValueError, OSError) as exc:
@@ -177,7 +178,7 @@ def _check_layout(repo_root: Path, working_copies: dict[str, Path]) -> dict[str,
         f"{item['code']}: {item['path']}" for item in findings) or "No convention-layout strays found.")
 
 
-def _check_probe_installed(runtime_dir: Path, repo_root: Path) -> dict[str, object]:
+def _check_probe_installed(runtime_dir: Path, repo_root: Path) -> dict[str, Any]:
     release_dir = repo_root / RELEASE_RELATIVE
     rig_probe_dir = runtime_dir / "mods" / "bridgeforge-probe"
     fix_hint = f"probe-config <probe mod_dir> --runtime {runtime_dir} --install"
@@ -203,7 +204,7 @@ def _check_probe_installed(runtime_dir: Path, repo_root: Path) -> dict[str, obje
     )
 
 
-def _check_enabled_mods_resolve(runtime_dir: Path, target_base_game_version: str = TARGET_BASE_GAME_VERSION) -> dict[str, object]:
+def _check_enabled_mods_resolve(runtime_dir: Path, target_base_game_version: str = TARGET_BASE_GAME_VERSION) -> dict[str, Any]:
     mods_dir = runtime_dir / "mods"
     enabled_path = mods_dir / "enabled_mods.json"
     if not enabled_path.is_file():
@@ -273,7 +274,7 @@ def _check_enabled_mods_resolve(runtime_dir: Path, target_base_game_version: str
     return _check("enabled_mods_resolve", status, " | ".join(parts))
 
 
-def _check_revenantlib_contract(runtime_dir: Path) -> dict[str, object]:
+def _check_revenantlib_contract(runtime_dir: Path) -> dict[str, Any]:
     """The rig's RevenantLib must still provide every bf.* method the removed-api-call fixer emits."""
     from bridgeforge.revenantlib_contract import RevenantLibCheckError, check_revenantlib
 
@@ -310,7 +311,7 @@ def copies_to_compare(mods_dir: Path, copies: dict[str, Path], all_mods: bool) -
     return chosen, len(here) - len(chosen)
 
 
-def _check_working_copy_drift(runtime_dir: Path, working_copies: dict[str, Path]) -> dict[str, object]:
+def _check_working_copy_drift(runtime_dir: Path, working_copies: dict[str, Path]) -> dict[str, Any]:
     if not working_copies:
         return _check("working_copy_drift", "SKIPPED", "No working_copies provided.")
     mods_dir = runtime_dir / "mods"
@@ -344,8 +345,8 @@ def _check_working_copy_drift(runtime_dir: Path, working_copies: dict[str, Path]
     return _check("working_copy_drift", status, "; ".join(lines))
 
 
-def _list_saves(saves_dir: Path) -> list[dict[str, object]]:
-    entries: list[dict[str, object]] = []
+def _list_saves(saves_dir: Path) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
     for path in sorted(saves_dir.rglob("*")):
         if not path.is_file():
             continue
@@ -363,7 +364,7 @@ def _check_real_install_saves_untouched(
     real_install: Path | None,
     saves_baseline: Path | None,
     write_saves_baseline: bool,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     if real_install is None:
         return _check("real_install_saves_untouched", "SKIPPED", "No real_install provided.")
     real_install = Path(real_install)
@@ -471,7 +472,7 @@ def build_against_target(rig: Path, state: Path | None = None) -> tuple[str | No
     return core_build(Path(rig) / "starsector-core"), target["build"] if target else None
 
 
-def _check_rig_build(runtime_dir: Path) -> dict[str, object]:
+def _check_rig_build(runtime_dir: Path) -> dict[str, Any]:
     """Test1's `_rig` pointed at RC8 while the target was 0.98.5a, and a folder named RC3 was believed to be RC7 (93.4, 92.40)."""
     from bridgeforge.targets import TargetError
 
@@ -486,7 +487,7 @@ def _check_rig_build(runtime_dir: Path) -> dict[str, object]:
     return _check("rig_build", "PASS", f"the core is {build}, the target")
 
 
-def _check_core_integrity(runtime_dir: Path, repo_root: Path, core_baseline: Path | None, write_core_baseline: bool) -> dict[str, object]:
+def _check_core_integrity(runtime_dir: Path, repo_root: Path, core_baseline: Path | None, write_core_baseline: bool) -> dict[str, Any]:
     """The rig's starsector-core still hashes the same as when the baseline was recorded (ROADMAP 35.11, from SPW's
     core_integrity, 2026-10-04): "the rig matches vanilla RC8" is checked, not assumed. Hashing alone never claims a
     modification without a baseline; record one from a known-good install with write_core_baseline."""
@@ -542,7 +543,7 @@ def _long_paths_enabled() -> bool | None:
         return None
 
 
-def _check_launcher_prefs() -> dict[str, object]:
+def _check_launcher_prefs() -> dict[str, Any]:
     """What an unattended run needs from this Windows user's Java preferences (ROADMAP-3 item 93.28). With no licence key
     neither the launcher nor a direct start can begin a game: group 1's smoke on Test1 waited 240 s at the launcher (93.20).
     With no stored controls the first start shows "Key configuration options have changed" over the main menu. The licence
@@ -563,7 +564,7 @@ def _check_launcher_prefs() -> dict[str, object]:
                   " ".join(notes) or "Licence key present; controls stored; canSkipTutorial set.")
 
 
-def _check_environment(runtime_dir: Path, repo_root: Path, long_paths: bool | None = None) -> dict[str, object]:
+def _check_environment(runtime_dir: Path, repo_root: Path, long_paths: bool | None = None) -> dict[str, Any]:
     """ROADMAP 70 H4: long paths and non-ASCII path hazards (the translator needs ASCII paths; deep mod trees pass 260 characters)."""
     name = "environment"
     problems = []
@@ -588,7 +589,7 @@ def rig_doctor(
     reference_manifest: Path | None = None,
     core_baseline: Path | None = None,
     write_core_baseline: bool = False,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Read-only pre-flight checks for a Starsector test rig; the only write is the opt-in saves baseline.
 
     Never touches the real install except (optionally, read-only) to list <real_install>/saves, and

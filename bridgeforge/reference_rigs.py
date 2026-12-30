@@ -5,6 +5,7 @@ import re
 import sys
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 
 class ReferenceRigError(ValueError):
@@ -38,7 +39,7 @@ def _other_version(core: Path, game_version: object) -> str | None:
     return build
 
 
-def _changed_since(manifest: dict[str, object], core: Path) -> str | None:
+def _changed_since(manifest: dict[str, Any], core: Path) -> str | None:
     """What of `core` is no longer what was registered: the build it reports, or (one of them not known) its API jar."""
     build, recorded = core_game_version(core), manifest.get("core_reports")
     if build is not None and recorded:
@@ -68,7 +69,7 @@ def _find_java(install: Path) -> Path | None:
     return next((path for path in candidates if path.is_file()), None)
 
 
-def _java_release(java: Path | None) -> dict[str, object] | None:
+def _java_release(java: Path | None) -> dict[str, Any] | None:
     if java is None:
         return None
     release = java.parent.parent / "release"
@@ -84,7 +85,7 @@ def _find_run_command(install: Path) -> Path | None:
     return next((install / name for name in names if (install / name).is_file()), None)
 
 
-def build_reference_rig_manifest(install: Path, *, game_version: str) -> dict[str, object]:
+def build_reference_rig_manifest(install: Path, *, game_version: str) -> dict[str, Any]:
     """Inventory a dedicated historical install without changing or launching it."""
     install = Path(install).expanduser().resolve()
     if not game_version.strip():
@@ -142,7 +143,7 @@ def write_reference_rig_manifest(
     return path
 
 
-def load_reference_rig_manifest(path: Path) -> dict[str, object]:
+def load_reference_rig_manifest(path: Path) -> dict[str, Any]:
     path = Path(path).expanduser().resolve()
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -153,7 +154,7 @@ def load_reference_rig_manifest(path: Path) -> dict[str, object]:
     return payload
 
 
-def verify_reference_rig_manifest(path: Path) -> dict[str, object]:
+def verify_reference_rig_manifest(path: Path) -> dict[str, Any]:
     """Check that a registered install and its immutable identity inputs have not drifted."""
     manifest = load_reference_rig_manifest(path)
     install = Path(str(manifest.get("install", ""))).resolve()

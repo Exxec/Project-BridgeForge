@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
 from bridgeforge.release import DEFAULT_POLICY_PATH, _licence_gate, _load_policy, composition_entry, policy_entry
 
@@ -32,7 +32,7 @@ USES = ("local", "vendor", "distribute")
 UNRECORDED_REASON = "no entry in release_policy.json: check the licence and record a decision before reviving"
 
 
-def decision(mod_id: str | None, name: str | None, policy_path: Path | None = None) -> dict[str, object]:
+def decision(mod_id: str | None, name: str | None, policy_path: Path | None = None) -> dict[str, Any]:
     """LOCAL_ONLY, RELEASABLE or UNRECORDED with its reason, from the mod's own entry (never the default)."""
     policy = _load_policy(policy_path)
     entry = composition_entry(policy, mod_id) or policy_entry(policy, mod_id, name)
@@ -46,7 +46,7 @@ def explicit_entry(mod_id: str | None, name: str | None, policy_path: Path | Non
     return policy_entry(_load_policy(policy_path), mod_id, name)
 
 
-def release_gate(mod_id: str | None, name: str | None, policy_path: Path | None = None) -> dict[str, object]:
+def release_gate(mod_id: str | None, name: str | None, policy_path: Path | None = None) -> dict[str, Any]:
     """The release gate's verdict: the mod's entry, or the policy's default when it has none (PASS unless local-only)."""
     return _licence_gate(mod_id, name, policy_path)
 
@@ -96,7 +96,7 @@ def _target_info(target_root: Path) -> tuple[str | None, str | None]:
 
 
 def vendoring(source_id: str | None, source_name: str | None, target_root: Path, policy_path: Path | None = None,
-              paths: Iterable[str] = ()) -> dict[str, object]:
+              paths: Iterable[str] = ()) -> dict[str, Any]:
     """May `paths` of `source` be copied into the mod at `target_root`? {allowed, must_stay_local_only, reason}."""
     policy_path = policy_path or DEFAULT_POLICY_PATH
     label = source_name or source_id
@@ -119,7 +119,7 @@ def vendoring(source_id: str | None, source_name: str | None, target_root: Path,
 
 
 def licence_allows(mod_id: str | None, name: str | None, use: str, *, paths: Iterable[str] = (), target: Path | None = None,
-                   policy_path: Path | None = None) -> dict[str, object]:
+                   policy_path: Path | None = None) -> dict[str, Any]:
     """{allowed, reason} for one use of the mod's content (see the module docstring); `vendor` needs `target`."""
     if use not in USES:
         raise ValueError(f"use is one of {', '.join(USES)}; got {use!r}")
