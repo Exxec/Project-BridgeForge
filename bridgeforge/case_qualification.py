@@ -25,6 +25,7 @@ from .safeio import atomic_write_json
 from .portfolio_process import AnalysisProcess
 from .scan.scan_classfile import _loaded_mod_jars
 from .scan.scan_registry import _excluded
+from .mod_files import read_mod_info
 from .scan.scanner import _load_lenient_json_file
 from .source_paths import python_sources
 
@@ -211,8 +212,8 @@ def _compile(observed: dict, sources: list[Path], requested: bool, core: Path | 
 
 def identified(folder: Path) -> dict[str, Any]:
     """The mod_info.json of a mod that must have an id."""
-    info = _load_lenient_json_file(folder / 'mod_info.json')
-    if not isinstance(info, dict) or not isinstance(info.get('id'), str) or not info['id']:
+    info = read_mod_info(folder)
+    if info is None or not isinstance(info.get('id'), str) or not info['id']:
         raise ValueError(f'{folder}: mod_info.json has no valid identity')
     return info
 
