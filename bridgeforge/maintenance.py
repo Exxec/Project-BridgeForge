@@ -30,7 +30,7 @@ import sys
 from collections.abc import Callable
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, time as clock_time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -47,11 +47,11 @@ FOLDER = Path("bridgeforge-state") / "maintenance"
 LOG, APPROVED, PAUSE = "log.jsonl", "approved.json", "paused.json"
 CLEAN, FOUND, READ_IT, PARTLY, FAILED, SKIPPED, STARTED = "NOTHING FOUND", "TO LOOK AT", "READ IT", "PARTLY LOOKED", "NOT DONE", "PASSED OVER", "STARTED"
 ENDED = (CLEAN, FOUND, READ_IT, PARTLY)
-EVERY = {"day": 1, "week": 7, "month": 30}
-EVENTS = ("session-start", "task", "pull-request", "merge")
+EVERY = {"day": 1, "week": 7, "month": 30, "quarter": 91}
+EVENTS = ("session-start", "task", "pull-request", "merge", "format-change", "game-version")
 SLACK = timedelta(hours=6)  # a job of yesterday 02:10 is due today at 02:00
 PATIENCE = 4  # a job is ended after so many times the minutes it should take
-USUAL_WINDOW = 360  # minutes: a night, when no free hours are set
+USUAL_NIGHT = (clock_time(0), clock_time(6))  # when no free hours are set
 KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._#/-]*(?:@[A-Za-z0-9._:-]+)?")
 CLOCKS_DIFFER = timedelta(days=1)  # a record from further ahead is of a clock that was wrong
 CRASHED = 70
@@ -73,6 +73,7 @@ class Job:
     minutes: int
     why: str
     alone: bool = False  # it wants the machine for itself
+    night: bool = False  # only in the free hours of live testing, or USUAL_NIGHT when none are set
     needs: tuple[str, ...] = ()  # programs, or files below the data root
     writes: str = ""  # what it leaves behind besides its output here
     codes: dict[int, str] = field(default_factory=lambda: {0: CLEAN, 1: FOUND})  # any other code: it could not do its work
@@ -84,18 +85,15 @@ SAYS = {0: READ_IT}  # it has no code for "something was found"
 FETCHES = "the clones' record of GitHub's branches; no branch and no file of theirs"
 DISAGREES = r"(?m)^[1-9]\d* disagreement\(s\)"
 
+# Owner 2026-12-30: "yes to the smaller set". The archives and the projects change so seldom that a weekly or monthly look at them would find the same again: they are
+# looked at when the game or a shared format changed. A backup can go bad with nothing changed, so the restore alone keeps a rhythm.
 CALENDAR = (
-    Job("machine", "day", ("machine-ready",), 2, "jobs left behind, stale worktrees, a full disk, a rig somebody holds"),
-    Job("github", "day", ("suite-health",), 2, "red or stopped checks in every project", needs=("gh",)),
-    Job("skills", "week", ("skill-check",), 1, "what a skill or guide says that the program no longer has"),
-    Job("clones", "week", ("suite-sync", "--fetch"), 5, "clones behind, ahead or with loose files", needs=("git",), writes=FETCHES, codes=SAYS),
-    Job("roadmap", "week", ("roadmap-board", "--gh"), 2, "merged work still named as open", needs=("gh",), codes={0: CLEAN}, found=DISAGREES),
-    Job("contracts", "week", ("contract-check",), 10, "a project that no longer reads what another writes", alone=True, needs=("git",), writes="copies of the projects in the temp folder, whose own tests it runs there",
+    Job("contracts", "format-change", ("contract-check",), 10, "a project that no longer reads what another writes", alone=True, needs=("git",), writes="copies of the projects in the temp folder, whose own tests it runs there",
         codes={0: CLEAN, 1: FOUND, 2: PARTLY}),
-    Job("evidence", "week", ("evidence-audit", "--quiet"), 30, "live results that contradict each other or belong to an older build", alone=True, needs=("In operation",), codes={0: READ_IT, 1: FOUND}),
-    Job("archives", "month", ("done-audit", "--quiet", "--vanilla-core", "@target"), 90, "archived mods that no longer pass today's checks", alone=True, needs=("Done",),
+    Job("evidence", "game-version", ("evidence-audit", "--quiet"), 30, "live results that contradict each other or belong to an older build", alone=True, needs=("In operation",), codes={0: READ_IT, 1: FOUND}),
+    Job("archives", "game-version", ("done-audit", "--quiet", "--vanilla-core", "@target"), 90, "archived mods that no longer pass today's checks", alone=True, needs=("Done",),
         writes="Done/DONE_AUDIT.json and .md, in place of the last ones", codes={0: READ_IT, 3: READ_IT}),
-    Job("recovery", "month", ("recovery-rehearsal", "--quiet"), 60, "whether the newest snapshot comes back and a cut-off queue goes on", alone=True, needs=("bridgeforge-state/snapshot.json",),
+    Job("recovery", "quarter", ("recovery-rehearsal", "--quiet"), 60, "whether the newest snapshot comes back and a cut-off queue goes on", alone=True, night=True, needs=("bridgeforge-state/snapshot.json",),
         writes="which mods were tried, in bridgeforge-state/recovery-rehearsal.json; the restored copies are taken away again", codes={0: CLEAN, 1: FOUND, 3: PARTLY}, later="nothing was rehearsed, ask again later"),
     Job("start", "session-start", ("suite-start",), 2, "where the last session stopped", needs=("git",), codes=SAYS),
     Job("task", "task", ("roadmap-next", "{key}"), 1, "what the item names, and work on it that was begun elsewhere", codes=SAYS),
@@ -130,7 +128,7 @@ def _usable(row: dict) -> bool:
 
 def _asked(job: Job) -> dict[str, object]:
     """What an approval is given for."""
-    return {"command": list(job.command), "when": job.when, "alone": job.alone}
+    return {"command": list(job.command), "when": job.when, "alone": job.alone, "night": job.night}
 
 
 class Book:
@@ -155,7 +153,7 @@ class Book:
 
     def is_approved(self, job: Job) -> bool:
         held = self.approved.get(job.id)
-        return isinstance(held, dict) and {name: held.get(name) for name in ("command", "when", "alone")} == _asked(job)
+        return isinstance(held, dict) and {name: held.get(name) for name in _asked(job)} == _asked(job)
 
     def of(self, job: Job, key: str | None = None) -> list[dict]:
         return [row for row in self.records if row.get("job") == job.id and row.get("command") == list(job.command) and (key is None or row.get("key") == key)]
@@ -186,12 +184,14 @@ def due_at(book: Book, job: Job, now: datetime) -> datetime:
     return max(due, failed + timedelta(days=1) - SLACK) if failed and (not ended or failed > ended) else due
 
 
-def hindrance(book: Book, job: Job) -> str | None:
+def hindrance(book: Book, job: Job, now: datetime) -> str | None:
     """Why a job may not start now."""
     if book.paused is not None:
         return f"maintenance is paused: {book.paused}"
     if missing := [need for need in job.needs if not (shutil.which(need) if re.fullmatch(r"[a-z]+", need) else (book.root / need).exists())]:
         return f"not here: {', '.join(missing)}"
+    if job.night and not inside_night(now):
+        return "it runs at night only: {:%H:%M} to {:%H:%M}".format(*_night())
     if job.alone:
         from .live.idle_gate import HOLD_NAME, game_running, queue_at_work
         from .live.pause import machine_dir, paused
@@ -208,13 +208,20 @@ def hindrance(book: Book, job: Job) -> str | None:
     return None
 
 
-def _free_minutes() -> int:
+def _night() -> tuple[clock_time, clock_time]:
     from .live.idle_gate import read_hours
 
-    window, _problem = read_hours()
-    if window is None:
-        return USUAL_WINDOW
-    start, end = (at.hour * 60 + at.minute for at in window)
+    return read_hours()[0] or USUAL_NIGHT
+
+
+def inside_night(now: datetime) -> bool:
+    from .live.idle_gate import inside
+
+    return inside(_night(), now.time())
+
+
+def _free_minutes() -> int:
+    start, end = (at.hour * 60 + at.minute for at in _night())
     return (end - start) % (24 * 60)
 
 
@@ -225,7 +232,7 @@ def plan(book: Book, now: datetime, days: int) -> dict[str, Any]:
         last = book.last(job, ENDED)
         due = due_at(book, job, now) if job.when in EVERY else None
         jobs.append({"id": job.id, "when": job.when, "command": f"bridgeforge {' '.join(job.command)}", "minutes": job.minutes, "alone": job.alone, "why": job.why, "writes": job.writes, "approved": book.is_approved(job),
-                     "last": last.isoformat() if last else None, "due": max(due, now).isoformat() if due else None, "due_now": bool(due and due <= now), "cut_off": book.cut_off(job), "now": hindrance(book, job)})
+                     "last": last.isoformat() if last else None, "due": max(due, now).isoformat() if due else None, "due_now": bool(due and due <= now), "cut_off": book.cut_off(job), "now": hindrance(book, job, now)})
         while due is not None and book.is_approved(job):
             day = (max(due, now).date() - now.date()).days
             if day >= days:
@@ -309,7 +316,7 @@ def run(book: Book, jobs: list[Job], *, key: str | None = None, clock: Callable[
         at = clock()
         row: dict[str, Any] = {"job": job.id, "command": list(job.command), "at": at.isoformat(timespec="seconds"), **({"key": key} if key else {})}
         book.read_orders()  # a pause or a withdrawal while an earlier job ran
-        if why := hindrance(book, job) or ("" if book.is_approved(job) else "its approval was taken away"):
+        if why := hindrance(book, job, at) or ("" if book.is_approved(job) else "its approval was taken away"):
             row |= {"result": SKIPPED, "detail": why}
         else:
             log = book.folder / "output" / f"{job.id}-{at:%Y%m%d-%H%M%S}.txt"
@@ -388,7 +395,7 @@ def add_parser(subcommands) -> None:
     now = actions.add_parser("run", help="run the approved jobs that are due, one after another")
     now.add_argument("--only", action="append", default=[], metavar="ID", help="only this job, when it is due; repeatable")
     now.add_argument("--event", choices=EVENTS, help="the jobs of this event instead, each once per --key")
-    now.add_argument("--key", metavar="KEY", help="what the event is about: a roadmap item, a pull request with its commit (123@abc1234), a merge commit, a session's day; what stands after @ only tells two times apart")
+    now.add_argument("--key", metavar="KEY", help="what the event is about: a roadmap item, a pull request with its commit (123@abc1234), a merge commit, a session's day, a game build; what stands after @ only tells two times apart")
     now.add_argument("--preview", action="store_true", help="say what would run and what not, and why; run nothing")
     now.add_argument("--quiet", action="store_true", help="no progress lines")
     yes = actions.add_parser("approve", help="on the owner's word only: let this job run")
@@ -409,7 +416,7 @@ def _run_action(args: argparse.Namespace, book: Book) -> int:
         book = Book(book.root)  # another runner may have ended just now
         todo, left = chosen(book, datetime.now(), args.only, args.event, args.key)
         if args.preview:
-            print("\n".join([*(f"would run {job.id}: bridgeforge {' '.join(_words(job, args.key))}" + (f", but {why}" if (why := hindrance(book, job)) else "") for job in todo), *left]))
+            print("\n".join([*(f"would run {job.id}: bridgeforge {' '.join(_words(job, args.key))}" + (f", but {why}" if (why := hindrance(book, job, datetime.now())) else "") for job in todo), *left]))
             return 0
         rows = run(book, todo, key=args.key, quiet=args.quiet)
     if args.json:

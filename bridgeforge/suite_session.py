@@ -301,13 +301,24 @@ def _github_lines(repo: Path) -> list[str]:
     return [_health_line(_ask_github(repo / DEFAULT_ACTIVE))]
 
 
+def _maintenance_lines(home: Path) -> list[str]:
+    """The approved jobs that are due: nothing starts them by itself."""
+    from datetime import datetime
+
+    from . import maintenance
+
+    book, now = maintenance.Book(home), datetime.now()
+    due = [job for job in maintenance.CALENDAR if job.when in maintenance.EVERY and book.is_approved(job) and maintenance.due_at(book, job, now) <= now]
+    return [f"Due: `bridgeforge maintenance run --only {job.id}`: {job.why} ({job.minutes} min{', at night only' if job.night else ''})." for job in due]
+
+
 def start(repo: Path, home: Path, github: bool = False) -> tuple[list[str], list[str]]:
     """(the page, the parts that could not be read)."""
     lines: list[str] = []
     unread: list[str] = []
     parts: list[tuple[str, Callable[[], list[str]]]] = [
         ("the handoff", lambda: _handoff_lines(repo, home / STATE_DIR_NAME, unread)), ("the roadmap", lambda: _roadmap_lines(repo, unread)), ("the owner's questions", lambda: _owner_lines(repo, home)),
-        ("the live runs", lambda: _live_lines()), ("the clones", lambda: _clone_lines(unread)), ("the machine", lambda: _machine_lines(repo, home, unread))]
+        ("the live runs", lambda: _live_lines()), ("the clones", lambda: _clone_lines(unread)), ("the machine", lambda: _machine_lines(repo, home, unread)), ("the maintenance calendar", lambda: _maintenance_lines(home))]
     if github:
         parts.append(("GitHub", lambda: _github_lines(repo)))
     for name, read in parts:

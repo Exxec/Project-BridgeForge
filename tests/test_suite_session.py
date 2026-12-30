@@ -197,6 +197,16 @@ class SuiteSessionTests(unittest.TestCase):
         self.assertEqual(unread, ["q: no", "p: bad config"])
         self.assertIn("not here: Salvor", line)
 
+    def test_an_approved_check_that_is_due_is_named(self) -> None:
+        from bridgeforge import maintenance as mt
+        job = next(job for job in mt.CALENDAR if job.when in mt.EVERY)
+        said = f"Due: `bridgeforge maintenance run --only {job.id}`"
+        self.assertNotIn(said, "\n".join(ss.start(self.repo, self.repo)[0]))  # nobody approved it
+        _write(self.repo / mt.FOLDER / mt.APPROVED, json.dumps({job.id: {**mt._asked(job), "words": "yes"}}))
+        self.assertIn(said, "\n".join(ss.start(self.repo, self.repo)[0]))
+        mt.Book(self.repo).add(job=job.id, command=list(job.command), at=datetime.now().isoformat(timespec="seconds"), result=mt.CLEAN)
+        self.assertNotIn(said, "\n".join(ss.start(self.repo, self.repo)[0]))
+
     def test_the_owner_and_live_lines(self) -> None:
         (self.repo / "In operation").mkdir()
         self.assertRegex(ss._owner_lines(self.repo, self.repo)[0], r"Owner: \d+ question")

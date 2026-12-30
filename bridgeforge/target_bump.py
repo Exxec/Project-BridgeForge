@@ -419,7 +419,8 @@ def _run_bump(args, state: Path) -> int:
               + f"the catalogue misses the mods target-impact could not read. Fix them and run target-bump again (its checkpoint "
               f"keeps the mods already checked). Written: {result['folder']}", file=sys.stderr)
         return code
-    print(f"Catalogue: {Path(result['folder']) / 'CATALOGUE.md'}. Next: `bridgeforge retarget` (plan), then --apply.", file=sys.stderr)
+    print(f"Catalogue: {Path(result['folder']) / 'CATALOGUE.md'}. Next: `bridgeforge retarget` (plan), then --apply. "
+          f"Then `bridgeforge maintenance run --event game-version --key {result['build']}`: every archive and the test evidence against it.", file=sys.stderr)
     return 0
 
 

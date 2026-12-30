@@ -591,7 +591,10 @@ or failed case against the owning project's tools.
   holds for that very command and rhythm. A job that wants the machine for itself does not start beside a game, a live queue, a pause or a full disk. Dependencies, mutants, coverage and the reversed suite
   run weekly at GitHub already; the `github` job sees them. Its review found that most of the called commands end with 0 also when they found something, so the calendar would have said
   NOTHING FOUND; now each job names what its codes and its output mean, and one whose command cannot say is shown to be read. **No job is approved and no schedule is set up: that is the owner's to say.** Tests: `test_maintenance.py`.
-  Status: NEEDS-OWNER (which jobs of the calendar may run, and any schedule; built in #451)
+  Owner 2026-12-30, asked whether they are needed when little changes between versions: "yes to the smaller set". The five daily and weekly looks are gone. The archives and the evidence are looked at once per new
+  game version (`maintenance run --event game-version --key BUILD`, which `target-bump` names at its end), the shared formats when one changed (`--event format-change --key COMMIT`), the short ones at a session, a
+  task, a pull request and a merge. Only the restore keeps a rhythm: every three months, in the free hours of the night. Nothing starts it by itself: `suite-start` names it when it is due.
+  Status: OPEN
 
 **128. Suggestions the owner approved on 2026-12-29.** Asked for "roadmap additions, skills, automation, enhancements" for every project except Exotica; of fifteen
 proposals the owner took the five recommended first ("Yes they sound good"). The fifth, moving 110.9 (c) up, is noted at the end.

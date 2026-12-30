@@ -1697,8 +1697,8 @@ run the approved jobs that are due, one after another
 | Argument | Notes | Help |
 |---|---|---|
 | `--only` ID | repeatable | only this job, when it is due; repeatable |
-| `--event` EVENT | one of session-start, task, pull-request, merge | the jobs of this event instead, each once per --key |
-| `--key` KEY | - | what the event is about: a roadmap item, a pull request with its commit (123@abc1234), a merge commit, a session's day; what stands after @ only tells two times apart |
+| `--event` EVENT | one of session-start, task, pull-request, merge, format-change, game-version | the jobs of this event instead, each once per --key |
+| `--key` KEY | - | what the event is about: a roadmap item, a pull request with its commit (123@abc1234), a merge commit, a session's day, a game build; what stands after @ only tells two times apart |
 | `--preview` | - | say what would run and what not, and why; run nothing |
 | `--quiet` | - | no progress lines |
 
