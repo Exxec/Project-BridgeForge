@@ -370,8 +370,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-30 for BridgeForge: `tools/package_smoke.py` builds the wheel and the source package from a commit's own files, installs each in a new environment, imports every module, compares every packaged
   file, scans an invented mod, sends its texts out and back, and uninstalls. Proved 2026-12-30: with the pattern for `scenarios/*.json` taken out of pyproject, both packages fail and name the three files.
   The weekly workflow runs it on Windows and Ubuntu and keeps packages, logs and digests; the release steps of `bridgeforge-pr` name it.
-  Tests: `test_package_smoke.py`. Open: the same for the packages of the other projects.
-  Status: OPEN (BridgeForge's part in #443; still open: the packages of the other projects)
+  Tests: `test_package_smoke.py`.
+  The other projects, 2026-12-30: `--project FOLDER` does the same for Salvor (with this checkout's BridgeForge packed for it), SPW, SpriteForge and VoidSmith, each used for a first small task of its own. Real run
+  of their main branches the same day: all eight packages work. Named rather than passed over: VoidSmith's window modules, which need PySide6; SPW's helper mod for the game, which its guide hands out apart from
+  the package; a picture in VoidSmith nothing reads. The weekly workflow runs it for the two public Python projects; the private ones are checked here before a release.
+  Status: PR #452
 - 115.2 (L) **Requalify on a new Starsector build.** Chain the API comparison, archive compatibility sweep,
   copied-save migration and representative live scenarios. Compare with 113, list affected consumers and
   distinguish failures from unavailable rigs. Require current evidence before promoting the new baseline.

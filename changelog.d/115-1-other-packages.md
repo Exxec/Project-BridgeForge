@@ -1,0 +1,1 @@
+- `tools/package_smoke.py --project FOLDER` installs and uses the packages of Salvor, SPW, SpriteForge or VoidSmith in clean environments; weekly for the public ones (115.1).
