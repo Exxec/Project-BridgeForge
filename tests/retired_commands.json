@@ -1,0 +1,4 @@
+{
+ "about": "Commands of `bridgeforge` that were taken away or renamed; kept by `python -m tests.test_cli_golden --write`. `skill-check` finds the texts that still name one (ROADMAP-3 126.1).",
+ "commands": []
+}
