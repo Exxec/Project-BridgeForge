@@ -35,7 +35,7 @@ def _commented_spawns(text: str) -> list[str]:
 def _without_the_games_own(commented: list[str], vanilla_core: Path | None) -> list[str]:
     """Those lines without the ones the game's own SectorGen.java has as comments too: the pirate spawns of an old version, which other
     code replaced. A mod that starts from a copy of that file switched nothing off (Adjusted Sector, 2026-12-30, 104.71)."""
-    if vanilla_core is None:
+    if vanilla_core is None or not commented:
         return commented
     try:
         own = set(_commented_spawns((vanilla_core / "data" / "scripts" / "world" / "SectorGen.java").read_text(encoding="utf-8", errors="replace")))
@@ -186,11 +186,9 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                         file=relative,
                         evidence=[integration, *keys] + (["written-or-guarded"] if harmless else []),
                     )
-        commented_spawns = _commented_spawns(text)
+        commented_spawns = _without_the_games_own(_commented_spawns(text), vanilla_core)
         uncommented_text = re.sub(r"//[^\r\n]*", "", text)
         active_spawns = re.findall(r"\b(?:addSpawnPoint|spawnFleet)\s*\(", uncommented_text)
-        if active_source and commented_spawns and not active_spawns:
-            commented_spawns = _without_the_games_own(commented_spawns, vanilla_core)
         if active_source and commented_spawns and not active_spawns:
             result.add(
                 id="campaign-spawn-registration-disabled",
