@@ -466,7 +466,11 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
   Status: NEEDS-LIVE (the first evening's queue on Test1)
 - 128.4 (M) **Build RevenantLib against the target and list who uses what.** Compile it against the target core, correct its game version, and keep a table of revived mods by the classes and methods they call, so
   that a change names the mods to test again. The owning change is made in RevenantLib. Uses 110.8 and 111.1. Test: a removed method names its callers.
-  Status: OPEN
+  Built 2026-12-29: `bridgeforge library-users LIBRARY [--against NEW]` (`library_users.py`, `library_changes.py`), for any library with a jar. Every use is looked up in both versions as Java does: a call through
+  the mod's own subclass, an array, a lambda, an exact class name in a text, a changed parent, a method made abstract, final or static. An independent review ran the first version against a JVM and found 15 ways it
+  missed a break; each is now a test (`test_library_users.py`). Loose scripts are matched by name, so they may name too much. Of 455 archived mods seven use RevenantLib, exactly those that declare it, and Xenoargh-FX-Core shares classes with it (12 s). RevenantLib compiles
+  against RC10, no reference in its jar is unresolved, and its repository now says so (RevenantLib #9). Not seen: a mod that needs only a hull mod, a weapon or a rules.csv command.
+  Status: DONE 2026-12-29 (#438)
 
 **129. Less handiwork and shorter waits (owner 2026-12-29: "yes add all ten").** From where the time went that day: a five-minute live test waited over an hour, one run was repeated because a mod was left
 out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6, 129.3 and 129.1.
