@@ -6,7 +6,7 @@ and when it was last fetched. A project without a clone is MISSING, one with sev
 
 - `--fetch` asks GitHub first. A clone whose fetch failed is OFFLINE: it is described as last fetched, never as up to date.
 - `--forward` (fetches too) moves a clone to the newest commit of the branch it follows, only when nothing can be lost or disturbed: it is BEHIND and not ahead,
-  it is on the main branch, no file in it is changed or new, no ignored file would be written over, no merge or rebase is half done, and no program works in it (a game started from its rig counts). It is judged again just before.
+  it is on the main branch, no file in it is changed or new, no ignored file would be written over, no merge or rebase is half done, its branch is in no other worktree, and no program works in it (a game started from its rig counts). It is judged again just before.
 - `--prs` lists the open pull requests.
 
 Exit 2 when something could not be looked at, fetched or moved; else 0. It never pushes, switches a branch, prunes or deletes.
@@ -31,6 +31,8 @@ from .worktrees import GIT_WORKERS, _inside, default_branch, git_of, listed, pro
 
 CURRENT, BEHIND, AHEAD, DIVERGED, DETACHED, NO_UPSTREAM, UNREADABLE = "CURRENT", "BEHIND", "AHEAD", "DIVERGED", "DETACHED", "NO UPSTREAM", "UNREADABLE"
 HALF_DONE = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge", "rebase-apply", "index.lock")
+OUR_FETCH = "bf-fetched"  # in the clone's .git: when suite-sync last fetched all of it
+_LOGIN = re.compile(r"//[^/@\s]+@")  # a name or a token in an address
 _ADDRESS = re.compile(r"github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", re.IGNORECASE)
 _NAMES = {repo.lower(): repo for repo in SUITE}
 
@@ -39,8 +41,10 @@ def project_of(clone: Path) -> str | None:
     """Which project its `origin` is; None when it has no origin or another one."""
     try:
         address = git_of(clone, "config", "--get", "remote.origin.url").strip()
-    except ValueError:  # git ends with 1 when there is none
-        return None
+    except ValueError as exc:
+        if str(exc) == "git config ended with 1":  # git says no more than that when there is no origin
+            return None
+        raise  # a clone git cannot read is not a missing one
     found = _ADDRESS.search(address)
     return _NAMES.get(found.group(1).lower()) if found else None
 
@@ -61,19 +65,29 @@ def clones_in(folders: Iterable[Path]) -> tuple[list[Path], list[str]]:
     return list(found.values()), unread
 
 
+def _fetched(own: Path, main: str | None) -> str | None:
+    """When the main branch was last fetched. A failed fetch leaves FETCH_HEAD empty, and one of another branch does not name main."""
+    times = [own / OUR_FETCH] if (own / OUR_FETCH).is_file() else []
+    theirs, name = own / "FETCH_HEAD", (main or "origin/main").removeprefix("origin/")
+    if theirs.is_file() and f"branch '{name}' of" in theirs.read_text(encoding="utf-8", errors="replace"):
+        times.append(theirs)
+    return datetime.fromtimestamp(max(path.stat().st_mtime for path in times), timezone.utc).isoformat(timespec="minutes") if times else None
+
+
 def look(clone: Path, repo: str) -> dict:
     """How a clone stands to what it last fetched."""
-    row: dict = {"repo": repo, "path": str(clone), "branch": None, "upstream": None, "ahead": 0, "behind": 0, "main": None, "behind_main": 0, "changed": 0, "new": 0, "worktrees": 0, "half_done": None, "fetched": None, "note": None}
+    row: dict = {"repo": repo, "path": str(clone), "branch": None, "upstream": None, "ahead": 0, "behind": 0, "main": None, "behind_main": 0, "changed": 0, "new": 0, "worktrees": 0, "also_in": [], "half_done": None, "fetched": None, "note": None}
     try:
         own = Path(git_of(clone, "rev-parse", "--path-format=absolute", "--git-dir").strip())
-        row["fetched"] = datetime.fromtimestamp((own / "FETCH_HEAD").stat().st_mtime, timezone.utc).isoformat(timespec="minutes") if (own / "FETCH_HEAD").is_file() else None
         row["half_done"] = next((name for name in HALF_DONE if (own / name).exists()), None)
         states = [entry for entry in git_of(clone, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=normal").split("\0") if entry]
         row["new"] = sum(entry.startswith("??") for entry in states)
         row["changed"] = len(states) - row["new"]
         trees = listed(clone)
         row["worktrees"], row["branch"] = len(trees) - 1, trees[0]["branch"]
+        row["also_in"] = [tree["path"] for tree in trees[1:] if row["branch"] and tree["branch"] == row["branch"]]
         row["main"] = (default_branch(clone) or "").removeprefix("refs/remotes/") or None
+        row["fetched"] = _fetched(own, row["main"])
         row["behind_main"] = int(git_of(clone, "rev-list", "--count", f"HEAD..{row['main']}")) if row["main"] else 0
         if row["branch"] is None:
             return {**row, "state": DETACHED}
@@ -89,12 +103,24 @@ def look(clone: Path, repo: str) -> dict:
 
 
 def fetch(clone: Path) -> str | None:
-    """Ask GitHub; None, or why that failed. It never waits for a password."""
+    """Ask GitHub; None, or why that failed. It never waits for a password, and only a fetch that worked leaves a time."""
     try:
-        git_of(clone, "-c", "core.askPass=", "-c", "credential.interactive=false", "fetch", "--quiet", "--no-recurse-submodules", "origin")
+        git_of(clone, "-c", "core.askPass=", "-c", "credential.interactive=false", "fetch", "--quiet", "--no-recurse-submodules", "--no-write-fetch-head", "origin", "+refs/heads/*:refs/remotes/origin/*")
+        (Path(git_of(clone, "rev-parse", "--path-format=absolute", "--git-dir").strip()) / OUR_FETCH).touch()
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        return str(exc)
+        return _LOGIN.sub("//", str(exc))
     return None
+
+
+def _gone_there(clone: Path, row: dict) -> dict:
+    """A fetch does not take away what was deleted on GitHub, so a branch beside the main one is asked for."""
+    if not row["upstream"] or row["upstream"] == row["main"] or row["state"] in (UNREADABLE, NO_UPSTREAM):
+        return row
+    try:
+        there = git_of(clone, "-c", "core.askPass=", "-c", "credential.interactive=false", "ls-remote", "--heads", "origin", f"refs/heads/{row['upstream'].removeprefix('origin/')}").strip()
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        return {**row, "offline": _LOGIN.sub("//", str(exc))}
+    return row if there else {**row, "state": NO_UPSTREAM, "note": f"the branch it followed, {row['upstream']}, is gone on GitHub"}
 
 
 def why_not(row: dict, running: Iterable[dict]) -> str | None:
@@ -107,6 +133,8 @@ def why_not(row: dict, running: Iterable[dict]) -> str | None:
         return f"{row['half_done']}: something is half done in it"
     if row["changed"] or row["new"]:
         return f"{row['changed']} changed and {row['new']} new file(s)"
+    if row["also_in"]:
+        return f"its branch is checked out in {row['also_in'][0]} too, where the new commits would look taken back"
     users = [program["name"] for program in running if any(_inside(place, row["path"]) for place in program["places"])]
     return f"in use by {', '.join(users[:3])}" if users else None
 
@@ -120,15 +148,15 @@ def _others() -> list[dict]:
     return [program for program in programs() if int(program["name"].rpartition("(")[2].rstrip(")")) not in own]
 
 
-def forward(row: dict, running: Iterable[dict]) -> dict:
+def forward(row: dict, running: Iterable[dict] | None = None) -> dict:
     """The row after moving the clone, or the row with why it stays."""
     if row["state"] != BEHIND:
         return row
     now = {**look(Path(row["path"]), row["repo"]), "offline": row.get("offline")}
-    reason = why_not(now, running) if now["state"] == BEHIND else f"it is {now['state']} now"
+    reason = why_not(now, _others() if running is None else running) if now["state"] == BEHIND else f"it is {now['state']} now"
     if reason is None:
         try:
-            git_of(Path(row["path"]), "merge", "--ff-only", "--quiet", "--no-autostash", "--no-overwrite-ignore", "@{upstream}")
+            git_of(Path(row["path"]), "-c", f"core.hooksPath={Path(row['path']) / '.git' / 'no-hooks'}", "merge", "--ff-only", "--quiet", "--no-autostash", "--no-overwrite-ignore", "@{upstream}")
         except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             return {**look(Path(row["path"]), row["repo"]), "note": f"could not be moved: {exc}", "failed": True}
         return {**look(Path(row["path"]), row["repo"]), "note": f"moved {row['behind']} commit(s) forward"}
@@ -149,20 +177,20 @@ def sync(folders: list[Path], *, ask: bool = False, move: bool = False, prs: Run
     def one(clone: Path) -> dict | None:
         try:
             repo = project_of(clone)
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             unread.append(f"{clone}: {exc}")
             return None
         if repo is None:
             return None
         problem = fetch(clone) if ask or move else None
-        return {**look(clone, repo), **({"offline": problem} if problem else {})}
+        row = look(clone, repo)
+        return {**row, "offline": problem} if problem else _gone_there(clone, row) if ask or move else row
 
     with ThreadPoolExecutor(GIT_WORKERS) as pool:
         rows = [row for row in pool.map(one, clones) if row]
         asked = dict(zip(SUITE, pool.map(lambda repo: pull_requests(prs, repo), SUITE))) if prs else {}
     if move:
-        seen = _others() if running is None else running
-        rows = [forward(row, seen) for row in rows]
+        rows = [forward(row, running) for row in rows]
     counts = {repo: sum(row["repo"] == repo for row in rows) for repo in SUITE}
     return {"schema_version": 1, "mode": "SUITE_SYNC", "folders": [str(folder) for folder in folders], "asked_github": ask or move, "clones": sorted(rows, key=lambda row: (SUITE.index(row["repo"]), row["path"])),
             "missing": [repo for repo, count in counts.items() if not count], "several": [repo for repo, count in counts.items() if count > 1], "unread": unread, "pull_requests": asked}

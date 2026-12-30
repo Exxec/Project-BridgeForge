@@ -34,9 +34,12 @@ class SkillTests(unittest.TestCase):
             self.assertEqual(sync(root, write=True), [])
             self.assertIn(".claude/skills/sample/SKILL.md", dest.read_text())
             self.assertEqual(sync(root), [])
-            dest.write_text("independent skill")
-            self.assertTrue(sync(root, write=True))
-            self.assertEqual(dest.read_text(), "independent skill")
+            for by_hand in ("independent skill", f"---\nname: sample\n---\nnot {MARK}\n"):
+                dest.write_text(by_hand)
+                self.assertTrue(sync(root, write=True))
+                self.assertEqual(dest.read_text(), by_hand)
+            source.write_text('---\nname: sample\ndescription: "no end\n---\nText.')
+            self.assertIn("Invalid description: sample", sync(root))
 
     def test_what_each_project_and_this_machine_offers(self):
         with resolved_temp_dir() as root:
@@ -47,7 +50,9 @@ class SkillTests(unittest.TestCase):
             here = root / "any name"
             _write(here / ".agents/skills/one/SKILL.md", "by hand")
             _write(here / ".claude/skills/two/SKILL.md", "x")
-            _write(here / ".agents/skills/two/SKILL.md", f"{suite_skills.GENERATED} y")
+            _write(here / ".agents/skills/two/SKILL.md", f"---\nname: two\n---\n\n{suite_skills.GENERATED}\n\ny")
+            _write(here / ".claude/skills/five/SKILL.md", "x")
+            _write(here / ".agents/skills/five/SKILL.md", f"by hand, not {suite_skills.GENERATED}")
             _write(here / ".claude/skills/three/SKILL.md", "x")
             _write(here / ".agents/skills/four/SKILL.md", "x")
             _write(root / "home/.claude/skills/test1-run/SKILL.md", "the text stays here")
@@ -55,7 +60,7 @@ class SkillTests(unittest.TestCase):
             found = suite_skills.inventory([root], root / "home")
             self.assertEqual([row["path"] for row in found["projects"]], [str(here)])
             self.assertEqual({row["name"]: (row["state"], row["lacking"]) for row in found["projects"][0]["skills"]},
-                             {"one": ("TWO SOURCES", ["scripts/a.py"]), "two": ("BOTH", []), "three": ("CLAUDE ONLY", []), "four": ("CODEX ONLY", [])})
+                             {"one": ("TWO SOURCES", ["scripts/a.py"]), "two": ("BOTH", []), "three": ("CLAUDE ONLY", []), "four": ("CODEX ONLY", []), "five": ("TWO SOURCES", [])})
             self.assertEqual([(row["name"], row["state"]) for row in found["machine"][:3]], [("test1-run", "THERE"), ("live-run", "INCOMPLETE"), ("bridgeforge-live-triage", "MISSING")])
             self.assertNotIn("the text stays here", str(found))
             out = io.StringIO()

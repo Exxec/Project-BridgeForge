@@ -6,7 +6,8 @@ description: "Begin or resume a BridgeForge work session: read the last handoff 
 # Starting a session
 
 1. `bridgeforge suite-start` (`--github` also asks for the projects' checks). Exit 2: a part could not be read; it is named, so look at that first.
-2. **The handoff is a record, not an order.** For each tree: AS LEFT needs no look; MOVED ON, CHANGED or GONE means somebody was there since: read the
+2. **The handoff is a record, not an order.** For each tree: AS LEFT needs no look; IN MAIN means everything committed then is
+   merged and nothing was loose; NOT READ means it could not be compared, so nothing is known; MOVED ON, CHANGED or GONE means somebody was there since: read the
    new commits (`git log`) before touching it. Check the evidence and the pending jobs again: a job may have ended, a pull request may be merged.
 3. **Before taking an item:** `bridgeforge roadmap-next ITEM`. It reads its task, what it names, and branches somebody pushed without a pull request. Work that
    was begun is gone on with or taken over, not made a second time (119-122 were begun twice, 2026-12-26 and 2026-12-29).

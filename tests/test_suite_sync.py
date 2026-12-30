@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import subprocess
 import unittest
 from pathlib import Path
@@ -153,9 +154,54 @@ class SuiteSyncTests(unittest.TestCase):
         self.assertIn("SPW #7 A thing [x, draft]", text)
         self.assertIn("Project-Go: its pull requests could not be read", text)
 
-    def test_the_shell_that_calls_does_not_hold_its_clone_back(self) -> None:
-        import os
+    def test_a_branch_open_in_a_second_worktree_is_not_moved_under_it(self) -> None:
+        clone = self.clone("a")
+        git(clone, "worktree", "add", "-q", "--force", str(self.root / "second"), "main")
+        self.commit(self.author, "two.txt", push=True)
+        before = git(clone, "rev-parse", "HEAD")
+        row = self.sync(move=True)["a"]
+        self.assertIn("is checked out in", row["note"])
+        self.assertEqual(git(clone, "rev-parse", "HEAD"), before)
 
+    def test_a_clone_git_cannot_read_is_not_a_missing_one(self) -> None:
+        _write(self.clone("a") / ".git" / "config", "[remote")
+        self.assertEqual(self.sync(), {})
+        self.assertEqual(len(self.found["unread"]), 1)
+
+    def test_a_failed_fetch_leaves_no_time(self) -> None:
+        self.clone("a")
+        self.sync(ask=True)
+        first = self.sync()["a"]["fetched"]
+        self.assertIsNotNone(first)
+        mark = self.here / "a" / ".git" / ss.OUR_FETCH
+        os.utime(mark, (0, 0))
+        (self.there / "SPW.git").rename(self.there / "away.git")
+        self.assertTrue(self.sync(ask=True)["a"]["fetched"].startswith("1970"))
+        _write(self.here / "a" / ".git" / "FETCH_HEAD", "")  # what git leaves of a fetch that failed
+        self.assertTrue(self.sync()["a"]["fetched"].startswith("1970"))
+
+    def test_a_branch_deleted_on_github_is_not_up_to_date(self) -> None:
+        clone = self.clone("a")
+        git(clone, "switch", "-q", "-c", "feature")
+        git(clone, "push", "-q", "-u", "origin", "feature")
+        git(self.author, "push", "-q", "origin", ":feature")
+        row = self.sync(ask=True)["a"]
+        self.assertEqual((row["state"], row["note"]), (ss.NO_UPSTREAM, "the branch it followed, origin/feature, is gone on GitHub"))
+
+    def test_a_name_in_an_address_is_not_printed(self) -> None:
+        with mock.patch.object(ss, "git_of", side_effect=ValueError("no access to https://somebody:secret@github.com/x")):
+            self.assertEqual(ss.fetch(self.here), "no access to https://github.com/x")
+
+    def test_no_hook_of_the_clone_runs(self) -> None:
+        clone = self.clone("a")
+        hook = clone / ".git/hooks/post-merge"
+        _write(hook, "#!/bin/sh\ntouch ran\n")
+        hook.chmod(0o755)
+        self.commit(self.author, "two.txt", push=True)
+        self.assertIn("moved 1", self.sync(move=True)["a"]["note"])
+        self.assertFalse((clone / "ran").exists())
+
+    def test_the_shell_that_calls_does_not_hold_its_clone_back(self) -> None:
         names = [f"python ({os.getpid()})", f"bash ({os.getppid()})", "java.exe (999999999)"]
         with mock.patch.object(ss, "programs", return_value=[{"name": name, "places": []} for name in names]):
             self.assertEqual([program["name"] for program in ss._others()], names[2:])
