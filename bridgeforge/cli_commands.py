@@ -46,6 +46,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "target_impact": ("target-impact",),
     "library_users": ("library-users",),
     "worktrees": ("worktrees",),
+    "ci_triage": ("ci-triage",),
     "evidence_audit": ("evidence-audit",),
     "cmd_battle_scenario": ("battle-scenario",),
     "probe.revalidate_plan": ("revalidate-plan",),

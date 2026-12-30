@@ -411,6 +411,9 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
 **123. Investigate CI and coordinate PRs.**
 - 123.1 (M) **Add ci-triage.** Classify failed, missing and action-required checks by exact SHA. Reproduce a
   failure locally, propose a fix and validate it. Exercise the Salvor example in 108.6.
+  Built 2026-12-29: `bridgeforge ci-triage PR` starts from `pr-runs` (missing runs, runs waiting for approval), reads each failed job's log and names every failed test once with its reason, its jobs and,
+  when only one system failed, that system; known list checks say how they are usually mended. `--run-in CHECKOUT` runs those tests there and says whether that is the PR's commit (a reproduction) or a changed one
+  (the check of the fix). Tried on six failed runs of 2026-12-29: every cause was named. Tests: `test_ci_triage.py`, with the Salvor #29 case.
   Status: OPEN
 - 123.2 (M) **Align merge-train with the PR skill.** Replace published-branch rebases and force pushes with
   main merges. Regenerate outputs, retest and require review of changed commits. Stop on substantive conflicts.
