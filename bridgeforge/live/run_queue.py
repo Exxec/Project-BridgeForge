@@ -59,6 +59,7 @@ NEVER_RECORDED = "diag-"  # a diagnosis changes what it runs, so its pass says n
 NOT_ASKED = "not asked for (--record)"
 PAUSED_TEXT = b"live testing is paused"  # how `pause.refusal` begins: the harness did not start the game
 LOCK_FOLDER, OWED_FILE = "live-run-queue", "owed.json"
+LOCK_TRIES = 10
 KNOWN_FILE, KNOWN_KEPT = "queues.json", 30  # where the last queues of this machine wrote, for `morning-report`
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 _GATE_STOPS = {idle_gate.PAUSED: "live testing is paused", idle_gate.NOT_IDLE: "the computer was not free in time"}
@@ -148,10 +149,15 @@ def _only_queue(folder: Path) -> Iterator[None]:
     from bridgeforge.portfolio import output_lease
 
     lease = output_lease(folder)
-    try:
-        lease.__enter__()
-    except ValueError as exc:
-        raise ValueError("another run queue is at work on this machine") from exc
+    for left in range(LOCK_TRIES - 1, -1, -1):  # `queue_at_work` takes the lock for an instant to ask
+        try:
+            lease.__enter__()
+            break
+        except ValueError as exc:
+            if not left:
+                raise ValueError("another run queue is at work on this machine") from exc
+            lease = output_lease(folder)
+            time.sleep(0.2)
     try:
         yield
     finally:
@@ -281,7 +287,7 @@ class _Queue:
             if stop:
                 return row, stop
         if row is None or row["step"] == _Step.AGAIN:
-            problem = self.rig_problem(False) or low_space([self.out, self.rig, Path(tempfile.gettempdir())])
+            problem = self.rig_problem(False) or self.no_room()
             if problem:
                 return row, problem
             before = f"played again ({row['detail']})" if row else ""
@@ -290,8 +296,13 @@ class _Queue:
             stop = self.put_back(run, row) or stop
             if stop:
                 return row, stop
+        if self.record and row["result"] == PASSED and "when_passed" in run and (full := self.no_room()):
+            return row, full  # the record waits: a queue started again goes on with it
         self.finish(run, row)
         return row, None
+
+    def no_room(self) -> str | None:
+        return low_space([self.out, self.rig, Path(tempfile.gettempdir())])
 
 
 def _fingerprint(run: dict) -> str:

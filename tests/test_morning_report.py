@@ -15,7 +15,12 @@ from bridgeforge.live import idle_gate
 from bridgeforge.live.run_queue import KNOWN_FILE, KNOWN_KEPT, LOCK_FOLDER, OWED_FILE, _remember, remembered_queues, run_queue
 from bridgeforge.morning_report import build, render
 from bridgeforge.targets import TargetError
-from tests.support import resolved_temp_dir, write_text as _write
+from tests.support import resolved_temp_dir, room_on_disk, write_text as _write
+
+
+def setUpModule() -> None:
+    room_on_disk()
+
 
 NOW = 1_700_000_000.0  # past, so a file a test writes without a date is newer
 HOUR = 3600.0

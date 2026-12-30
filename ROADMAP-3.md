@@ -333,7 +333,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   subprocesses, compare with tests/doc_tests.json and propose a reviewed update. Prove a new reader is selected
   on a documentation-only PR and a removed reader is flagged.
   Built 2026-12-30: `tests/run_doc_readers.py` runs each test module by itself under an audit hook that also follows the Python programs it starts, and names a reader the list lacks (NEW) and a listed one that reads
-  nothing any more (GONE); `--write` puts the proposal in the file for review. A module that fails is not judged. The weekly workflow runs it in the first week of a month. Its first use found `test_shared_skills`, which reads the skills and was not in the list.
+  nothing any more (GONE); `--write` puts the proposal in the file for review. A module that fails is not judged, one that skips tests keeps its entry, and a document it opens without using is named with a reason. The weekly workflow runs it in the first week of a month. Its first use found `test_shared_skills`, which reads the skills and was not in the list.
   Tests: `test_run_doc_readers.py`.
   Status: OPEN
 - 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
@@ -372,7 +372,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   stale worktrees, low disk space and broken rigs. Check ownership and activity before proposing cleanup. Protect
   dirty trees and active sessions. Test low-space refusal and recovery without deleting user work.
   Built 2026-12-30: `bridgeforge machine-ready` names a nearly full disk, a queue that ended with work left or a rig not put back, a hold nobody took away, programs whose starter ended, rigs that are held or
-  broken, and worktrees that can go; it changes nothing. `live run-queue` stops before a run on a nearly full disk and goes on with the same command, `test_guard --jobs` refuses there. `suite-start` and
+  broken, and worktrees that can go; it changes nothing. A queue at work or an open game is said too, and is no all-clear. `live run-queue` stops before a run, and before a record or archive, on a nearly full disk and goes on with the same command; `probe-group live-queue` and `test_guard` refuse there. `suite-start` and
   `morning-report` show what it finds. The weekly check on GitHub (`suite-health`) cannot see this machine, so the morning page is its place. Tests: `test_machine_ready.py`.
   Status: OPEN
 - 118.2 (M) **Rehearse recovery monthly.** Review dependency drift and coverage discovery, restore a snapshot in

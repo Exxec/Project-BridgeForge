@@ -256,6 +256,7 @@ def _left_behind(data: Path) -> list[str]:
 
     found = look(paths.checkout_root(), data, machine_dir())
     unread = found.pop("unread")
+    found.pop("now")  # the page says itself what runs
     return [*(f"{part}: {text}" for part, texts in found.items() for text in texts), *unread]
 
 

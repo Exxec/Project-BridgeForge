@@ -20,6 +20,7 @@ interrupted queue resumes after the last finished group.
 from __future__ import annotations
 
 import json
+import tempfile
 import time
 from datetime import date
 from pathlib import Path
@@ -27,6 +28,7 @@ from typing import Callable
 
 from .live.interruption import VERDICT as INTERRUPTED
 from .live.pause import refusal
+from .machine_ready import low_space
 from .progress import Checkpoint, report
 from .safeio import atomic_write_text
 
@@ -126,8 +128,8 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
                 row["baseline_warnings"] = stale
                 if not quiet:
                     report(index, len(chosen), f"group {group['group']}", "accepted findings to renew before it can be archived: " + "; ".join(stale), None)
-            refused = refusal()
-            if refused:  # paused (98.16): the group is not installed either
+            refused = refusal() or low_space([out, rig, queue, Path(tempfile.gettempdir())])
+            if refused:  # paused (98.16) or no room (118.1): the group is not installed either
                 row["live"] = {"verdict": "LIVE_STUCK", "stage": "refused", "detail": refused, "log": None}
             else:
                 try:
@@ -147,7 +149,7 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
             if (row.get("live") or {}).get("stage") == "refused":
                 # Not checkpointed, so a resumed queue plays it once live testing is back; the rest wait too (review, 2026-11-27).
                 if not quiet:
-                    report(index, len(chosen), f"group {group['group']}", f"{row['summary']}: live testing is paused, queue stopped", None)
+                    report(index, len(chosen), f"group {group['group']}", f"{row['summary']}: {row['live']['detail']}; queue stopped", None)
                 break
             if "live" in row:  # an install that failed is tried again by a resumed queue: --libs-from may be what it lacked (93.5)
                 checkpoint.add(key, row)
@@ -161,7 +163,9 @@ def live_queue(plan_path: Path, queue: Path, rig: Path, out: Path, *, groups: li
     result = {"mode": "PROBE_GROUP_LIVE_QUEUE", "date": f"{date.today():%Y-%m-%d}", "archive": archive, "groups": rows,
               "attention": [r for r in rows if _needs_a_look(r, archive)]}
     if paused:
-        result["stopped"] = "live testing is paused: run the same command again after `live resume` to play the rest"
+        why = rows[-1]["live"]["detail"]
+        result["stopped"] = ("live testing is paused: run the same command again after `live resume` to play the rest" if "live testing is paused" in why else
+                             f"{why}: run the same command again when there is room to play the rest")
     elif interrupted:
         result["stopped"] = f"group {rows[-1]['group']} {INTERRUPTED_LINE}"
     if rig_problem:

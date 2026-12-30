@@ -2,8 +2,12 @@
   "measured_on": "2026-12-30",
   "method": "`python tests/run_doc_readers.py` (114.2): every test module in a process of its own under an audit hook that writes down each Markdown file of the checkout it opens for reading, also in the Python programs it starts. First measured on 2026-11-17 on White_Legion with a hook in one process (ROADMAP-3 96.5 C3). Tests that start git or javac do so on temporary folders. A push to main runs everything, so a module missing here still fails there.",
   "not_by_content": {
-    "test_previous_build": "it opens docs/BUG_CLASSES.md through checks_index.gather() and uses only what that reads from the source, so no document can fail it",
-    "test_review_106_3_cut_lists": "it opens docs/BUG_CLASSES.md through checks_index.gather() and uses only what that reads from the source, so no document can fail it"
+    "test_previous_build": {
+      "docs/BUG_CLASSES.md": "checks_index.gather() opens it and the test uses only what that reads from the source"
+    },
+    "test_review_106_3_cut_lists": {
+      "docs/BUG_CLASSES.md": "checks_index.gather() opens it and the test uses only what that reads from the source"
+    }
   },
   "reads": {
     "test_bug_class_registry": [

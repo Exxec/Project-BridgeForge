@@ -14,8 +14,13 @@ from unittest import mock
 from bridgeforge import corpus_coverage as cov
 from bridgeforge.cli import main
 from bridgeforge.probe.revalidate_plan import NO_VERDICT, archive_group_key, plan_revalidation, render
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, room_on_disk
 from tests.support import write_text as _write
+
+
+def setUpModule() -> None:
+    room_on_disk()
+
 
 RESTORE = "bridgeforge restore-from-done"
 

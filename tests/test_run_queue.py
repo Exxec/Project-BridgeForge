@@ -16,7 +16,11 @@ from bridgeforge.cli import main
 from bridgeforge.live import idle_gate
 from bridgeforge.live.run_queue import FAILED, NEEDS_PERSON, PASSED, SKIPPED, STOPPED, execute, read_plan, run_queue
 from bridgeforge.probe.strict_exit import finish
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, room_on_disk
+
+
+def setUpModule() -> None:
+    room_on_disk()
 
 
 PAUSE_REFUSAL = "stuck at refused: live testing is paused since 2026: the owner. Nothing was started"

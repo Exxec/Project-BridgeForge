@@ -228,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Environment incomplete: {sys.executable} has no {', '.join(missing)}. The suite was not run and the last recorded result is "
               "kept; install it (`uv sync`) or use the project's .venv.", file=sys.stderr)
         return 2
-    full = low_space([repo, Path(tempfile.gettempdir())]) if parts else None
+    full = low_space([repo, Path(tempfile.gettempdir())]) if not args else None  # a command given after `--` is a small one
     if full:
         print(f"test_guard: {full}. The suite was not run and the last recorded result is kept.", file=sys.stderr)
         return 2

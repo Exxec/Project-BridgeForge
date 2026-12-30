@@ -5,7 +5,7 @@
 The packages are made from the commit's own files (`git archive`), so a file that only lies in the checkout cannot hide that it is missing. The wheel must hold
 every tracked file of the package. Then, for the wheel and for the source package: a new environment, the package and its dependencies installed, and from a folder
 that is no checkout: every module imported, every packaged file compared with the commit's, a small invented mod scanned, its texts exported, translated and put back,
-the bundled scenarios listed; then uninstalled, after which nothing of it may be left. Needs `uv` and, for the dependencies, the network.
+the bundled scenarios listed; then uninstalled, after which no file may be there that was not before. Needs `uv` and, for the dependencies, the network.
 
 `--keep` holds the packages, one log per step and `report.json` with the packages' SHA-256. Exit 1 when a step failed, and later steps of that package are not run.
 """
@@ -33,10 +33,12 @@ INSIDE = """
 import hashlib, importlib, json, pathlib, pkgutil, sys
 import bridgeforge
 home = pathlib.Path(bridgeforge.__file__).resolve().parent
-assert pathlib.Path(sys.argv[1]).resolve() in home.parents, f"bridgeforge comes from {home}"
+if pathlib.Path(sys.argv[1]).resolve() not in home.parents:
+    sys.exit(f"bridgeforge comes from {home}")
 wrong = [name for name, digest in json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")).items()
          if not (home.parent / name).is_file() or hashlib.sha256((home.parent / name).read_bytes()).hexdigest() != digest]
-assert not wrong, f"missing or different: {wrong}"
+if wrong:
+    sys.exit(f"missing or different: {wrong}")
 names = [found.name for found in pkgutil.walk_packages(bridgeforge.__path__, "bridgeforge.") if not found.name.endswith("__main__")]
 for name in names:
     importlib.import_module(name)
@@ -50,7 +52,7 @@ class SmokeError(Exception):
 
 def run(command: list[str], folder: Path, log: Path) -> str:
     """The output of a command that must end well. No setting of this machine or checkout reaches it."""
-    env = {name: value for name, value in os.environ.items() if name not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV") and not name.startswith("BRIDGEFORGE_")}
+    env = {name: value for name, value in os.environ.items() if name != "VIRTUAL_ENV" and not name.upper().startswith(("PYTHON", "BRIDGEFORGE_"))}
     done = subprocess.run(command, cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=STEP_SECONDS, check=False, env={**env, "PYTHONUTF8": "1"})
     log.write_text(f"$ {' '.join(command)}\n{done.stdout}{done.stderr}\nexit code {done.returncode}\n", encoding="utf-8")
     if done.returncode:
@@ -67,6 +69,17 @@ def missing_from(wheel: Path, names: list[str]) -> list[str]:
     with zipfile.ZipFile(wheel) as packed:
         held = set(packed.namelist())
     return [name for name in names if name not in held]
+
+
+def files_of(home: Path) -> set[str]:
+    """What lies in an environment, without the bytecode Python writes while it runs; an empty folder counts."""
+    return {path.relative_to(home).as_posix() for path in home.rglob("*") if path.suffix != ".pyc" and path.name != "__pycache__" and (path.is_file() or not any(path.iterdir()))}
+
+
+def refuse_leftovers(before: set[str], home: Path) -> None:
+    left = sorted(files_of(home) - before)
+    if left:
+        raise SmokeError(f"left after the uninstall: {left[:3]}")
 
 
 def put_back(away: Path, bridgeforge: list[str], logs: Callable[[str], Path]) -> None:
@@ -97,6 +110,7 @@ def use(package: Path, work: Path, digests: Path) -> list[str]:
         (away / "mod" / name).parent.mkdir(parents=True, exist_ok=True)
         (away / "mod" / name).write_text(text, encoding="utf-8")
     run(["uv", "venv", "--python", sys.executable, str(home)], work, logs("environment"))
+    before = files_of(home)
     run(["uv", "pip", "install", "--python", str(python), str(package)], work, logs("install"))
     run([str(python), "-c", INSIDE, str(home), str(digests)], away, logs("modules"))
     run([str(command), "--help"], away, logs("help"))
@@ -106,16 +120,13 @@ def use(package: Path, work: Path, digests: Path) -> list[str]:
     put_back(away, [str(command)], logs)
     if not run([str(command), "scenario", "list"], away, logs("scenarios")).strip():
         raise SmokeError("no bundled scenario is listed")
-    run(["uv", "pip", "uninstall", "--python", str(python), PACKAGE], work, logs("uninstall"))
-    left = [str(path) for path in [command, *home.rglob(f"{PACKAGE}*")] if path.exists() and not (path.is_dir() and _only_bytecode(path))]
-    if left:
-        raise SmokeError(f"left after the uninstall: {left[:3]}")
+    # Its dependencies go with it, so that every file still there is its own.
+    names = [line.partition("==")[0].partition(" @ ")[0].strip() for line in run(["uv", "pip", "freeze", "--python", str(python)], work, logs("installed")).splitlines() if line.strip()]
+    if PACKAGE not in names:
+        raise SmokeError(f"it is not among what is installed: {names}")
+    run(["uv", "pip", "uninstall", "--python", str(python), *names], work, logs("uninstall"))
+    refuse_leftovers(before, home)
     return done
-
-
-def _only_bytecode(folder: Path) -> bool:
-    """Python wrote these while the package was used; an uninstall takes only what it installed."""
-    return all(path.suffix == ".pyc" for path in folder.rglob("*") if path.is_file())
 
 
 def smoke(repo: Path, commit: str, work: Path) -> dict:
