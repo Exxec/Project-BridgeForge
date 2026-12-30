@@ -139,7 +139,8 @@ def main(argv: list[str] | None = None) -> int:
     label = args.partition + (f' shard {args.shard}' if args.shard else '')
     print(f'{label}: {len(chosen)} / {len(cases)} discovered cases', flush=True)
     started = time.perf_counter()
-    result = unittest.TextTestRunner(verbosity=1, resultclass=functools.partial(TimedResult, recorder=recorder), buffer=True).run(unittest.TestSuite(chosen))
+    recording = functools.partial(TimedResult, recorder=recorder)
+    result = unittest.TextTestRunner(verbosity=1, resultclass=recording, buffer=True).run(unittest.TestSuite(chosen))
     elapsed = time.perf_counter() - started
     if finished:  # test_guard looks for it: a test may end this process with exit code 0
         Path(finished).touch()
