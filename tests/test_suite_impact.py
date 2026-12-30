@@ -10,7 +10,7 @@ from unittest import mock
 
 from bridgeforge import suite_graph as graph
 from bridgeforge.suite_graph import BRIDGEFORGE, GO, SALVOR, SPW, Edge
-from bridgeforge.suite_impact import code_behind, impact, in_project, render, taken_from
+from bridgeforge.suite_impact import code_behind, impact, in_project, render, taken_from, tests_that_use
 from tests.support import resolved_temp_dir, write_text as _write
 
 # SPW hands a fixture to BridgeForge, whose reader of it is part of what Salvor imports. Go only gets a file of BridgeForge.
@@ -134,6 +134,23 @@ class ImportTests(unittest.TestCase):
             self.assertEqual(taken_from(root / "bf", root / "salvor"), ("bridgeforge/__init__.py", "bridgeforge/doctor.py"))
             self.assertEqual(sorted(code_behind(root / "bf", ("bridgeforge/doctor.py",))),
                              [f"bridgeforge/{name}.py" for name in ("__init__", "doctor", "other", "sub/__init__", "sub/deep")])
+
+
+class TestsThatUseTests(unittest.TestCase):
+    def test_which_tests_import_what_changed(self) -> None:
+        more = {"salvor/tests/test_use.py": "import salvor.use\n", "salvor/tests/test_else.py": "from bridgeforge import other\n", "salvor/tests/test_none.py": "import json\n"}
+        with resolved_temp_dir() as root:
+            _projects(root, **more)
+
+            def using(*changed: str) -> list[str]:
+                return tests_that_use(root / "bf", root / "salvor", list(changed))
+
+            both = ["tests/test_else.py", "tests/test_use.py"]
+            self.assertEqual(using("bridgeforge/reader.py"), ["tests/test_use.py"])
+            self.assertEqual(using("bridgeforge/other.py"), ["tests/test_else.py"])
+            self.assertEqual(using("docs/x.md"), [])
+            for unclear in ("bridgeforge/gone.py", "bridgeforge/data.json", "pyproject.toml"):
+                self.assertEqual(using(unclear), both, unclear)
 
 
 class CommandTests(unittest.TestCase):

@@ -4539,6 +4539,7 @@ which of the seven projects uses what of which other one: clones them and names 
 | `--changed-since` COMMIT | - | which links the files changed in this checkout since COMMIT reach, with the tests to run, and why the others are spared |
 | `--changed` PATH | nargs + | the same for these files of --project |
 | `--project` PROJECT | - | whose files --changed names (default: BridgeForge) |
+| `--run` | - | with --changed-since: run the reached Python tests in fresh clones of those projects against this checkout's code; exit 1 when the change breaks one, 2 when something it reaches could not be run or failed before too |
 | `--build` BUILD | - | the game build to compare with (default: this machine's target) |
 | `--allow-unchecked` | - | exit 0 when the only trouble is a project that could not be read (a CI job without access to the private ones) |
 | `--json` | - | - |
