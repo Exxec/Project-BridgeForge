@@ -1,6 +1,8 @@
 """Live-test trust (ROADMAP item 36): shipped-copy audit, run records, stale results, noise budget, archive gate."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import unittest
 from pathlib import Path
@@ -117,6 +119,31 @@ class RunRecordTests(unittest.TestCase):
             stale = live_status(ws)
         self.assertEqual((untested, current["status"], stale["status"], stale["test_id"]), ("NOT_TESTED", "CURRENT", "STALE", "T1"))
         self.assertEqual(current["provenance"], "BOUND")
+
+    def test_recording_one_mod_again_keeps_the_others_of_the_same_run(self) -> None:
+        with resolved_temp_dir() as root:
+            first, second = _workspace(root, "First"), _workspace(root, "Second")
+            _write(second / "working" / "mod_info.json", '{"id": "s", "version": "1"}')
+
+            def write(spaces: list[Path], manifest_id: str | None, noise: int = 0, **seen) -> dict:
+                return write_run_record(root, "T1", spaces, triage={"counts": {"KNOWN-NOISE": noise}}, verdicts={"m": "PASS", "s": "NOT_ACCEPTED"},
+                                        manifest={"manifest_id": manifest_id, "kind": "live", "scenario": "s", "targets": {}, "enabled": [], "runtime": {}, "expected_milestones": []} if manifest_id else None, **seen)
+
+            def named(record: dict) -> list[str]:
+                return [m["workspace"] for m in record["members"]]
+
+            write([first, second], "abc", process_exit_code=0, exercised={"m": 1})
+            again = write([second], "abc")
+            self.assertEqual((named(again), again["process_exit_code"], again["exercised"]), (["Second", "First"], 0, {"m": 1}))
+            self.assertEqual(json.loads((root / "_live" / "T1.json").read_text(encoding="utf-8")), again)
+            self.assertEqual(len((first / "reports" / "live_runs.jsonl").read_text(encoding="utf-8").splitlines()), 1)
+            self.assertEqual(named(write([first], "abc")), ["First", "Second"])
+            self.assertEqual(named(write([first], "other")), ["First"])  # another run that took the name
+            self.assertEqual(named(write([second], None)), ["Second"])
+            _write(root / "_live" / "T1.json", "{")
+            with contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(named(write([first], "abc")), ["First"])
+            self.assertIn("T1.json cannot be read", said.getvalue())
 
     def test_a_record_without_bound_evidence_is_never_current(self) -> None:
         # R1: a new record with no manifest evidence says provenance UNKNOWN; refused evidence does not bind either.

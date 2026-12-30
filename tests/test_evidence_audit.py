@@ -116,7 +116,24 @@ class EvidenceAuditTests(unittest.TestCase):
 
     def test_the_line_and_the_record_must_say_the_same(self) -> None:
         self._says(self._case(lambda p: p.record(verdict="FAIL")), "CONTRADICTORY", "verdict")
-        self._says(self._case(lambda p: p.record(workspace="Else")), "CONTRADICTORY", "does not name this mod")
+        def another_manifest(p: Played) -> None:
+            p.manifest_id = "0" * 64
+            p.record(workspace="Else")
+
+        self._says(self._case(another_manifest), "CONTRADICTORY", "the run record does not name this mod")
+
+    def test_a_record_written_again_for_another_mod_leaves_this_one_to_the_manifest(self) -> None:
+        def again(mod_id: str = "m", digest: str | None = None, **line):
+            def change(p: Played) -> None:
+                p.manifest_id = p.manifest(mod_id, digest)
+                p.line(**line)
+                p.record(workspace="Else", mod_id="else")
+            return change
+
+        self.assertEqual(self._case(again())["verdict"], "SOUND")
+        self._says(self._case(again("someone")), "CONTRADICTORY", "does not name this mod as one it tests")
+        self._says(self._case(again(digest="0" * 64)), "CONTRADICTORY", "other files")
+        self._says(self._case(again(provenance="LEGACY")), "CONTRADICTORY", "the run record does not name this mod")
 
     def test_a_report_that_does_not_say_what_the_run_showed(self) -> None:
         self._says(self._case(lambda p: p.report("READY_FOR_LIVE_TEST")), "CONTRADICTORY", "READY_FOR_LIVE_TEST")

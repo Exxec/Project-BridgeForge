@@ -159,14 +159,22 @@ def must_be_played(archives: dict[str, list[str]], impact: Any, later: frozenset
     return touched, len(archives) - len(touched)
 
 
-def _workspaces_by_id(queue: Path) -> dict[str, list[str]]:
+def _workspaces_by_id(queue: Path) -> tuple[dict[str, list[str]], list[str]]:
+    """{mod id: the open workspaces that hold it}, and the workspaces that could not be read (a folder Windows has locked)."""
     from bridgeforge.target_impact import _mod_folders, _mod_info
 
     found: dict[str, list[str]] = {}
+    unread: list[str] = []
     for workspace in evidence_audit.workspaces_of(queue)[0]:
-        for mod in _mod_folders(workspace):
-            found.setdefault(str((_mod_info(mod) or {}).get("id") or workspace.name), []).append(workspace.name)
-    return found
+        try:
+            ids = [str((_mod_info(mod) or {}).get("id") or workspace.name) for mod in _mod_folders(workspace)]
+        except OSError as error:
+            print(f"requalify: {workspace.name} is left out: {error}", file=sys.stderr)
+            unread.append(workspace.name)
+            continue
+        for mod_id in ids:
+            found.setdefault(mod_id, []).append(workspace.name)
+    return found, unread
 
 
 def rigs_of(queue: Path, build: str) -> list[str]:
@@ -200,7 +208,7 @@ def live_gate(queue: Path, build: str, archives: dict[str, list[str]], impact: A
     if impact is None:
         return [(NOT_DONE, "which mods have to be played is known only after target-impact")], {}
     wanted, untouched = must_be_played(archives, impact, later)
-    by_id = _workspaces_by_id(queue) if queue.is_dir() else {}
+    by_id, unread = _workspaces_by_id(queue) if queue.is_dir() else ({}, [])
     spaces = sorted({space for name in wanted for mod_id in archives[name] for space in by_id.get(mod_id, [])})
     rows = {row["mod"]: _played(row) for row in evidence_audit.audit(queue, build, names=spaces, jobs=jobs, quiet=quiet)["mods"]} if spaces else {}
     mods = {name: _of_archive(archives[name], by_id, rows) for name in wanted}
@@ -211,6 +219,8 @@ def live_gate(queue: Path, build: str, archives: dict[str, list[str]], impact: A
             said.append((state, f"{len(names)} of {len(wanted)} mod(s) the new build touches" + ("" if state == PASSED else f": {_named(names)}")))
     if any(state in (OUTDATED, NOT_DONE) for state, _text in said) and not rigs_of(queue, build):
         said.append((UNAVAILABLE, f"no rig in {queue} runs {build}, so they cannot be played here"))
+    if unread and any(state != PASSED for state, _text in said):
+        said.append((UNAVAILABLE, f"{len(unread)} open workspace(s) could not be read, and may hold a missing run: {_named(unread)}"))
     if untouched:
         said.append((PASSED, f"{untouched} other archive(s) use nothing the new build changed, so no run is asked of them"))
     return said or [(NOT_DONE, "there is no archive")], mods

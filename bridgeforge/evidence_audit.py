@@ -24,6 +24,7 @@ from bridgeforge.file_hash import sha256_file
 from bridgeforge.jsonl_log import read_records
 from bridgeforge.live.live_trust import LIVE_DIR, RUN_LOG, live_status
 from bridgeforge.parallel import add_jobs_argument, jobs_of, side_by_side
+from bridgeforge.mod_files import read_mod_info
 from bridgeforge.progress import report
 from bridgeforge.report_status import CLOSED_STATUSES, report_status
 from bridgeforge.run_manifest import MANIFEST_SUFFIX, ManifestError, read_manifest
@@ -54,6 +55,8 @@ def _record(path: Path) -> tuple[dict | None, tuple[str, str] | None]:
 def _against_record(run: dict, record: dict, workspace: str) -> list[tuple[str, str]]:
     members = [m for m in record.get("members") or [] if isinstance(m, dict) and m.get("workspace") == workspace]
     if not members:
+        if run.get("provenance") == "BOUND" and run.get("manifest_id") and run["manifest_id"] == record.get("manifest_id"):
+            return []  # recorded again for another mod, before a record kept the rest (2026-12-30): the manifest decides
         return [(CONTRADICTORY, "the run record does not name this mod")]
     found = [(CONTRADICTORY, f"{key}: this mod's line says {run.get(key)}, the run record {members[0].get(key)}")
              for key in _COMPARED if run.get(key) is not None and run.get(key) != members[0].get(key)]
@@ -123,7 +126,8 @@ def _of_the_run(workspace: Path, run: dict, logs: list[Path]) -> tuple[str, list
     kind = None
     if record is not None:
         found += _against_record(run, record, workspace.name) + _against_log(record, logs)
-        mod_id = next((m.get("mod_id") for m in record.get("members") or [] if isinstance(m, dict) and m.get("workspace") == workspace.name), None)
+        named = [m for m in record.get("members") or [] if isinstance(m, dict) and m.get("workspace") == workspace.name]
+        mod_id = named[0].get("mod_id") if named else (read_mod_info(workspace / "working") or {}).get("id")
         kind = BOOT if (record.get("manifest") or {}).get("kind") == "boot" else LIVE
     if mod_id is not None or not run.get("manifest_id"):
         found += _against_manifest(run, mod_id, logs)

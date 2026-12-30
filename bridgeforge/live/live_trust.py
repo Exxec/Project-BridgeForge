@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -86,6 +87,22 @@ def _previous_noise(live_dir: Path, members: list[str], test_id: str) -> tuple[s
     return (best[1], best[2]) if best else None
 
 
+_OF_THE_RUN = ("core_baseline_sha256", "probe_config_sha256", "save_made_with", "rig_state", "campaign_perf", "scenario", "exercised",
+                "process_exit_code", "process_exit_observed")  # what a later record of one mod does not look at again
+
+
+def _earlier_record(path: Path, manifest_id: str | None) -> dict:
+    """What was recorded of this very run before; {} for none, for another run of that name, and for a run without a manifest."""
+    if not manifest_id or not path.is_file():
+        return {}
+    try:
+        earlier = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        print(f"{path.name} cannot be read, so what it held is written anew: {error}", file=sys.stderr)
+        return {}
+    return earlier if isinstance(earlier, dict) and earlier.get("manifest_id") == manifest_id else {}
+
+
 def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triage: dict, verdicts: dict[str, str],
                      probe_config: dict | None = None, core_baseline: Path | None = None, save_made_with: dict | None = None,
                      today: str | None = None, rig_state: dict | None = None, evidence: dict | None = None,
@@ -96,7 +113,10 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
 
     `evidence` is `run_manifest.evaluate_run`'s result and `manifest` the run's pre-launch manifest (ROADMAP item 75 R1). A member's
     provenance is BOUND only when the evaluator found that member's staged bytes, candidate, log and milestones all matching; without
-    them it is UNKNOWN, which `live_status` never reports as CURRENT."""
+    them it is UNKNOWN, which `live_status` never reports as CURRENT.
+
+    Recording one mod of a group again keeps the group's other members (after the ones recorded now) and what was observed of the run:
+    until 2026-12-30 it replaced them, and 34 lines named a record that no longer named them."""
     from datetime import datetime, timezone
 
     if process_exit_code is not None and (not isinstance(process_exit_code, int) or isinstance(process_exit_code, bool)):
@@ -119,9 +139,12 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
                         "shipped_sha256": digest, "verdict": verdicts.get(str(info.get("id")), "UNKNOWN"),
                         "provenance": "BOUND" if bound else "UNKNOWN",
                         **({"staged_additions": judged["staged_additions"]} if judged is not None and bound and judged.get("staged_additions") else {})})
+    earlier = _earlier_record(live_dir / f"{test_id}.json", (manifest or {}).get("manifest_id"))
+    now = {m["workspace"] for m in members}
+    everyone = [*members, *(m for m in earlier.get("members") or [] if m.get("workspace") not in now)]
     counts = dict(triage.get("counts") or {})
     noise = counts.get("KNOWN-NOISE", 0)
-    previous = _previous_noise(live_dir, [m["workspace"] for m in members], test_id)
+    previous = _previous_noise(live_dir, [m["workspace"] for m in everyone], test_id)
     noise_check = {"count": noise, "previous_run": previous[0] if previous else None, "previous_count": previous[1] if previous else None,
                    "status": "NO_PREVIOUS"}
     if previous:
@@ -130,7 +153,7 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
     record = {
         "schema_version": 1, "mode": "LIVE_RUN_RECORD", "test_id": test_id, "date": today or date.today().isoformat(),
         "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "members": members,
+        "members": everyone,
         "core_baseline_sha256": _sha256(core_baseline) if core_baseline and Path(core_baseline).is_file() else None,
         "probe_config_sha256": hashlib.sha256(json.dumps(probe_config, sort_keys=True).encode("utf-8")).hexdigest() if probe_config else None,
         "save_made_with": save_made_with,
@@ -151,6 +174,7 @@ def write_run_record(queue: Path, test_id: str, workspaces: list[Path], *, triag
         record["scenario"] = scenario
     if exercised is not None:  # absent when the log has no exercised lines (older probe)
         record["exercised"] = exercised
+    record |= {key: earlier[key] for key in _OF_THE_RUN if record.get(key) is None and earlier.get(key) is not None}
     (live_dir / f"{test_id}.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for workspace, member in zip(workspaces, members):
         append_record(workspace / "reports" / RUN_LOG, {
