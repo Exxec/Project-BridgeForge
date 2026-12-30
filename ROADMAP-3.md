@@ -218,8 +218,10 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   identify affected consumers. Run supported adapters against the build matrix. Demonstrate a removed method,
   an unchanged consumer and a missing build with distinct outcomes.
   Built 2026-12-30: `library-builds LIBRARY [CORE...]` looks up every reference of the library's jar in each game build (all recorded ones by default) and the methods the build asks its classes to
-  implement. A class that is hit takes along the library's classes that use it, and from there the calls the fixers write into mods, the consumers 111.1 records and, with `--users`, the mods
-  `library-users` found. OK, BROKEN and NOT CHECKED (a build that is not here, or another one installed over it) are told apart. What the library itself offers is compared between two versions of it by
+  implement. A class that is hit takes along the library's classes that use it, and from there the calls the fixers write into mods, another project 111.1 records (today none beside BridgeForge) and, with `--users`,
+  the mods `library-users` found: their jars are looked at once more together with the library, because a mod that extends a library class gets game methods and duties through it. OK, BROKEN and NOT CHECKED (a build
+  that is not here, cannot be read whole or is no longer the one recorded; a mod that could not be read) are told apart, and NOT CHECKED has its own exit code (3). OK speaks of the game's classes only, not of what the
+  library takes from another mod. What the library itself offers is compared between two versions of it by
   `library-users --against` (128.4). Real run, 2026-12-30: RevenantLib is OK on RC3, RC7, RC9 and RC10; on 0.98a-RC8 its drone classes lack `ShipAPI.getBlockedCommands2` and five more, and the three calls of the
   fixers stay OK. The three outcomes: `test_a_removed_method_an_unchanged_consumer_and_a_missing_build`. Tests: `test_library_builds.py`.
   Status: OPEN (built; the mods of `Done/` are still to be looked at once)
