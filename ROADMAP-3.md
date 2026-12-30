@@ -442,7 +442,9 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
 - 128.1 (S) **Say which project lags behind the target build.** On 2026-12-29 no file in VoidSmith, Project Go, RevenantLib or SpriteForge named RC10, and RevenantLib's `mod_info.json` said
   RC3. Extend `suite-health` with the build each project was last checked against, read from a file the project keeps, and flag one that is older than `target export` says or that says nothing.
   Test: a project on the target, one behind it, one without the file.
-  Status: OPEN
+  Built 2026-12-29: each project keeps `bridgeforge-pins/target-build.json` (build, day, what was run); `suite-health` reads it from its main branch and names a project that is BEHIND this machine's target or that
+  keeps none. Tests: `test_suite_health.py`. The projects' own files follow, each only after its check on RC10.
+  Status: PR #436
 - 128.2 (M) **Let the test battle read its scenarios from a file.** The duel and exotic test mods are compiled Java, so every new battle is a build. One test mod reads ships, missiles, settings, steps and
   what to measure from a versioned file, and refuses what it cannot stage. 110.9 (e) needs it. Test: the same battle from the file and from Java gives the same result.
   Status: OPEN
