@@ -103,6 +103,7 @@ SHARED_CODE = {
     "bridgeforge/jsonl_log.py": "reads and adds to record files",
     "bridgeforge/linkage.py": "reads class files",
     "bridgeforge/locks.py": "keeps two runs apart; never changes one",
+    "bridgeforge/machine_ready.py": "says whether there is room for a run; never changes one",
     "bridgeforge/mass_test.py": "a command of its own beside the rig commands",
     "bridgeforge/master_log.py": "reads recorded runs",
     "bridgeforge/mod_files.py": "reads a mod's files",

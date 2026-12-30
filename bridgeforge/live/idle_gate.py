@@ -117,7 +117,7 @@ def java_seen() -> bool | None:
     try:
         listed = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace", timeout=60, check=False)
     except (OSError, subprocess.TimeoutExpired):
-        return None
+        return None  # not known: `game_running` takes it for a game, `machine-ready` says so
     names = {line.split('","')[0].strip('"').lower() for line in listed.stdout.splitlines()}
     return None if listed.returncode != 0 or not names else not names.isdisjoint(GAME_PROGRAMS)
 

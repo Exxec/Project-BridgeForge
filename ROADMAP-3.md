@@ -398,7 +398,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   convention. Keep machine-specific configuration, memory and credentials outside Git.
   Built 2026-12-26 on `feat/119-shared-skills`, which nobody opened a pull request for; taken over 2026-12-30: `tools/sync_skills.py --write` makes `.agents/skills/NAME/SKILL.md` from each source, and Lint fails when one is stale,
   its source is not readable for both, or a script it names is not there. Tests: `test_shared_skills.py`.
-  Status: PR #442
+  Status: DONE 2026-12-30 (#442)
 - 119.2 (M) **Extend skill discovery to the suite.** Check the other six repositories for conflicts before adoption.
   Map local test1-run, live-run, bridgeforge-live-triage, gene-boot-run, prepatcher-table and gradle-mutation-check
   to available local instructions. Report missing prerequisites. Verify a fresh checkout and both workstations.
@@ -411,7 +411,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Built 2026-12-30: `bridgeforge suite-sync [--fetch] [--forward] [--prs]`. A project is known by its `origin`, not by its folder's name. A clone is moved only when it is on the main branch, merely behind, clean and used by no
   program (a game from its rig counts), judged again just before; a failed fetch is OFFLINE, never up to date. First answer on Test1: BridgeForge, VoidSmith, SPW and Project Go are each cloned twice. A first version from 2026-12-26
   (`feat/120-suite-session`, no pull request) looked for fixed folder names; from it come the rules for ignored files, for other branches than main and for a git at work. Tests: `test_suite_sync.py`.
-  Status: PR #442
+  Status: DONE 2026-12-30 (#442)
 - 120.2 (M) **Add suite-start and suite-finish.** Summarize current work, prior handoff, failed checks, eligible
   roadmap tasks, blockers, machine capacity and Test1 readiness. At closeout check acceptance criteria, tests,
   review, docs, board and downstream effects. Resume an interrupted session from a verified handoff.
@@ -419,7 +419,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   another project reads) and writes a handoff to `bridgeforge-state/handoffs/`; `bridgeforge suite-start` says per worktree whether it is AS LEFT, MOVED ON, CHANGED, IN MAIN or GONE, quotes the recorded next step as a record and
   not as an order, and adds what is under way, what can start, the owner's questions, the live runs, the clones and the machine. A damaged newest handoff is an error, not replaced by an older one. Skills `suite-start` and
   `suite-finish`, both begun on `feat/120-session-handoff` (2026-12-26). Tests: `test_suite_session.py`.
-  Status: PR #442
+  Status: DONE 2026-12-30 (#442)
 
 **121. Manage worktree lifecycles.**
 - 121.1 (M) **Inventory worktrees with worktree-manager.** Distinguish the primary checkout, locked, dirty, missing,
