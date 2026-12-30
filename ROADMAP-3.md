@@ -335,7 +335,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-30: `tests/run_doc_readers.py` runs each test module by itself under an audit hook that also follows the Python programs it starts, and names a reader the list lacks (NEW) and a listed one that reads
   nothing any more (GONE); `--write` puts the proposal in the file for review. A module that fails is not judged, one that skips tests keeps its entry, and a document it opens without using is named with a reason. The weekly workflow runs it in the first week of a month. Its first use found `test_shared_skills`, which reads the skills and was not in the list.
   Tests: `test_run_doc_readers.py`.
-  Status: OPEN
+  Status: PR #443
 - 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
   The 2026-12-26 check counted 1,073 existing errors in 222 files. Track resolved errors by module, shrink the
   baseline after verified fixes and retain the no-new-errors check. Reject broad suppressions as progress.
@@ -349,7 +349,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   file, scans an invented mod, sends its texts out and back, and uninstalls. Proved 2026-12-30: with the pattern for `scenarios/*.json` taken out of pyproject, both packages fail and name the three files.
   The weekly workflow runs it on Windows and Ubuntu and keeps packages, logs and digests; the release steps of `bridgeforge-pr` name it.
   Tests: `test_package_smoke.py`. Open: the same for the packages of the other projects.
-  Status: OPEN
+  Status: OPEN (BridgeForge's part in #443; still open: the packages of the other projects)
 - 115.2 (L) **Requalify on a new Starsector build.** Chain the API comparison, archive compatibility sweep,
   copied-save migration and representative live scenarios. Compare with 113, list affected consumers and
   distinguish failures from unavailable rigs. Require current evidence before promoting the new baseline.
@@ -369,7 +369,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   machine is written. The five start-up crashes of the RC10 runs are filed and VERIFIED this way (missing `logo`, two runs;
   `orbital_station`; LunaSettingsListener; `hii_tarii_wing`; `swp_shieldbypass`). Tests: `tests/test_failure_index.py` (24).
   Open: 108.4's scenario cases are not linked, since none holds a crash yet; later crashes are filed when they are repaired.
-  Status: OPEN
+  Status: PR #443
 
 **117. Check that tests catch broken behavior.**
 - 117.1 (M) **Run weekly mutation tests.** Extend the existing mutation scripts with a rotating, bounded sample
@@ -388,7 +388,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-30: `bridgeforge machine-ready` names a nearly full disk, a queue that ended with work left or a rig not put back, a hold nobody took away, programs whose starter ended, rigs that are held or
   broken, and worktrees that can go; it changes nothing. A queue at work or an open game is said too, and is no all-clear. `live run-queue` stops before a run, and before a record or archive, on a nearly full disk and goes on with the same command; `probe-group live-queue` and `test_guard` refuse there. `suite-start` and
   `morning-report` show what it finds. The weekly check on GitHub (`suite-health`) cannot see this machine, so the morning page is its place. Tests: `test_machine_ready.py`.
-  Status: OPEN
+  Status: PR #443
 - 118.2 (M) **Rehearse recovery monthly.** Review dependency drift and coverage discovery, restore a snapshot in
   isolation and resume an interrupted queue. Verify no duplicated launches or missing records. Report recovery
   time, remaining manual steps and drift. Include nightly 109 follow-ups in the queue alongside 108.1 and 108.3.
@@ -402,7 +402,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   convention. Keep machine-specific configuration, memory and credentials outside Git.
   Built 2026-12-26 on `feat/119-shared-skills`, which nobody opened a pull request for; taken over 2026-12-30: `tools/sync_skills.py --write` makes `.agents/skills/NAME/SKILL.md` from each source, and Lint fails when one is stale,
   its source is not readable for both, or a script it names is not there. Tests: `test_shared_skills.py`.
-  Status: PR #442
+  Status: DONE 2026-12-30 (#442)
 - 119.2 (M) **Extend skill discovery to the suite.** Check the other six repositories for conflicts before adoption.
   Map local test1-run, live-run, bridgeforge-live-triage, gene-boot-run, prepatcher-table and gradle-mutation-check
   to available local instructions. Report missing prerequisites. Verify a fresh checkout and both workstations.
@@ -415,7 +415,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   Built 2026-12-30: `bridgeforge suite-sync [--fetch] [--forward] [--prs]`. A project is known by its `origin`, not by its folder's name. A clone is moved only when it is on the main branch, merely behind, clean and used by no
   program (a game from its rig counts), judged again just before; a failed fetch is OFFLINE, never up to date. First answer on Test1: BridgeForge, VoidSmith, SPW and Project Go are each cloned twice. A first version from 2026-12-26
   (`feat/120-suite-session`, no pull request) looked for fixed folder names; from it come the rules for ignored files, for other branches than main and for a git at work. Tests: `test_suite_sync.py`.
-  Status: PR #442
+  Status: DONE 2026-12-30 (#442)
 - 120.2 (M) **Add suite-start and suite-finish.** Summarize current work, prior handoff, failed checks, eligible
   roadmap tasks, blockers, machine capacity and Test1 readiness. At closeout check acceptance criteria, tests,
   review, docs, board and downstream effects. Resume an interrupted session from a verified handoff.
@@ -423,7 +423,7 @@ and the review pilot decision in 106.2. Build on existing commands and respect t
   another project reads) and writes a handoff to `bridgeforge-state/handoffs/`; `bridgeforge suite-start` says per worktree whether it is AS LEFT, MOVED ON, CHANGED, IN MAIN or GONE, quotes the recorded next step as a record and
   not as an order, and adds what is under way, what can start, the owner's questions, the live runs, the clones and the machine. A damaged newest handoff is an error, not replaced by an older one. Skills `suite-start` and
   `suite-finish`, both begun on `feat/120-session-handoff` (2026-12-26). Tests: `test_suite_session.py`.
-  Status: PR #442
+  Status: DONE 2026-12-30 (#442)
 
 **121. Manage worktree lifecycles.**
 - 121.1 (M) **Inventory worktrees with worktree-manager.** Distinguish the primary checkout, locked, dirty, missing,
