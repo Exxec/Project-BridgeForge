@@ -226,7 +226,7 @@ def _known_lines(repo: Path, known: list[dict], unread: list[str]) -> list[str]:
     from .knowledge import compared, records, target_build
 
     try:
-        rows = records(repo, target_build())
+        rows = records(repo, target_build(repo))
     except CANNOT as exc:
         unread.append(f"the records the handoff names could not be read: {exc}")
         return []
@@ -330,13 +330,15 @@ def add_parser(subcommands) -> None:
         one.add_argument("--repo", type=Path, help="a checkout of the repository (default: this one)")
 
 
-def _named(repo: Path, names: list[str]) -> list[dict]:
+def _named(repo: Path, names: list[str]) -> tuple[list[dict], list[str]]:
+    """The records to keep, and how each stands: what is not proved goes into the handoff too, but not without a word."""
     if not names:
-        return []
-    from .knowledge import named, records, target_build
+        return [], []
+    from .knowledge import compared, named, records, target_build
 
-    rows = records(repo, target_build())
-    return [{"id": row["id"], "hash": row["hash"]} for row in (named(rows, name) for name in names)]
+    rows = records(repo, target_build(repo))
+    known = [{"id": row["id"], "hash": row["hash"]} for row in (named(rows, name) for name in names)]
+    return known, [f"known: {_one_line(compared(rows, one))}" for one in known]
 
 
 def run_cli(args: argparse.Namespace) -> int:
@@ -351,11 +353,12 @@ def run_cli(args: argparse.Namespace) -> int:
         print("\n".join([*lines, *unread]))
         return 2 if unread else 0
     try:
-        note = finish(repo, home / STATE_DIR_NAME, args.next, args.evidence, args.pending, known=_named(repo, args.known))
+        known, said = _named(repo, args.known)
+        note = finish(repo, home / STATE_DIR_NAME, args.next, args.evidence, args.pending, known=known)
     except CANNOT as exc:
         print(f"suite-finish: {exc}", file=sys.stderr)
         return 2
     for path, ends in note["open_ends"].items():
         print("\n".join([path, *(f"  {end}" for end in ends)]))
-    print("\n".join([*(f"To be looked at: {said}" for said in note["readers"]), f"written: {note['written']}"]))
+    print("\n".join([*said, *(f"To be looked at: {said}" for said in note["readers"]), f"written: {note['written']}"]))
     return 1 if note["open_ends"] else 0

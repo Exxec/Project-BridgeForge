@@ -554,10 +554,11 @@ or failed case against the owning project's tools.
   Status: DONE 2026-12-30 (#449)
 - 126.2 (S) **Add suite-knowledge.** Connect the 116 index to session handoffs. Retrieve a verified solution
   with its scope and reject a stale match. Keep machine-private data local.
-  Built 2026-12-30: `bridgeforge knowledge WORDS` searches the failure records (116.1), the facts in `docs/RC8_BEHAVIOUR.md`, the bug classes and this machine's handoffs. Each find is HOLDS (its remedy was proved by a
-  test and it was seen on the target build), NAMES IT (its text names the target; read it), OTHER BUILD, STALE (remedy, test or test file is not the proved one any more) or ONLY SAID (a suggestion, a handoff).
+  Built 2026-12-30: `bridgeforge knowledge WORDS` searches the failure records (116.1), the facts in `docs/RC8_BEHAVIOUR.md`, the bug classes and this machine's handoffs. Each find is HOLDS (a test proves its
+  remedy and it was seen on the target build), NAMES IT (its text names the target; read it, exit 3), OTHER BUILD, STALE (remedy, test or test file is not the proved one any more) or ONLY SAID (a suggestion, a handoff).
   `suite-finish --known ID` keeps a record's name and hash in the handoff; `suite-start` shows it as it is now and says when it was changed. Handoffs stay in `bridgeforge-state/`. Of 159 records, 71 of the 113
-  facts name no RC10. Two rows of the facts' table were malformed and are repaired; a malformed row is an error now. Tests: `test_knowledge.py`.
+  facts name no RC10. Two rows of the facts' table were malformed and are repaired; a malformed row is an error now. Its review (14 findings, all repaired) found that only the RC number was compared,
+  so the next game version's RC10 would have passed for this one, and that a damaged table or a half-merged test read as "nothing on file" or crashed. Tests: `test_knowledge.py`.
   Status: OPEN
 
 **127. Schedule development and maintenance.**
