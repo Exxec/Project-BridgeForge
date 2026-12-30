@@ -95,6 +95,7 @@ SHARED_CODE = {
     "bridgeforge/cut_list.py": "words the line that ends a cut evidence list",
     "bridgeforge/dossier.py": "a command of its own beside the rig commands",
     "bridgeforge/explain_proofs.py": "explains shipped changes for a record",
+    "bridgeforge/failure_index.py": "compares a log's failures with the ones on file",
     "bridgeforge/file_hash.py": "hashes files",
     "bridgeforge/game_csv.py": "reads the game's tables",
     "bridgeforge/game_version.py": "compares version texts",

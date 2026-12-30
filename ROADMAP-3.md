@@ -335,7 +335,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-30: `tests/run_doc_readers.py` runs each test module by itself under an audit hook that also follows the Python programs it starts, and names a reader the list lacks (NEW) and a listed one that reads
   nothing any more (GONE); `--write` puts the proposal in the file for review. A module that fails is not judged, one that skips tests keeps its entry, and a document it opens without using is named with a reason. The weekly workflow runs it in the first week of a month. Its first use found `test_shared_skills`, which reads the skills and was not in the list.
   Tests: `test_run_doc_readers.py`.
-  Status: OPEN
+  Status: PR #443
 - 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
   The 2026-12-26 check counted 1,073 existing errors in 222 files. Track resolved errors by module, shrink the
   baseline after verified fixes and retain the no-new-errors check. Reject broad suppressions as progress.
@@ -349,7 +349,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   file, scans an invented mod, sends its texts out and back, and uninstalls. Proved 2026-12-30: with the pattern for `scenarios/*.json` taken out of pyproject, both packages fail and name the three files.
   The weekly workflow runs it on Windows and Ubuntu and keeps packages, logs and digests; the release steps of `bridgeforge-pr` name it.
   Tests: `test_package_smoke.py`. Open: the same for the packages of the other projects.
-  Status: OPEN
+  Status: OPEN (BridgeForge's part in #443; still open: the packages of the other projects)
 - 115.2 (L) **Requalify on a new Starsector build.** Chain the API comparison, archive compatibility sweep,
   copied-save migration and representative live scenarios. Compare with 113, list affected consumers and
   distinguish failures from unavailable rigs. Require current evidence before promoting the new baseline.
@@ -369,7 +369,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   machine is written. The five start-up crashes of the RC10 runs are filed and VERIFIED this way (missing `logo`, two runs;
   `orbital_station`; LunaSettingsListener; `hii_tarii_wing`; `swp_shieldbypass`). Tests: `tests/test_failure_index.py` (24).
   Open: 108.4's scenario cases are not linked, since none holds a crash yet; later crashes are filed when they are repaired.
-  Status: OPEN
+  Status: PR #443
 
 **117. Check that tests catch broken behavior.**
 - 117.1 (M) **Run weekly mutation tests.** Extend the existing mutation scripts with a rotating, bounded sample
@@ -384,7 +384,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Built 2026-12-30: `bridgeforge machine-ready` names a nearly full disk, a queue that ended with work left or a rig not put back, a hold nobody took away, programs whose starter ended, rigs that are held or
   broken, and worktrees that can go; it changes nothing. A queue at work or an open game is said too, and is no all-clear. `live run-queue` stops before a run, and before a record or archive, on a nearly full disk and goes on with the same command; `probe-group live-queue` and `test_guard` refuse there. `suite-start` and
   `morning-report` show what it finds. The weekly check on GitHub (`suite-health`) cannot see this machine, so the morning page is its place. Tests: `test_machine_ready.py`.
-  Status: OPEN
+  Status: PR #443
 - 118.2 (M) **Rehearse recovery monthly.** Review dependency drift and coverage discovery, restore a snapshot in
   isolation and resume an interrupted queue. Verify no duplicated launches or missing records. Report recovery
   time, remaining manual steps and drift. Include nightly 109 follow-ups in the queue alongside 108.1 and 108.3.
