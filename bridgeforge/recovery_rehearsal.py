@@ -37,7 +37,7 @@ from .agent_command import kill_tree, start_family
 from .machine_ready import low_space
 from .paths import checkout_root, data_root
 from .progress import report
-from .safeio import atomic_write_json, safe_rmtree
+from .safeio import append_child_output, atomic_write_json, atomic_write_text, safe_rmtree
 from .snapshot_restore import RestoreRefused, _completeness, _recorded_gone, _walk_snapshot, read_identity, restore_check
 from .state_snapshot import CONFIG_RELATIVE, snapshot_sources
 
@@ -133,7 +133,7 @@ def _named(names: list[str], most: int = 10) -> str:
 def _not_held(root: Path, held: _Held, taken: datetime) -> tuple[list[str], list[str]]:
     """(what is here and not in the snapshot though it was there before it, what is newer than the snapshot)."""
     done = root / "Done"
-    here = {f"Done/{folder.name}": folder for folder in done.iterdir() if folder.is_dir() and not folder.name.startswith("_") and any(folder.iterdir())} if done.is_dir() else {}
+    here = {f"Done/{folder.name}": folder for folder in sorted(done.iterdir()) if folder.is_dir() and not folder.name.startswith("_") and any(folder.iterdir())} if done.is_dir() else {}
     here.update({label: folder for label, folder in snapshot_sources(root, Path.home()).items() if label.startswith("In operation/")})
     kept = {*(f"Done/{name}" for name in held.archives), *held.workings, *held.empty}
     seen = {label: folder.stat() for label, folder in here.items()}  # a copied folder keeps its old time of change, not of its making
@@ -193,11 +193,12 @@ at_work.low_space = lambda places: None  # asked before; how full the disk is, i
 run_queue(Path(sys.argv[1]), Path(sys.argv[2]), quiet=True, gate=lambda: idle_gate.READY, running=lambda: False)
 """
 _RUN = """
-import sys, time
+import os, sys, time
 from pathlib import Path
 folder, word = Path(sys.argv[1]), sys.argv[2]
-with open(folder / "started.txt", "a", encoding="utf-8") as log:
-    log.write(word + "\\n")
+log = os.open(folder / "started.txt", os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+os.write(log, (word + "\\n").encode())
+os.close(log)
 if word == "CUT" and not (folder / "go-on").exists():
     time.sleep(120)
 """
@@ -213,7 +214,7 @@ def _below(pid: int) -> list[psutil.Process]:
 def _play(command: list[str], env: dict[str, str], log: Path, seconds: float, until: Callable[[], bool] = lambda: False) -> bool:
     """Start the queue and end it with all it started: when `until` says so, or after `seconds`. True when it ended by itself."""
     end = time.monotonic() + seconds
-    with open(log, "ab") as said:
+    with append_child_output(log) as said:
         queue, family = start_family(command, env=env, cwd=log.parent, stdout=said, stderr=said)
         try:
             while queue.poll() is None and time.monotonic() < end and not until():
@@ -253,7 +254,7 @@ def rehearse_queue(folder: Path, *, patience: float = 60) -> dict[str, Any]:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "rig" / "mods").mkdir(parents=True)
     script = folder / "run.py"
-    script.write_text(_RUN, encoding="utf-8")
+    atomic_write_text(script, _RUN)
     step: Callable[[str], list[str]] = lambda word: [sys.executable, str(script), str(folder), word]  # noqa: E731
     runs = [{"id": word, "command": step(word), "minutes": 3, **({"put_back": step("BACK")} if word == "CUT" else {})} for word in RUNS]
     plan, out = folder / "plan.json", folder / "queue.json"
