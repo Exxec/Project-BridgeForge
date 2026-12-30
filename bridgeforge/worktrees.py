@@ -111,11 +111,14 @@ def _reasons(tree: dict, target: str | None, running: Iterable[dict], now: float
     folder, reasons = Path(tree["path"]), []
     if tree["locked"]:
         reasons.append("locked")
-    states = [entry for entry in git_of(folder, "status", "--porcelain", "-z", "--ignored").split("\0") if entry]
+    states = [entry for entry in git_of(folder, "status", "--porcelain", "-z", "--ignored=traditional", "--untracked-files=normal").split("\0") if entry]
     changed = [entry for entry in states if not entry.startswith("!!")]
     ignored = [entry[3:] for entry in states if entry.startswith("!!") and not _is_cache(folder, entry[3:])]
     if changed:
         reasons.append(f"{len(changed)} changed or new file(s)")
+    hidden = [entry[2:] for entry in git_of(folder, "ls-files", "-v", "-z").split("\0") if entry and (entry[0] == "S" or entry[0].islower())]
+    if hidden:  # skip-worktree and assume-unchanged: a change in them is in no status
+        reasons.append(f"git was told not to look at {len(hidden)} file(s): {hidden[0]}")
     if ignored:
         reasons.append(f"ignored files: {', '.join(ignored[:3])}{' ...' if len(ignored) > 3 else ''}")
     if target is None:
@@ -123,8 +126,9 @@ def _reasons(tree: dict, target: str | None, running: Iterable[dict], now: float
     elif commits := int(git_of(folder, "rev-list", "--count", "HEAD", f"^{target}")):
         reasons.append(f"{commits} commit(s) not in {target.removeprefix('refs/remotes/')}")
     owner = owner_of(folder)
-    if owner and owner.get("start") in (None, tree["head"]):
-        reasons.append(f"taken by {owner.get('by')} for {owner.get('item')}, nothing committed yet")
+    if owner and (target is None or tree["head"] in git_of(folder, "rev-list", "--first-parent", target).split()):
+        # On main's own line, so at most main was taken in: a branch that was merged is beside that line.
+        reasons.append(f"taken by {owner.get('by')} for {owner.get('item')}, no commit of its own yet (`worktree done` gives it back)")
     users = [program["name"] for program in running if any(_inside(place, tree["path"]) for place in program["places"])]
     if users:
         reasons.append(f"in use by {', '.join(users[:3])}")
@@ -134,10 +138,36 @@ def _reasons(tree: dict, target: str | None, running: Iterable[dict], now: float
     return reasons
 
 
+def links_in(folder: Path) -> list[str]:
+    """Links and junctions in a tree: a removal must never go through one into another folder, and leaves the folder behind."""
+    found, open_folders = [], [str(folder)]
+    while open_folders:
+        with os.scandir(open_folders.pop()) as entries:
+            for entry in entries:
+                if entry.is_symlink() or entry.is_junction():
+                    found.append(entry.path)
+                elif entry.is_dir(follow_symlinks=False):
+                    open_folders.append(entry.path)
+    return found
+
+
+def _only_copy(repo: Path, tree: dict, target: str | None) -> bool:
+    """Would pruning this gone tree lose commits? Those of a branch stay; a detached one is held by the tree's record alone."""
+    if tree["branch"]:
+        return False
+    if not tree["head"]:
+        return True
+    try:
+        return bool(git_of(repo, "rev-list", "-n", "1", tree["head"], "--not", "--branches", "--tags", "--remotes", *([target] if target else [])).strip())
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return True  # not known, so not to be lost
+
+
 def _judged(tree: dict, target: str | None, running: list[dict], others: list[dict], now: float) -> dict:
     row = {**tree, "reasons": [], "same_as": [other["path"] for other in others if other is not tree and other["head"] == tree["head"]]}
     if tree["gone"]:
-        return {**row, "state": KEEP if tree["locked"] else GONE, "reasons": ["its folder is gone"]}
+        lost = _only_copy(Path(others[0]["path"]), tree, target)
+        return {**row, "state": KEEP if tree["locked"] or lost else GONE, "reasons": ["its folder is gone", *(["no branch holds its last commit: make one before pruning"] if lost else [])]}
     if tree["primary"]:  # never one to remove, and with a data root in it git takes minutes to look
         return {**row, "state": KEEP, "reasons": ["the repository's own checkout"]}
     try:
@@ -147,6 +177,13 @@ def _judged(tree: dict, target: str | None, running: list[dict], others: list[di
     inner = [other["path"] for other in others if other is not tree and _inside(other["path"], tree["path"])]
     if inner:
         row["reasons"].append(f"holds another tree: {inner[0]}")
+    if not row["reasons"]:
+        try:
+            links = links_in(Path(tree["path"]))
+        except OSError as exc:
+            row["reasons"] = [f"could not be looked at: {exc}"]
+        else:
+            row["reasons"] = [f"holds a link to somewhere else: {links[0]}"] if links else []
     return {**row, "state": KEEP if row["reasons"] else REMOVABLE}
 
 
@@ -195,7 +232,7 @@ def report_lines(found: dict) -> list[str]:
         same = f"; same commit as {len(row['same_as'])} other(s)" if row["same_as"] else ""
         lines.append(f"  {row['state']:9} {row['path']} [{row['branch'] or 'detached'}{'; ' + row['owner'] if row['owner'] else ''}]{size}{': ' if row['reasons'] else ''}{'; '.join(row['reasons'])}{same}")
     lines += [f'  git -C "{found["repo"]}" worktree remove "{row["path"]}"' for row in found["trees"] if row["state"] == REMOVABLE]
-    if counts[GONE]:
+    if counts[GONE] and not any(row["gone"] and row["state"] == KEEP and not row["locked"] for row in found["trees"]):  # prune takes them all
         lines.append(f'  git -C "{found["repo"]}" worktree prune')
     return lines
 

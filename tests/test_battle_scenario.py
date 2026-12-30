@@ -111,6 +111,49 @@ class BattleScenarioTests(unittest.TestCase):
                 bs.install(rig, {**SCENARIO}, source=root / "nowhere")
             self.assertEqual((json.loads(listed.read_text(encoding="utf-8")), (rig / "mods" / bs.BEFORE).exists()), (before, False))
 
+    def test_a_battle_cut_off_while_it_is_set_up_gives_the_rig_back(self) -> None:
+        with resolved_temp_dir() as root:
+            rig = self.rig(root)
+            listed = rig / "mods" / "enabled_mods.json"
+            before, write = listed.read_text(encoding="utf-8"), bs.atomic_write_text
+
+            def cut(path: Path, text: str) -> None:
+                write(path, text)
+                if Path(path) == listed and bs.MOD_ID in text:
+                    raise KeyboardInterrupt
+
+            with mock.patch.object(bs, "atomic_write_text", cut), self.assertRaises(KeyboardInterrupt):
+                bs.play(rig, bs.read_scenario(self.scenario(root), rig), "T-1", bat="x.bat")
+            self.assertEqual((json.loads(listed.read_text(encoding="utf-8")), (rig / "mods" / bs.BEFORE).exists(), (rig / "mods" / bs.FOLDER).exists()), (json.loads(before), False, False))
+
+    def test_a_list_staged_since_the_battles_is_not_replaced(self) -> None:
+        with resolved_temp_dir() as root:
+            rig = self.rig(root)
+            listed, state = rig / "mods" / "enabled_mods.json", rig / RIG_STATE_FILE
+            _write(state, json.dumps({"schema_version": 1, "candidates": {"somebody": {"workspace": "S"}}}))
+            bs.install(rig, bs.read_scenario(self.scenario(root), rig))
+            _write(listed, '{"enabledMods": ["another"]}')
+            _write(state, json.dumps({"schema_version": 1, "candidates": {"another": {"workspace": "A"}}}))
+            self.assertTrue(bs.put_back(rig))
+            self.assertEqual(json.loads(listed.read_text(encoding="utf-8")), {"enabledMods": ["another"]})
+            self.assertEqual(list(json.loads(state.read_text(encoding="utf-8"))["candidates"]), ["another"])
+            self.assertFalse((rig / "mods" / bs.FOLDER).exists())
+
+    def test_a_folder_that_cannot_be_deleted_yet_does_not_keep_the_list(self) -> None:
+        with resolved_temp_dir() as root:
+            rig = self.rig(root)
+            listed = rig / "mods" / "enabled_mods.json"
+            before = json.loads(listed.read_text(encoding="utf-8"))
+            bs.install(rig, bs.read_scenario(self.scenario(root), rig))
+            with mock.patch.object(bs, "safe_rmtree", side_effect=PermissionError("in use")), self.assertRaises(PermissionError):
+                bs.put_back(rig)
+            self.assertEqual(json.loads(listed.read_text(encoding="utf-8")), before)
+            bs.put_back(rig)
+            self.assertFalse((rig / "mods" / bs.FOLDER).exists())
+
+    def test_what_an_adapter_adds_does_not_replace_what_was_measured(self) -> None:
+        self.assertEqual(bs.read_battles(_line("Lance", 0.5, 0.25, more=" left=9 mark=other"))[0], {"values": {"mark": "Lance"}, "fleet": "MIXED", "lead": 0.25})
+
     def test_settings_are_compared_with_the_first_and_chance_is_said(self) -> None:
         text = "\n".join([_line("NONE", 0.5 + n / 100, 0.5) for n in range(6)] + [_line("Lance", 0.9 + n / 100, 0.1, more=" turned=7") for n in range(6)] + [_line("ITU", 0.6, 0.5)])
         table = {(row["fleet"], row["setting"]): row for row in bs.compare(bs.read_battles(text), {"mark": "NONE"}, {"mark"})}
@@ -134,6 +177,9 @@ class BattleScenarioTests(unittest.TestCase):
             code, text = said("summary", path, log)
             self.assertEqual(code, 0)
             self.assertRegex(text, re.compile(r"^all +mark=Lance +1 +1 +\+0\.80 +\+0\.70$", re.MULTILINE))
+            code, text = said("summary", path, log, log)
+            self.assertEqual(code, 2)
+            self.assertIn("named twice", text)
             played = {"problem": None, "planned": 2, "battles": bs.read_battles(log.read_text(encoding="utf-8")), "log": "l", "failures": [], "desktop": None}
             rig = self.rig(root)
             for change, code in (({}, 0), ({"planned": 3}, 1), ({"failures": ["x"]}, 1), ({"problem": "stuck"}, 1)):

@@ -197,26 +197,35 @@ def install(rig: Path, scenario: dict, source: Path = SOURCE) -> Path:
 
 
 def put_back(rig: Path) -> bool:
-    """The rig's own mod list again and no battle mod; False when nothing had been changed."""
+    """The rig's own mod list again and no battle mod; False when nothing had been changed. A list that is not the battles' own was staged since:
+    it stays, and so do its candidates. The battle mod's folder goes last: a game that is still closing may hold a file of it."""
     root = writable_rig(rig, "putting the mod list back")
     kept, target = root / "mods" / BEFORE, root / "mods" / FOLDER
+    lent = kept.is_file()
+    if lent:
+        before, now, state = json.loads(kept.read_text(encoding="utf-8")), enabled_mods(root), read_staging_state(root)
+        ours = MOD_ID in now
+        if before.get("candidates") and not state.get("candidates") and (ours or now == before["enabledMods"]):
+            atomic_write_json(root / RIG_STATE_FILE, {**state, "candidates": before["candidates"]})
+        if ours:
+            atomic_write_text(root / "mods" / "enabled_mods.json", json.dumps({"enabledMods": before["enabledMods"]}))
+        kept.unlink()  # after both are back: until then another try starts from it
     if target.exists():
         safe_rmtree(target, [root / "mods"])
-    if not kept.is_file():
-        return False
-    before = json.loads(kept.read_text(encoding="utf-8"))
-    if before.get("candidates"):
-        atomic_write_json(root / RIG_STATE_FILE, {**read_staging_state(root), "candidates": before["candidates"]})
-    atomic_write_text(root / "mods" / "enabled_mods.json", json.dumps({"enabledMods": before["enabledMods"]}))
-    kept.unlink()  # last: until both are back, another try starts from it
-    return True
+    return lent
 
 
 def play(rig: Path, scenario: dict, test_id: str, *, bat: str, direct=None) -> dict:
     """Play it and put the rig back, whatever happens: {"problem", "battles", "failures", "log"}."""
     from .duel_run import DuelMod, run_duel
 
-    install(rig, scenario)
+    try:
+        install(rig, scenario)
+    except RigRefused:
+        raise  # nothing was changed, and what lies there may be another run's
+    except BaseException:  # also Ctrl+C in the middle of it
+        put_back(rig)
+        raise
     try:
         ran = run_duel(rig, test_id, bat_name=bat, combat_timeout=scenario["real_minutes"] * 60 + scenario["battle_seconds"] + 120,
                        mod=DuelMod(MOD_ID, (LABEL,), lambda _rig: None), direct=direct)
@@ -232,7 +241,9 @@ def read_battles(text: str) -> list[dict]:
     rows = []
     for line in text.splitlines():
         found = _BALANCE.search(line)
-        numbers = dict(_PAIR.findall(found[1])) if found else {}
+        numbers: dict[str, str] = {}
+        for key, value in _PAIR.findall(found[1]) if found else ():
+            numbers.setdefault(key, value)  # what an adapter adds stands behind what was measured, and must not replace it
         if {"left", "enemy_left", "fleet"} <= set(numbers):
             own = [key for key in numbers if key not in RESULTS]
             rows.append({"values": {key: numbers[key] for key in own}, "fleet": numbers["fleet"], "lead": float(numbers["left"]) - float(numbers["enemy_left"])})

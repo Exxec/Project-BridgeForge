@@ -46,6 +46,24 @@ class BalanceVerdictTests(unittest.TestCase):
         other = verdict(("limit=50",), "right", by="Shark")
         self.assertEqual([second, other], bv.newest([first, other, second]))
 
+    def test_a_log_read_late_does_not_replace_a_later_playtest(self):
+        def played(said, at, day="2026-12-29"):
+            return {**verdict(("limit=50",), said), "date": day, "played": at}
+
+        early, late = played("right", "2026-12-29T20:00:00"), played("too-strong", "2026-12-29T23:00:00")
+        self.assertEqual([late], bv.newest([late, early]))
+        self.assertEqual([late], bv.newest([early, late]))
+        self.assertEqual([late], bv.newest([late, played("right", None, "2026-12-28")]))
+        written = {**verdict(("limit=50",), "too-weak"), "date": "2026-12-29"}  # by hand, no time: its place in the file counts
+        self.assertEqual([written], bv.newest([late, early, written]))
+
+    def test_a_setting_with_a_blank_in_it_is_refused(self):
+        with resolved_temp_dir() as root:
+            log = self.playtest(root, "right|mark=Lance Two fleet=MIXED|turned=1")
+            code, _, err = self.run_cli("--from-log", log, "--mod", "invented", "--subject", "T", "--by", "owner", "--to", root)
+        self.assertEqual(2, code)
+        self.assertIn("one word", err)
+
     def run_cli(self, *args):
         out, err = StringIO(), StringIO()
         with redirect_stdout(out), redirect_stderr(err):

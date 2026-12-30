@@ -13,7 +13,7 @@ from unittest import mock
 
 from bridgeforge import worktrees
 from bridgeforge.cli import main
-from tests.support import resolved_temp_dir, write_text as _write
+from tests.support import link_dir, resolved_temp_dir, write_text as _write
 
 TWO_DAYS = 48 * 3600
 
@@ -89,6 +89,39 @@ class WorktreeTests(unittest.TestCase):
                 self.assertIn("could not be looked at: denied", self.states(repo)["inner"][1])
             git(repo, "remote", "remove", "origin")
             self.assertIn("no remote default branch", self.states(repo)["inner"][1])
+
+    def test_what_git_status_does_not_show_keeps_the_tree(self) -> None:
+        with resolved_temp_dir() as root:
+            repo = self.repository(root)
+            for name in ("skipped", "assumed", "linked", "done"):
+                self.tree(repo, name)
+            for name, flag in (("skipped", "--skip-worktree"), ("assumed", "--assume-unchanged")):
+                git(root / name, "update-index", flag, "one.txt")
+                _write(root / name / "one.txt", "changed where git was told not to look")
+            _write(root / "outside" / "precious.txt", "x")
+            (root / "linked" / "__pycache__").mkdir()
+            link_dir(root / "outside", root / "linked" / "__pycache__" / "out")
+            states = self.states(repo)
+        for name, why in (("skipped", "told not to look at 1 file(s): one.txt"), ("assumed", "told not to look at 1 file(s): one.txt"), ("linked", "a link to somewhere else")):
+            self.assertEqual(states[name][0], worktrees.KEEP)
+            self.assertIn(why, states[name][1])
+        self.assertEqual(states["done"][0], worktrees.REMOVABLE)
+
+    def test_a_gone_tree_that_alone_holds_a_commit_is_not_pruned(self) -> None:
+        with resolved_temp_dir() as root:
+            repo = self.repository(root)
+            git(repo, "worktree", "add", "-q", "--detach", str(root / "loose"))
+            git(repo, "worktree", "add", "-q", "--detach", str(root / "plain"))
+            self.commit(root / "loose", "only-here.txt")
+            for name in ("loose", "plain"):
+                shutil.rmtree(root / name)
+            states = self.states(repo)
+            self.assertEqual((states["loose"][0], states["plain"][0]), (worktrees.KEEP, worktrees.GONE))
+            self.assertIn("no branch holds its last commit", states["loose"][1])
+            found = worktrees.inventory(repo, running=[])
+            self.assertNotIn("worktree prune", "\n".join(worktrees.report_lines(found)))
+            git(repo, "branch", "kept", next(row["head"] for row in found["trees"] if Path(row["path"]).name == "loose"))
+            self.assertIn("worktree prune", "\n".join(worktrees.report_lines(worktrees.inventory(repo, running=[]))))
 
     def test_the_programs_that_run_are_seen_with_their_folder(self) -> None:
         here = os.path.normcase(os.getcwd())

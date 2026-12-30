@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -61,6 +60,15 @@ def take(repo: Path, item: str, by: str, *, branch: str | None = None, start: st
     return {"path": str(folder), **note}
 
 
+def give_back(repo: Path, item: str) -> str:
+    """Take the note away: nobody has the item any more. The folder and its branch stay."""
+    for tree in listed(repo):
+        if not tree["gone"] and not tree["primary"] and (owner_of(Path(tree["path"])) or {}).get("item") == item:
+            owner_file(Path(tree["path"])).unlink()
+            return str(tree["path"])
+    raise TaskError(f"nobody has {item}")
+
+
 def preview(repo: Path, target: Path) -> dict:
     """Write down the trees that can go now."""
     found = inventory(repo)
@@ -70,19 +78,6 @@ def preview(repo: Path, target: Path) -> dict:
     return plan
 
 
-def links_in(folder: Path) -> list[str]:
-    """Links and junctions in a tree: a removal must never go through one into another folder."""
-    found, open_folders = [], [str(folder)]
-    while open_folders:
-        with os.scandir(open_folders.pop()) as entries:
-            for entry in entries:
-                if entry.is_symlink() or entry.is_junction():
-                    found.append(entry.path)
-                elif entry.is_dir(follow_symlinks=False):
-                    open_folders.append(entry.path)
-    return found
-
-
 def _why_not(seen: dict, now: dict | None) -> str | None:
     if now is None:
         return "it is no tree of this repository any more"
@@ -90,8 +85,7 @@ def _why_not(seen: dict, now: dict | None) -> str | None:
         return "; ".join(now["reasons"])
     if now["head"] != seen.get("head"):
         return f"it moved from {str(seen.get('head'))[:8]} to {str(now['head'])[:8]} since the preview"
-    links = links_in(Path(now["path"]))
-    return f"it holds a link to somewhere else: {links[0]}" if links else None
+    return None
 
 
 def retire(plan: dict) -> list[dict]:
@@ -101,8 +95,11 @@ def retire(plan: dict) -> list[dict]:
     repo, rows = Path(plan["repo"]), []
     for seen in plan["trees"]:
         # Looked at anew for each: removing one takes time, and somebody may start to work in the next.
-        now = next((row for row in inventory(repo, only=str(seen.get("path")))["trees"] if row["path"] == seen.get("path")), None)
-        why = _why_not(seen, now)
+        try:
+            now = next((row for row in inventory(repo, only=str(seen.get("path")))["trees"] if row["path"] == seen.get("path")), None)
+            why = _why_not(seen, now)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:  # the rows before it are still told
+            why = f"could not be looked at: {exc}"
         if why is None:
             try:
                 git_of(repo, "worktree", "remove", str(seen["path"]))
@@ -121,12 +118,14 @@ def add_parser(subcommands) -> None:
     make.add_argument("--branch", help="its new branch (default: item/ITEM)")
     make.add_argument("--at", metavar="COMMIT", help="where it starts (default: the remote's default branch, as last fetched)")
     make.add_argument("--parent", type=Path, metavar="FOLDER", help="where to put it (default: beside the repository)")
+    back = actions.add_parser("done", help="nobody works on the task any more: takes the note away, the folder stays")
+    back.add_argument("item")
     look = actions.add_parser("preview", help="write down which folders can go; removes nothing")
     look.add_argument("file", type=Path)
     remove = actions.add_parser("retire", help="remove the folders of a preview that are still done with; needs --yes")
     remove.add_argument("file", type=Path)
     remove.add_argument("--yes", action="store_true", help="somebody looked at the preview and wants them gone")
-    for one in (make, look):
+    for one in (make, back, look):
         one.add_argument("--repo", type=Path, help="a checkout of the repository (default: this one)")
 
 
@@ -136,6 +135,9 @@ def _run(args: argparse.Namespace) -> int:
     if args.action == "take":
         made = take(args.repo or checkout_root(), args.item, args.by, branch=args.branch, start=args.at, parent=args.parent)
         print(f"{made['path']} [{made['branch']}] at {made['start'][:8]}, for {made['by']}")
+        return 0
+    if args.action == "done":
+        print(f"{args.item} is given back; its folder stays: {give_back(args.repo or checkout_root(), args.item)}")
         return 0
     if args.action == "preview":
         plan = preview(args.repo or checkout_root(), args.file)

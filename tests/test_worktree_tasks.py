@@ -40,9 +40,24 @@ class TakeTests(_Repository):
             self.assertEqual(git(folder, "status", "--porcelain"), "")  # the note is in no commit and in no status
             row = next(row for row in worktrees.inventory(repo)["trees"] if row["branch"] == "item/121.2")
             self.assertEqual((row["owner"], row["state"]), ("121.2, session A", worktrees.KEEP))
-            self.assertIn("nothing committed yet", "; ".join(row["reasons"]))
+            self.assertIn("no commit of its own yet", "; ".join(row["reasons"]))
             with self.assertRaisesRegex(TaskError, "taken by session A"):
                 take(repo, "121.2", "session B", branch="other", parent=repo)
+
+    def test_taking_main_in_is_no_work_and_the_item_can_be_given_back(self) -> None:
+        with resolved_temp_dir() as root:
+            repo = self.repository(root)
+            folder = Path(take(repo, "9", "me")["path"])
+            self.commit(repo, "newer.txt")
+            git(repo, "push", "-q")
+            git(folder, "merge", "-q", "--ff-only", "origin/main")  # the note's start is not its head any more
+            self.assertEqual(next(row for row in worktrees.inventory(repo)["trees"] if row["owner"])["state"], worktrees.KEEP)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                codes = main(["worktree", "done", "9", "--repo", str(repo)]), main(["worktree", "done", "9", "--repo", str(repo)])
+            self.assertEqual((codes, folder.is_dir()), ((0, 2), True), out.getvalue())
+            self.assertIn("nobody has 9", out.getvalue())
+            self.assertEqual({row["state"] for row in worktrees.inventory(repo)["trees"] if not row["primary"]}, {worktrees.REMOVABLE})
 
     def test_of_two_at_the_same_moment_one_gets_it(self) -> None:
         with resolved_temp_dir() as root:
@@ -124,10 +139,27 @@ class RetireTests(_Repository):
                 _write(folder / "late.md", "written just now")
                 return []
 
-            with mock.patch.object(worktree_tasks, "links_in", look):
+            with mock.patch.object(worktrees, "links_in", look):
                 row = retire(plan)[0]
             self.assertIn("git did not remove it", row["why"])
             self.assertTrue((tree / "late.md").is_file())
+
+    def test_a_tree_that_cannot_be_looked_at_does_not_hide_what_was_removed(self) -> None:
+        with resolved_temp_dir() as root:
+            repo = self.repository(root)
+            trees = [self._merged(repo, name) for name in ("first", "second")]
+            plan, look = preview(repo, root / "plan.json"), worktree_tasks.inventory
+
+            def fails_later(at: Path, only: str) -> dict:
+                if Path(only).name == Path(plan["trees"][1]["path"]).name:
+                    raise OSError("the disk is away")
+                return look(at, only=only)
+
+            with mock.patch.object(worktree_tasks, "inventory", fails_later):
+                rows = retire(plan)
+            self.assertEqual([row["state"] == "REMOVED" for row in rows], [True, False])
+            self.assertIn("the disk is away", rows[1]["why"])
+            self.assertEqual(sum(tree.exists() for tree in trees), 1)
 
     def test_the_command_removes_nothing_without_yes(self) -> None:
         with resolved_temp_dir() as root:

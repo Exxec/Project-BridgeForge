@@ -393,7 +393,7 @@ class StrictTests(unittest.TestCase):
         passed, failed = {"m": {"verdict": "PASS"}}, {"m": {"verdict": "PASS"}, "n": {"verdict": "UNCLEAR"}}
         finding = {"m": {"verdict": "PASS"}, "n": {"verdict": "FAIL"}}
         cases = [({"members": passed}, 0), ({"members": failed}, 1), ({"members": finding}, 40), ({"members": finding, "fatal": 1}, 1), ({"members": {"m": {"verdict": "FAIL", "crashes": ["x"]}}}, 1), ({"members": finding, "interruption": {"foreign": 1}}, 1), ({"members": {}}, 1), ({"members": passed, "interruption": {"foreign": 1}}, 1),
-                 ({"members": passed, "fatal": 1}, 1), ({"members": passed, "unattributed": ["FAIL x"]}, 40),
+                 ({"members": passed, "fatal": 1}, 1), ({"members": passed, "unattributed": ["FAIL x"]}, 1), ({"members": finding, "content_ids_ran": False}, 1), ({"members": finding, "content_ids_ran": True}, 40),
                  ({"groups": [{"unattributed": ["FAIL x"]}], "attention": []}, 1), ({"groups": [{}], "attention": []}, 0), ({"groups": [{}], "attention": [{}]}, 1),
                  ({"groups": [], "attention": []}, 1), ({"groups": [{}], "attention": [], "stopped": "paused"}, 1)]
         for result, expected in cases:

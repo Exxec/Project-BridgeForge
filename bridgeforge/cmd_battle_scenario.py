@@ -54,7 +54,10 @@ def _play(args: argparse.Namespace) -> int:
 
 def _summary(args: argparse.Namespace) -> int:
     first = read_scenario(args.scenario, None)["settings"][0]["values"]
-    rows = [row for log in args.log for row in read_battles(log.read_text(encoding="utf-8", errors="replace"))]
+    logs = [log.resolve() for log in args.log]
+    if len(set(logs)) < len(logs):
+        raise ScenarioError("a log is named twice: its battles would count double")
+    rows = [row for log in logs for row in read_battles(log.read_text(encoding="utf-8", errors="replace"))]
     table = compare(rows, first, set(first))
     print(json.dumps(table, indent=2, ensure_ascii=False) if args.json else "\n".join([f"{len(rows)} battles", *compare_lines(table)]))
     return 0 if rows else 1

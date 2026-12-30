@@ -176,6 +176,30 @@ class EvidenceAuditTests(unittest.TestCase):
             self.assertIn("Mod: CONTRADICTORY (RUN-1)", text)
             self.assertEqual(run("--mod", "Nope")[0], 2)
 
+    def test_a_run_that_was_not_a_clean_pass_contradicts(self) -> None:
+        def changed(**more):
+            def change(p: Played) -> None:
+                path = p.queue / "_live" / f"{p.run}.json"
+                record = json.loads(path.read_text(encoding="utf-8"))
+                evidence = {**record["evidence"], **more.pop("evidence", {})}
+                _put(path, {**record, **more, "evidence": evidence})
+            return change
+
+        self._says(self._case(changed(jvm_crashes=["hs_err_pid7.log"])), evidence_audit.CONTRADICTORY, "a crash of Java")
+        self._says(self._case(changed(evidence={"status": "UNACCEPTABLE", "problems": ["cut off"]})), evidence_audit.CONTRADICTORY, "UNACCEPTABLE: cut off")
+        self._says(self._case(lambda p: p.record(mod_id=None)), evidence_audit.INCOMPLETE, "does not give this mod's id")
+
+    def test_a_queue_with_nothing_to_look_at_is_not_well(self) -> None:
+        from bridgeforge.cli import main
+
+        with resolved_temp_dir() as root:
+            (root / "queue" / "Raw Folder").mkdir(parents=True)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(main(["evidence-audit", str(root / "queue"), "--build", RC10]), 2)
+        self.assertIn("not looked at: Raw Folder", out.getvalue())
+        self.assertIn("nothing was looked at", err.getvalue())
+
     def test_no_target_is_said(self) -> None:
         with resolved_temp_dir() as root, mock.patch("bridgeforge.targets.load_target", return_value=None):
             self.assertIsNone(evidence_audit._target_build())

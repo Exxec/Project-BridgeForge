@@ -263,13 +263,27 @@ class Train:
         self._resolve_conflicts(worktree)
         self._git_or_stop(worktree, "commit", "--no-edit")
 
+    def _only_main_was_added(self, pr: str, worktree: Path, head: str, now: str) -> None:
+        """What is to be pushed must be what git makes of the reviewed commit and main, but for the files the train itself writes. Another session
+        may commit or stage something in the worktree while the train works (review, 2026-12-29)."""
+        made = self._git(worktree, "merge-tree", "--write-tree", head, "origin/main")  # 1 is a conflict; the tree is written then too
+        tree = made.stdout.split()[0] if made.returncode in (0, 1) and made.stdout.strip() else ""
+        if not SHA.fullmatch(tree):
+            raise TrainStop(f"PR {pr}: git could not say what the reviewed commit and main give together: {made.stderr.strip()}")
+        differs = self._git(worktree, "diff", "--name-only", "-z", tree, now)
+        if differs.returncode != 0:
+            raise TrainStop(f"PR {pr}: what the train made could not be compared with the reviewed commit")
+        others = [name for name in differs.stdout.split("\0") if name and name != CHANGELOG and name not in GENERATED_FILES]
+        if others:
+            raise TrainStop(f"PR {pr}: {worktree} holds changes nobody reviewed: {', '.join(others[:5])}; not pushed")
+
     def regenerate(self, worktree: Path) -> None:
         for step in REGENERATE_STEPS:
             if self.run([self.python, *step], worktree).returncode != 0:
                 raise TrainStop(f"regeneration failed: python {' '.join(step)}")
         self._git_or_stop(worktree, "add", "--", *GENERATED_FILES)
         if self._git(worktree, "diff", "--cached", "--quiet").returncode != 0:
-            self._git_or_stop(worktree, "commit", "-m", "chore: regenerate generated files after taking main in")
+            self._git_or_stop(worktree, "commit", "-m", "chore: regenerate generated files after taking main in", "--", *GENERATED_FILES)
 
     def test(self, worktree: Path) -> None:
         changed = self._git(worktree, "diff", "--name-only", "origin/main...HEAD").stdout.split()
@@ -300,8 +314,12 @@ class Train:
         now = self._git(worktree, "rev-parse", "HEAD").stdout.strip()
         if now == head:
             return head
+        self._only_main_was_added(pr, worktree, head, now)
         self.test(worktree)
-        self._git_or_stop(worktree, "push")
+        branch = self.run(["gh", "pr", "view", pr, "--json", "headRefName", "-q", ".headRefName"]).stdout.strip()
+        if not branch:
+            raise TrainStop(f"PR {pr}: the name of its branch could not be read; not pushed")
+        self._git_or_stop(worktree, "push", "origin", f"{now}:refs/heads/{branch}")  # that commit, not what the branch has become
         return now
 
     # --- the whole train -----------------------------------------------------------------------------------------
@@ -349,7 +367,7 @@ def plan(prs: list[str], worktrees: dict[str, Path], reviewed: dict[str, str]) -
         if pr in worktrees:
             lines += [f"  in {worktrees[pr]}, which must be clean and at that commit: git fetch origin; git merge origin/main",
                       "  conflicts: CHANGELOG.md keep both sides; generated files take main's and are regenerated; anything else stops",
-                      "  when main held something new: run tests " + ", ".join(CROSS_CUTTING_TESTS) + " + modules of touched files; git push"]
+                      "  when main held something new: run tests " + ", ".join(CROSS_CUTTING_TESTS) + " + modules of touched files; git push of exactly that commit"]
         else:
             lines.append("  no --worktree given: main is not taken in")
         lines.append(f"  wait for checks (up to {CHECKS_TIMEOUT_SECONDS // 60} min to register), gh pr checks --watch, then {' or '.join(FINAL_CHECKS)} passed, gh pr merge --merge --delete-branch --match-head-commit HEAD")

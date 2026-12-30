@@ -545,6 +545,10 @@ def _run_done_audit(args: argparse.Namespace) -> int:
     from .done_audit import RESULT_MD, done_audit
     from .substitutes import REPO_ROOT
     done = args.done or REPO_ROOT / "Done"
+    missing = [str(folder) for folder in (done, args.queue or REPO_ROOT / "In operation") if not Path(folder).is_dir()]
+    if missing:
+        print(f"bridgeforge: no such folder: {', '.join(missing)}", file=sys.stderr)
+        return 2
     if args.write and not args.content_parity:
         print("bridgeforge: --write needs --content-parity.", file=sys.stderr)
         return 2

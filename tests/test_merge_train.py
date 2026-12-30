@@ -32,7 +32,9 @@ class FakeWorld:
     USUAL = ((r"^gh pr view \d+ --json state ", Result(0, "OPEN\n")),
              (r"^gh pr checks \d+ --json name,state$", GREEN), (r"^gh pr checks \d+ --watch$", Result(0)),
              (r"^gh pr merge \d+ --merge --delete-branch --match-head-commit \w+$", Result(0)),
-             (r"^git (fetch origin|merge --no-edit origin/main|merge --ff-only origin/main|push|(checkout --theirs|add) -- .+|commit -m .+|commit --no-edit)$", Result(0)),
+             (r"^gh pr view \d+ --json headRefName ", Result(0, "feature\n")), (r"^git merge-tree --write-tree \w+ origin/main$", Result(0, "beef" * 10 + "\n")),
+             (r"^git diff --name-only -z beef\w+ \w+$", Result(0)),
+             (r"^git (fetch origin|merge --no-edit origin/main|merge --ff-only origin/main|push origin \w+:refs/heads/feature|(checkout --theirs|add) -- .+|commit -m .+|commit --no-edit)$", Result(0)),
              (r"^git (status --porcelain|diff --name-only (origin/main\.\.\.HEAD|--diff-filter=U)|diff --cached --quiet)$", Result(0)),
              (r"^py -m (unittest .+|tests\.test_cli_golden --write|bridgeforge (docs-index|roadmap-board --write docs/ROADMAP_BOARD\.md))$", Result(0)))
 
@@ -47,8 +49,8 @@ class FakeWorld:
         if answered.returncode == 0:
             if self.main_moved and re.search(r"^git (merge --no-edit|commit --no-edit)", text):
                 self.local = "def5678"
-            elif text == "git push":
-                self.pushed = self.local
+            elif text.startswith("git push origin "):
+                self.pushed = text.split()[-1].partition(":")[0]
             elif text.startswith("gh pr merge"):
                 self.local = self.pushed = "abc1234"  # the next branch
         return answered
@@ -263,7 +265,7 @@ class MergeTrainTests(unittest.TestCase):
                 (r"git diff --name-only origin/main", Result(0, "bridgeforge/foo.py\nCHANGELOG.md\n")),
             ], main_moved=True)
             world.train().go(["1", "2"], {"2": tmp}, REVIEWED)
-            order = [i for i, c in enumerate(world.calls) if re.search(r"git merge --no-edit origin/main|-m unittest|^git push$|gh pr merge 2 .*def5678", c)]
+            order = [i for i, c in enumerate(world.calls) if re.search(r"git merge --no-edit origin/main|-m unittest|^git push origin def5678:refs/heads/feature$|gh pr merge 2 .*def5678", c)]
             self.assertEqual(len(order), 4)
             self.assertTrue(world.ran(r"-m unittest .*tests\.test_foo -q"))
 
@@ -367,6 +369,24 @@ class MergeTrainTests(unittest.TestCase):
                     world.train().go(["1"], {"1": Path("wt")}, {} if change == "unnamed" else REVIEWED)
                 self.assertFalse(world.ran("gh pr merge|git merge|git push"))
 
+    def test_what_nobody_reviewed_is_not_pushed(self) -> None:
+        # Another session commits or stages something in the worktree while the train works: it would have gone out as reviewed.
+        cases = {"other file": [(r"^git diff --name-only -z", Result(0, "CHANGELOG.md\0docs/COMMANDS.md\0bridgeforge/x.py\0"))],
+                 "no tree": [(r"^git merge-tree", Result(128, "", "bad object"))], "no diff": [(r"^git diff --name-only -z", Result(128))],
+                 "no branch name": [(r"headRefName", Result(1))]}
+        for name, rules in cases.items():
+            with self.subTest(name):
+                world = FakeWorld(rules, main_moved=True)
+                with self.assertRaises(TrainStop) as stopped:
+                    world.train().go(["1"], {"1": Path("wt")}, REVIEWED)
+                self.assertFalse(world.ran("^git push|gh pr merge"))
+                if name == "other file":
+                    self.assertIn("nobody reviewed: bridgeforge/x.py;", str(stopped.exception))
+        allowed = FakeWorld([(r"^git diff --name-only -z", Result(0, "CHANGELOG.md\0docs/COMMANDS.md\0")), (r"--cached --quiet", Result(1))], main_moved=True)
+        allowed.train().go(["1"], {"1": Path("wt")}, REVIEWED)
+        self.assertTrue(allowed.ran("^gh pr merge 1 "))
+        self.assertTrue(allowed.ran(r"^git commit -m .+ -- " + re.escape(" ".join(GENERATED_FILES)) + "$"))  # not what else is staged
+
     def test_a_pushed_branch_is_never_rebased_or_forced(self) -> None:
         source = (ROOT / "bridgeforge" / "merge_train.py").read_text(encoding="utf-8")
         self.assertNotRegex(source, r"""["'](rebase|--force[a-z-]*|-f)["']""")
@@ -423,7 +443,7 @@ class RealBranchTests(unittest.TestCase):
                         done = subprocess.run(command, cwd=cwd, capture_output=True, text=True)
                         return Result(done.returncode, done.stdout, done.stderr)
                     if command[:3] == ["gh", "pr", "view"]:
-                        return Result(0, "OPEN" if "state" in command else git(work, "ls-remote", "origin", "refs/heads/feat").split()[0])
+                        return Result(0, "OPEN" if "state" in command else "feat" if "headRefName" in command else git(work, "ls-remote", "origin", "refs/heads/feat").split()[0])
                     if command[:3] == ["gh", "pr", "checks"]:
                         return GREEN
                     if command[:3] == ["gh", "pr", "merge"]:
@@ -444,6 +464,9 @@ class RealBranchTests(unittest.TestCase):
                 self.assertEqual(merged, [git(work, "rev-parse", "HEAD")])
                 self.assertEqual((work / "CHANGELOG.md").read_text(encoding="utf-8"), "# Changelog\n- branch\n- main\n")
                 self.assertEqual((work / "docs" / "COMMANDS.md").read_text(encoding="utf-8"), "main\n")
+                save(work, {"b.txt": "somebody else\n"})
+                with self.assertRaisesRegex(TrainStop, "nobody reviewed: b.txt"):
+                    train._only_main_was_added("1", work, reviewed, git(work, "rev-parse", "HEAD"))
 
 
 if __name__ == "__main__":

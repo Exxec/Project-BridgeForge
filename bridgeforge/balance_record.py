@@ -42,7 +42,16 @@ def _value(text: str) -> int | float | str:
 
 
 def read_numbers(text: str) -> dict:
+    """The name=value words of a line; what is none is left out, unless `read_only_numbers` is asked."""
     return {key: _value(value) for key, value in _PAIR.findall(text)}
+
+
+def read_only_numbers(text: str) -> dict:
+    """As `read_numbers`, for a field that must hold nothing else: a name with a blank in it would lose its second half and be taken for another."""
+    numbers = read_numbers(text)
+    if len(numbers) != len(text.split()) or not all(_PAIR.fullmatch(word) for word in text.split()):
+        raise BalanceError(f"write each as name=value, one word, each name once: {text}")
+    return numbers
 
 
 def read_targets(path: Path) -> dict:

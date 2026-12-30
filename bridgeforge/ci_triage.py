@@ -135,8 +135,29 @@ def triage(runner: Runner, repo: str, pr: int, expect: tuple[tuple[str, str], ..
     return {"schema_version": 1, "mode": "CI_TRIAGE", "runs": runs, "jobs": jobs, "tests": by_test(jobs)}
 
 
+# Run in the checkout: each test's own end, by its id. A run that ends with OK may have skipped the one that was asked about.
+_EACH_TEST = """
+import json, sys, unittest
+class Result(unittest.TextTestResult):
+    ends = {}
+    def _end(self, test, how):
+        self.ends[test.id()] = how if self.ends.get(test.id()) != "FAILS" else "FAILS"
+    def addSuccess(self, test): super().addSuccess(test); self._end(test, "PASSES")
+    def addExpectedFailure(self, test, err): super().addExpectedFailure(test, err); self._end(test, "PASSES")
+    def addSkip(self, test, reason): super().addSkip(test, reason); self._end(test, "SKIPPED")
+    def addFailure(self, test, err): super().addFailure(test, err); self._end(test, "FAILS")
+    def addError(self, test, err): super().addError(test, err); self._end(test, "FAILS")
+    def addUnexpectedSuccess(self, test): super().addUnexpectedSuccess(test); self._end(test, "FAILS")
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        if err is not None: self._end(test, "FAILS")
+unittest.TextTestRunner(resultclass=Result).run(unittest.defaultTestLoader.loadTestsFromNames(sys.argv[1:]))
+print("ENDS " + json.dumps(Result.ends))
+"""
+
+
 def run_in(runner: Runner, checkout: Path, head: str, tests: list[str], python: str = sys.executable) -> dict:
-    """Run the failing tests in a checkout: {"commit", "is_the_head", "changed", "results": {test: FAILS | PASSES | UNKNOWN}}."""
+    """Run the failing tests in a checkout: {"commit", "is_the_head", "changed", "results": {test: FAILS | PASSES | SKIPPED | UNKNOWN}}."""
     def git(*words: str) -> str:
         done = runner(["git", *words], checkout)
         if done.returncode != 0:
@@ -144,16 +165,17 @@ def run_in(runner: Runner, checkout: Path, head: str, tests: list[str], python: 
         return done.stdout.strip()
 
     commit, changed = git("rev-parse", "HEAD"), bool(git("status", "--porcelain"))
-    done = runner([python, "-m", "unittest", *tests], checkout)
-    lines = (done.stderr + "\n" + done.stdout).splitlines()
-    failed = failing_tests(lines)
-    ran = any(line.startswith("Ran ") for line in lines)
-    # A test's class or module may fail as a whole (setUpClass): what cannot be matched to a test leaves the others unknown, not passed.
-    matched = {test for test in tests if test in failed}
-    told = ran and (done.returncode == 0 or (bool(matched) and matched == set(failed)))
-    results = {test: "FAILS" if test in matched else "PASSES" if told else "UNKNOWN" for test in tests}
+    done = runner([python, "-c", _EACH_TEST, *tests], checkout)
+    told = next((line[5:] for line in reversed(done.stdout.splitlines()) if line.startswith("ENDS ")), "{}")
+    ends = {test_id(name): how for name, how in json.loads(told).items()}
+    results = {test: ends.get(test, "UNKNOWN") for test in tests}
     return {"checkout": str(checkout), "commit": commit, "is_the_head": commit == head and not changed, "changed": changed, "results": results,
-            "said": [] if told else [line for line in lines if line.strip()][-LAST_LINES:]}
+            "said": [line for line in done.stderr.splitlines() if line.strip()][-LAST_LINES:] if "UNKNOWN" in results.values() else []}
+
+
+def explained(result: dict) -> bool:
+    """Are the named tests all there is? A lint job, a lost machine or a run nobody approved stays red whatever the tests do here."""
+    return all(job["kind"] == TESTS for job in result["jobs"]) and all(run["outcome"] in ("GREEN", "FAILED") for run in result["runs"]["runs"])
 
 
 def lines_of(result: dict) -> list[str]:
@@ -173,6 +195,8 @@ def lines_of(result: dict) -> list[str]:
         lines += ["", f"In {local['checkout']} ({what}):", *(f"  {answer}: {test}" for test, answer in local["results"].items()), *(f"  {line}"[:240] for line in local["said"])]
         if local["is_the_head"] and "PASSES" in local["results"].values():
             lines.append("  What passes here on the same commit depends on the machine: the system, the Python, the folder or the clock.")
+        if not explained(result):
+            lines.append("  Not all of it: the PR has something red or missing above that is no test.")
     elif result["tests"]:
         lines += ["", "To try them here: --run-in CHECKOUT"]
     return lines
@@ -197,5 +221,5 @@ def run_cli(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(lines_of(result)))
     if "local" in result:
-        return 0 if set(result["local"]["results"].values()) == {"PASSES"} else 1
+        return 0 if set(result["local"]["results"].values()) == {"PASSES"} and explained(result) else 1
     return 0 if result["runs"]["verdict"] == "GREEN" else 1

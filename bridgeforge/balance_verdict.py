@@ -16,7 +16,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .balance_record import BEYOND, NOT_ENOUGH, SCHEMA_VERSION, BalanceError, played_run, read_numbers, setting_name
+from .balance_record import BEYOND, NOT_ENOUGH, SCHEMA_VERSION, BalanceError, played_run, read_numbers, read_only_numbers, setting_name
 from .jsonl_log import append_record, read_records
 from .paths import state_dir
 
@@ -80,11 +80,11 @@ def playtest_verdicts(log: Path, mod: str, subject: str, by: str, today: str | N
         pressed = _PLAYTEST.search(line.rstrip("\r"))
         if not pressed:
             continue
-        said, settings = pressed[1], read_numbers(pressed[2])
+        said, settings = pressed[1], read_only_numbers(pressed[2])
         if said not in AGREES or not settings:
             raise BalanceError(f"{run['run_id']}: this PLAYTEST line names no verdict or no setting: {pressed[0]}")
         found[json.dumps(settings, sort_keys=True)] = {
-            "schema_version": SCHEMA_VERSION, "date": today or str(run["played"] or date.today().isoformat())[:10], "subject": subject.strip(), "mod": mod,
+            "schema_version": SCHEMA_VERSION, "date": today or str(run["played"] or date.today().isoformat())[:10], "played": run["played"], "subject": subject.strip(), "mod": mod,
             "mod_sha256": run["mod_sha256"], "game": run["game"], "runs": [run["run_id"]], "settings": settings, "when": None, "verdict": said, "by": by.strip(),
             "words": KEY_PRESSED, "rating": NOT_ENOUGH, "shares": [], "measured": read_numbers(pressed[3]), "agrees": None}
     if not found:
@@ -101,8 +101,18 @@ def _add_new(path: Path, verdicts: list[dict]) -> list[dict]:
     return new
 
 
+def _within_a_day(verdicts: list[dict]) -> list[dict]:
+    """Those with a time of play in its order, in the places of the file they had together; the others stay where they are."""
+    timed = iter(sorted((v for v in verdicts if v.get("played")), key=lambda v: str(v["played"])))
+    return [next(timed) if v.get("played") else v for v in verdicts]
+
+
 def newest(verdicts: list[dict]) -> list[dict]:
-    """The last verdict of each person on each setting and battle of one build of the mod and of the game."""
+    """The last verdict of each person on each setting and battle of one build of the mod and of the game: by when it was given or played, not by
+    which log was read last. Of one day, the one with a time counts by it, and the later line of the file decides the rest."""
+    verdicts = sorted(verdicts, key=lambda v: str(v["date"]))
+    verdicts = [v for day in dict.fromkeys(v["date"] for v in verdicts)
+                for v in _within_a_day([v for v in verdicts if v["date"] == day])]
     kept = {json.dumps([v.get(key) for key in ("subject", "game", "mod_sha256", "settings", "when", "by")], sort_keys=True): v for v in verdicts}
     return list(kept.values())
 

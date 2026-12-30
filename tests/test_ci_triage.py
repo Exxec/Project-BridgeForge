@@ -130,7 +130,7 @@ class RunInTests(unittest.TestCase):
             first = ci_triage.run_in(subprocess_runner, root, head, [a, b])
             self.assertEqual((first["is_the_head"], first["results"]), (True, {a: "FAILS", b: "PASSES"}))
             whole = ci_triage.run_in(subprocess_runner, root, head, [b, c])
-            self.assertEqual(whole["results"], {b: "UNKNOWN", c: "UNKNOWN"})  # the class failed, and no test says so itself
+            self.assertEqual(whole["results"], {b: "PASSES", c: "UNKNOWN"})  # the class failed, and no test of it says so itself
             self.assertTrue(any("ValueError: no" in line for line in whole["said"]))
             path = root / "tests" / "test_x.py"
             _write(path, path.read_text(encoding="utf-8").replace("(1, 2)", "(2, 2)"))
@@ -138,6 +138,13 @@ class RunInTests(unittest.TestCase):
             self.assertEqual((fixed["is_the_head"], set(fixed["results"].values())), (False, {"PASSES"}))
             with self.assertRaises(ci_triage.PlanError):
                 ci_triage.run_in(lambda *_a: Result(1, "", "not a repository"), root, head, [a])
+
+    def test_a_skipped_test_and_one_whose_subtest_fails_have_not_passed(self) -> None:
+        with resolved_temp_dir() as root:
+            head = self._checkout(root)
+            _write(root / "tests" / "test_z.py", "import unittest\n\n\nclass E(unittest.TestCase):\n    @unittest.skip('not here')\n    def test_s(self):\n        pass\n\n    def test_t(self):\n        with self.subTest(1):\n            self.fail()\n")
+            found = ci_triage.run_in(subprocess_runner, root, head, ["tests.test_z.E.test_s", "tests.test_z.E.test_t"])
+        self.assertEqual(found["results"], {"tests.test_z.E.test_s": "SKIPPED", "tests.test_z.E.test_t": "FAILS"})
 
     def test_the_command_ends_with_what_was_found(self) -> None:
         from bridgeforge.cli import main
@@ -161,6 +168,10 @@ class RunInTests(unittest.TestCase):
             path = root / "tests" / "test_x.py"
             _write(path, path.read_text(encoding="utf-8").replace("(1, 2)", "(2, 2)"))
             self.assertEqual(run(hub, "--run-in", str(root))[0], 0)
+            lint = Hub([(WIN, "failure", _log(WIN, *lines)), ("Lint", "failure", "Lint\tRun ruff\t2026-12-29T10:00:00Z Found 1 error.")])
+            code, text = run(lint, "--run-in", str(root))
+            self.assertEqual(code, 1, text)
+            self.assertIn("something red or missing above that is no test", text)
         self.assertEqual(run(Hub([], runs=[Hub.run_of(HEAD, "success", 7)]))[0], 0)
 
 

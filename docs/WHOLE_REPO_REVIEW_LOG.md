@@ -412,7 +412,7 @@ Reviewed 2026-12-29 at ec5b3fc8 by one fresh read-only agent: what the stand-ins
 | 8 | order, K4 | a merge could come before the coverage job existed, and take a commit nobody had checked | fixed: named jobs, head commit |
 | 9 | K2 | a known failure excused every test of the same name | fixed: full id |
 | 13-21 | K4, K5 | smaller ones in scripts, hooks and the shard runner | fixed |
-| 10-12 | K2, K4, K8 | ratchets that count per file, miss some ways of writing, or accept a negative mention | open, 106.4 |
+| 10-12 | K2, K4, K8 | ratchets that count per file, miss some ways of writing, or accept a negative mention | fixed 2026-12-29 but for the per-file count, which stays: it names the file, and a by-line list would change with every edit |
 
 **Could an earlier decision be wrong? Checked on this machine, 2026-12-29.** None of the 60 pull requests merged last was merged before its checks had finished. No verdict rested on a natural exit, but two roadmap closures said that one had been recorded; both are corrected.
 

@@ -37,9 +37,12 @@ passed; much of the older code never had such a review. Plan, with the nine kind
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.
   Kind K7, 2026-12-29: 70 hand-written CSV reads in 38 modules; `test_csv_reader_ratchet.py` lets the number only shrink, so a new question about what the
-  game sees goes through `game_csv.py`. K4, K6 and K8 are left.
+  game sees goes through `game_csv.py`.
   JSON half of K7, 2026-12-29: of the functions that name a game file and read strict JSON, three were wrong (the standing-approval scope check, the GraphicsLib and AshLib version readers: a `#` comment made
   the file "unreadable"); fixed, and `test_game_json_reader_ratchet.py` names the ones that are right and fails on a new one.
+  Kind K4, 2026-12-29: `test_checks_on_nothing.py` runs every command whose name says it judges something on an empty folder; it must not end with 0 or a traceback. Four did the
+  first (`scan-coverage`, `check-impact`, `evidence-audit`, `compile-check`) and three the second (`done-audit`, `preset-check`, `roadmap-lint`); fixed. A new command is covered without being listed.
+  K6 and K8 have no form a search can find, so the reviewer brief of `bridgeforge-parallel-items` asks for them by name, with K1 and K4. Of review area 9, only the ratchets that count per file are left as they are.
   Status: OPEN
 - 106.5 (S) **What the pilot left.** Built 2026-12-28: (a) a run keeps the owner's pinned launcher values in the rig's `logs/owner_launcher_prefs.json`
   (never the licence key), and the next start or `rig-reset --apply` gives back what a killed run left, except a value the owner has changed since; (b) `class_sweep` names a jar

@@ -42,6 +42,10 @@ When a builder reports, start a read-only reviewer (a fresh general-purpose agen
 - **the dangerous direction**, spelled out: for an acceptance, carry or record change it is "something is accepted,
   carried or recorded while a relevant file changed / a line that implicates it is uncovered"; for a fixer it is "an edit
   where the game would not have failed"; for a check it is "a real failure judged safe";
+- the four kinds that made most of the faults of the whole-repository review (`docs/WHOLE_REPO_REVIEW_PLAN.md`), asked for one by one: a missing line,
+  file or row read as proof (K1); a check that passes without having looked, also in an error path (K4); a fix made in one caller that another
+  caller needs too, so list every caller of what changed (K6); a rule that hides false alarms and can also hide a true one, so construct the true one
+  (K8). No test can find K6 and K8 by their form;
 - concrete hunting ground (attribution, paths with `!` jar members, absent-on-both-sides, junctions, partial failure,
   second runs, downstream readers);
 - "only verified findings, most severe first, file:line, failing scenario, suggested fix".

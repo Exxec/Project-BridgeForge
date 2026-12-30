@@ -12,6 +12,7 @@ import re
 import unittest
 from pathlib import Path
 
+import tests.support  # noqa: F401  the registry guard: this file names registry code
 from bridgeforge.source_paths import python_sources
 
 PACKAGE = Path(__file__).resolve().parent.parent / "bridgeforge"

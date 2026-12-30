@@ -29,8 +29,9 @@ def all_passed(result: dict) -> bool:
 
 
 def only_findings(result: dict) -> bool:
-    """A report of a run that ended as it should, in which a check failed. A crash is no finding, and any other verdict says the run did not show enough."""
-    if result.get("stopped") or result.get("interruption") or result.get("fatal"):
+    """A report of a run that ended as it should, in which a check failed. A crash is no finding, and any other verdict says the run did not show enough.
+    So does a run whose campaign checks never ran. What no mod owns may be a crash as well as a finding, so it counts as the worse."""
+    if result.get("stopped") or result.get("interruption") or result.get("fatal") or result.get("unattributed") or not result.get("content_ids_ran", True):
         return False
     members = result.get("members")
     return isinstance(members, dict) and bool(members) and all(verdict["verdict"] in ("PASS", "FAIL") and not verdict.get("crashes") for verdict in members.values())

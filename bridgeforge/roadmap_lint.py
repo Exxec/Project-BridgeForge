@@ -116,6 +116,9 @@ def add_parser(subcommands) -> None:
 
 
 def run_cli(args: argparse.Namespace) -> int:
+    if not roadmap_pages(Path(args.roadmap))[0].is_file():
+        print(f"bridgeforge: no roadmap at {args.roadmap}", file=sys.stderr)
+        return 2
     found = violations(roadmap_text(Path(args.roadmap)))
     tolerated = load_baseline(args.baseline)
     new = [v for v in found if v["key"] not in tolerated]

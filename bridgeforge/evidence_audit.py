@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from bridgeforge import paths
@@ -56,10 +57,18 @@ def _against_record(run: dict, record: dict, workspace: str) -> list[tuple[str, 
         return [(CONTRADICTORY, "the run record does not name this mod")]
     found = [(CONTRADICTORY, f"{key}: this mod's line says {run.get(key)}, the run record {members[0].get(key)}")
              for key in _COMPARED if run.get(key) is not None and run.get(key) != members[0].get(key)]
+    if run.get("verdict") != "PASS":
+        found.append((CONTRADICTORY, f"the run passed, and was then recorded again as {run.get('verdict')}"))
+    if not members[0].get("mod_id"):
+        found.append((INCOMPLETE, "the run record does not give this mod's id, so the manifest could not be compared"))
+    if record.get("jvm_crashes"):
+        found.append((CONTRADICTORY, "the run record lists a crash of Java during the run"))
     if run.get("manifest_id") != record.get("manifest_id"):
         found.append((CONTRADICTORY, "this mod's line and the run record name different manifests"))
     evidence = record.get("evidence") or {}
     seen = evidence.get("milestones") or {}
+    if evidence.get("status") not in (None, "ACCEPTABLE") or evidence.get("problems"):
+        found.append((CONTRADICTORY, f"the run's own evidence was judged {evidence.get('status')}: {'; '.join(map(str, evidence.get('problems') or ['no reason given']))}"))
     missing = [str(step) for step in evidence.get("expected_milestones") or [] if not seen.get(step)]
     if missing:
         found.append((INCOMPLETE, f"the run did not show: {', '.join(missing)}"))
@@ -146,16 +155,17 @@ def audit_workspace(workspace: Path, target_build: str | None, logs: list[Path])
             "date": status.get("date"), "report": declared, "problems": [{"kind": group, "text": text} for group, text in found]}
 
 
-def workspaces_of(queue: Path) -> tuple[list[Path], list[str]]:
-    """Every workspace but those the owner closed, which are named."""
-    every = [p for p in sorted(Path(queue).iterdir()) if not p.name.startswith("_") and (p / "working" / "mod_info.json").is_file()]
+def workspaces_of(queue: Path) -> tuple[list[Path], list[str], list[str]]:
+    """Every workspace; the names of those the owner closed; and those of folders without a working copy to look at."""
+    folders = [p for p in sorted(Path(queue).iterdir()) if p.is_dir() and not p.name.startswith("_")]
+    every = [p for p in folders if (p / "working" / "mod_info.json").is_file()]
     closed = [p.name for p in every if report_status(p / "working" / "reports" / "REVIVAL_REPORT.md") in CLOSED_STATUSES]
-    return [p for p in every if p.name not in closed], closed
+    return [p for p in every if p.name not in closed], closed, [p.name for p in folders if p not in every]
 
 
 def audit(queue: Path, target_build: str | None = None, *, names: list[str] | None = None, jobs: int = 1, quiet: bool = False) -> dict:
     queue = Path(queue).resolve()
-    chosen, closed = workspaces_of(queue)
+    chosen, closed, without = workspaces_of(queue)
     if names:
         unknown = sorted(set(names) - {p.name for p in chosen})
         if unknown:
@@ -169,7 +179,7 @@ def audit(queue: Path, target_build: str | None = None, *, names: list[str] | No
         if not quiet:
             report(len(by_name), len(tasks), name, f"{row['verdict']} ({row['evidence']})", seconds)
     rows = [by_name[p.name] for p in chosen]
-    return {"schema_version": 1, "mode": "EVIDENCE_AUDIT", "queue": str(queue), "target_build": target_build, "closed": closed,
+    return {"schema_version": 1, "mode": "EVIDENCE_AUDIT", "queue": str(queue), "target_build": target_build, "closed": closed, "without_working_copy": without,
             "counts": {verdict: sum(r["verdict"] == verdict for r in rows) for verdict in ORDER}, "mods": rows}
 
 
@@ -187,6 +197,8 @@ def lines_of(result: dict) -> list[str]:
             if row["verdict"] != SOUND:
                 lines.append(f"  {row['mod']}: {row['verdict']}" + (f" ({row['test_id']})" if row["test_id"] else ""))
                 lines += [f"    {p['kind'].lower()}: {p['text']}" for p in row["problems"]]
+    if result["without_working_copy"]:
+        lines += ["", f"No working copy with a mod_info.json, so not looked at: {', '.join(result['without_working_copy'])}."]
     if result["closed"]:
         lines += ["", f"{len(result['closed'])} closed by the owner, not looked at (`--json` names them)."]
     return lines
@@ -219,4 +231,7 @@ def run_cli(args: argparse.Namespace) -> int:
         print(f"evidence-audit: {exc}")
         return 2
     print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else "\n".join(lines_of(result)))
+    if not result["mods"]:
+        print(f"evidence-audit: no open workspace in {result['queue']}, so nothing was looked at", file=sys.stderr)
+        return 2
     return 1 if result["counts"][CONTRADICTORY] or result["counts"][STALE] else 0
