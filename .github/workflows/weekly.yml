@@ -78,7 +78,7 @@ jobs:
       - uses: ./.github/actions/setup-bridgeforge
         with:
           install: '".[archives]" "setuptools>=68"'
-      - run: python tests/run_mutants.py --count 60 --minutes 60 --jobs 4 --report mutants.json
+      - run: python tests/run_mutants.py --minutes 60 --jobs 4 --report mutants.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
