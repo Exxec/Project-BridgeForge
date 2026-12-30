@@ -104,6 +104,17 @@ class BootTestLaunchTests(unittest.TestCase):
             self.assertEqual(result["status"], "SUSPECT_FATAL_DIALOG")
             self.assertIn("Fatal", result["reason"])
 
+    def test_a_start_ends_when_the_error_dialog_is_seen(self) -> None:
+        with resolved_temp_dir() as root:
+            runtime_dir = _make_rig(root)
+            dialog = "20:06:04 dialog: 'Starsector' text: 'Fatal: Resource [x.ogg] not found'"
+            _write_fake_launcher(runtime_dir, f"import time\nfrom pathlib import Path\ntime.sleep(1)\nPath('logs/boot.windows.txt').write_text({dialog!r})\ntime.sleep(60)\n")
+            with mock.patch.object(boot_test, "SHOT_SECONDS", 0.1):
+                result = boot_test.run_boot_test(runtime_dir, ["m"], timeout=40, log_name="boot")
+        self.assertEqual(result["status"], "SUSPECT_FATAL_DIALOG")
+        self.assertIn("Fatal: Resource [x.ogg] not found", str(result["reason"]))
+        self.assertLess(result["elapsed_seconds"], 20)
+
     def test_fail_when_process_exits_early(self) -> None:
         with resolved_temp_dir() as directory:
             runtime_dir = _make_rig(Path(directory))

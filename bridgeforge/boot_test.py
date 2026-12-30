@@ -7,6 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from .live.window_gone import SHOT_SECONDS, fatal_dialog
 from .log_triage import triage_log
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -259,6 +260,11 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
                 if process.poll() is not None:
                     status = "FAIL"
                     reason = f"Process exited (code {process.returncode}) before the main-menu marker appeared."
+                    break
+                if shown := fatal_dialog(log_path):
+                    # The window watcher wrote it down within seconds; waiting for the rest of the timeout would show nothing more (104.42)
+                    time.sleep(SHOT_SECONDS)
+                    status, reason = "SUSPECT_FATAL_DIALOG", f"The game shows its error dialog: {shown[:600]}"
                     break
                 if launch.watchdog_tripped(runtime_dir, process, started, java_state, name):
                     status = LAUNCH_NO_PROCESS

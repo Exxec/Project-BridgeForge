@@ -240,7 +240,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   both flown by the game's AI, one of them with one or two marked ships: a missile-heavy, a mixed and a missile-poor opponent, each played without a mark, with the plain Missile Haywire and with each mark, several times,
   because the AI has no seed. Measured: who wins, ships lost, damage taken, missiles turned, how often the AI used the mark. Needs EXORENDER-17 to pass first. The records go to `balance-record`, and the owner
   shows the results to Shark. Test: two runs without a mark on either side show how far equal fleets differ by chance, and a mark's effect counts only beyond that.
-  Status: OPEN
+  2026-12-29: three short trials. In the first two every ship flew home without a shot, because ships made by a script have no crew (RC8-113); the third plays real battles of about two minutes. The first night: three fleets
+  with no mark, the plain system and four marks, twelve rounds with the sides swapped, 216 battles.
+  Status: NEEDS-LIVE (the night's 216 battles)
 
 - 110.11 (M) **The same battles with modded fleets.** Owner 2026-12-29: "do another round of testing with modded fleets from the most popular 5 mods. Especially UAF, diable avianics, arma armetura, scalar tech and possibly
   interstellar imperium ... I'd like to see if it makes any difference". 110.10's battles, each mod's fleet of its own standard loadouts (80 to 90 deployment points) against its mirror image, with the mark on the first
@@ -295,7 +297,8 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   refused. It also found that Ctrl+C in any boot test left the rig with the test's mod list; the rig's own list now always comes back. Open: a first `--boot` run in the rig.
   First real run 2026-12-29 (MINIMIZE-20261230, a made-up mod naming a missing sound): the game's Fatal was read rightly, then the search ended as "changed", because Prepatcher writes its log into its own folder at every
   start. Logs no longer count as a change of a mod.
-  Status: NEEDS-LIVE (the same run again with the fix of #439; built in #427)
+  Second run (MINIMIZE-2-20261230): MINIMAL, exactly the made-up mod, the library it declares and the Prepatcher that was told to stay, after 14 starts.
+  Status: DONE 2026-12-29 (#427, #439)
 
 **113. Reproduce a known-good suite.** Keep manifests local when they refer to private inputs.
 - 113.1 (M) **Snapshot successful qualification.** Record all seven commits, game, Java and Python versions,
@@ -1137,7 +1140,9 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   **Built 2026-12-28:** every wait of a live run, a reload and a duel run ends on the recorded dialog, and the result quotes its text. Not yet seen in a
   live run. The review of PR 406 found that a duel's own wait never looked and that a Fatal before its menu left the run as a raw error; both are
   fixed. The run waits 3 s before it ends, for the watcher's screenshot. Tests: `tests/test_window_gone_fatal.py`.
-  Status: NEEDS-LIVE (the next Fatal on the rig ends its run within seconds; built in #406)
+  MINIMIZE-2-20261230 (2026-12-29) showed that a plain start of the game (`boot-test`, `minimize-mods --boot`) still waited its full six minutes on a dialog written down after 6 s: 36 of that search's 37 minutes. It ends
+  there now too. Test: `test_boot_test.py`.
+  Status: NEEDS-LIVE (the next Fatal on the rig ends its run within seconds; built in #406, a plain start in #440)
 - 104.43 **The New Game walker clicks an option where its text stands.** Tore Up Plenty asks for a flagship and a frigate in text
   dialogs of its own (RC10M-20261226-G20, 2026-12-26). "Frigates (A-R)" ends at x 0.34 and the walker clicked at 0.40, so ten clicks
   missed it. A planet drifting behind the dialog made each miss look like a new page, so the next position was never tried, and the run
