@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "258ff2b5a9c89b502b93ecc5d58629f879926254",
+  "date": "2026-12-30",
+  "by": "review of 126.2",
+  "scope": [
+    "bridgeforge/knowledge.py",
+    "tests/test_knowledge.py",
+    "bridgeforge/suite_session.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "Real handoffs were not read: this machine has none.",
+    "Linux was not tried.",
+    "Whether the facts' evidence is itself true was not checked.",
+    "The repairs themselves (1de660ae) had no second reader."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "other",
+      "fault": "only the RC number is compared, so an old fact vouches for the next game version",
+      "case": "--build 0.99a-RC10 logo ended with 0",
+      "status": "FIXED",
+      "evidence": "1de660ae; the version counts; a bare number stands for 0.98.5a, RC8 for 0.98a",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "K8",
+      "fault": "a half-merged test file crashes knowledge, and suite-start with it",
+      "case": "a conflict marker in tests/test_faction_fields.py gave exit 1",
+      "status": "FIXED",
+      "evidence": "1de660ae; a ValueError that names the file, exit 2",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "K8",
+      "fault": "a missing, empty or malformed source reads as nothing on file",
+      "case": "docs/failures.d away: 0 failures, no error",
+      "status": "FIXED",
+      "evidence": "1de660ae; every | line must be a row of its table; no row or no folder is an error",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "other",
+      "fault": "SK-13 names the target because it was not reproduced there",
+      "case": "knowledge SK-13 ended with 0",
+      "status": "FIXED",
+      "evidence": "1de660ae; such words do not count as naming; NAMES IT ends with 3, not 0",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "other",
+      "fault": "the text to be read is cut before its caveat",
+      "case": "RC8-72 at 600 characters",
+      "status": "FIXED",
+      "evidence": "1de660ae; NAMES IT is printed whole, any other cut is marked with where to read on",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "other",
+      "fault": "the exact error message does not find its record, and field names do",
+      "case": "JSONObject[\"logo\"] not found",
+      "status": "FIXED",
+      "evidence": "1de660ae; the values are searched as they read, cells unescaped",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "other",
+      "fault": "another record decides the exit code",
+      "case": "knowledge RC8-08 ended with 0 by RC8-86",
+      "status": "FIXED",
+      "evidence": "1de660ae; a named record comes first and decides alone; names are whole words",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "other",
+      "fault": "a worktree does not find the target",
+      "case": "no BRIDGEFORGE_DATA_ROOT",
+      "status": "FIXED",
+      "evidence": "1de660ae; it is read beside the handoffs",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "other",
+      "fault": "a changed cause or scope is not told",
+      "case": "cause replaced: no changed since",
+      "status": "FIXED",
+      "evidence": "1de660ae; the hash covers the whole record but its state and proof",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "tests/test_knowledge.py",
+      "kind": "other",
+      "fault": "four changes to the program live",
+      "case": "_known_lines taken out of suite-start",
+      "status": "FIXED",
+      "evidence": "1de660ae; the handoff is read through suite-start's own function, a fact's text is edited, a malformed known is refused",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "other",
+      "fault": "an empty query matches everything",
+      "case": "knowledge \"\" gave 159 finds",
+      "status": "FIXED",
+      "evidence": "1de660ae; refused with exit 2",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "other",
+      "fault": "later names of a combined row cannot be named",
+      "case": "EX-NEWGAME-02",
+      "status": "FIXED",
+      "evidence": "1de660ae; every name of a row counts",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/knowledge.py",
+      "kind": "K8",
+      "fault": "one old damaged handoff hides every find",
+      "case": "a broken note",
+      "status": "FIXED",
+      "evidence": "1de660ae; the finds are shown, the note is named, exit 2",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "other",
+      "fault": "texts call a record proved that is not",
+      "case": "suite-finish --known takes a SUGGESTED one in silence",
+      "status": "FIXED",
+      "evidence": "1de660ae; skills and texts say what HOLDS means; suite-finish shows how each record stands",
+      "settled": "2026-12-30"
+    }
+  ]
+}
