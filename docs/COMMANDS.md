@@ -1878,7 +1878,7 @@ monthly: restore parts of the newest snapshot into a throwaway folder, cut off a
 | Argument | Notes | Help |
 |---|---|---|
 | `--snapshot` SNAPSHOT | - | the state-snapshot folder (default: the one bridgeforge-state/snapshot.json names) |
-| `--mods` N | default 3 | archives and working copies to restore, others each month (default 3) |
+| `--mods` N | default 10 | how many archives and how many working copies to restore, those longest not tried first (default 10) |
 | `--work` DIR | - | make the throwaway folder in DIR (default: the temp folder) |
 | `--write` FILE | - | keep the result as JSON |
 | `--quiet` | - | no progress lines on stderr |

@@ -269,7 +269,7 @@ def _narrowed(identity: dict, parts: list[str]) -> dict:
 
     return {**identity, "source_labels": parts, "gone_sources": [],
             "files": {part: counts[part] for part in parts if part in counts} if isinstance(counts, dict) else counts,
-            "unlisted": [name for name in identity.get("unlisted") or [] if isinstance(name, str) and any(_under(name, [part]) for part in parts)],
+            "unlisted": [name for name in identity.get("unlisted") or [] if isinstance(name, str) and any(name in (part, f"{above[part]}/.") or _under(name, [part]) or _under(part, [name]) for part in parts)],
             "gone": {part: below(part, gone.get(above[part], [])) for part in parts} if gone is not None else None}
 
 

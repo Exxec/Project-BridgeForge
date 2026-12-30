@@ -405,10 +405,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 118.2 (M) **Rehearse recovery monthly.** Review dependency drift and coverage discovery, restore a snapshot in
   isolation and resume an interrupted queue. Verify no duplicated launches or missing records. Report recovery
   time, remaining manual steps and drift. Include nightly 109 follow-ups in the queue alongside 108.1 and 108.3.
-  Built 2026-12-30: `recovery-rehearsal` restores Claude's memory and, in turn by month, three archives and three working copies from the newest snapshot into a throwaway folder, compares every hash, makes a workspace
-  from each archive, and says how long everything would take; a real `live run-queue` of small programs is killed with all it started in its second run and must go on with FIRST CUT BACK CUT BACK LAST and nothing
-  else; the locked dependencies are asked for newer versions, nothing is written. It names the archives no snapshot holds yet and the steps no program can do. First real run: 1,532 files came back whole in
-  134 s beside a full test suite; at that pace all 776,289 would take 19 hours. Tests: `test_recovery_rehearsal.py`.
+  Built 2026-12-30: `recovery-rehearsal` counts every file of the newest snapshot by name, then restores Claude's memory, ten archives and ten working copies (those that never came back so far, or longest
+  ago) into a throwaway folder, compares every hash and makes a workspace from each archive; a real `live run-queue` of small programs is killed with all it started in its second run and must go on with
+  FIRST CUT BACK CUT BACK LAST and nothing else; the locked dependencies are asked for newer versions, nothing is written. An archive or working copy the snapshot lacks although it is older is a FAIL. It warns
+  that the snapshot lies on the data's own drive, as Test1's does, and lists what no program can put back. First real run of an earlier form: 1,532 files came back whole in 134 s beside a full test suite, so
+  roughly 19 hours for all 776,289. Its review found that a file missing from an archive passed unseen; 20 findings, all repaired. Tests: `test_recovery_rehearsal.py`.
   Still open: its monthly start and the nightly 109 follow-ups (127.2, whose schedules the owner approves), and the pace on a quiet machine.
   Status: OPEN (built; the monthly start comes with 127.2)
 
