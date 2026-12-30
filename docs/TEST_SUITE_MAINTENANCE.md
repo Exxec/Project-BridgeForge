@@ -18,7 +18,8 @@ The split is hygiene only and does not block reliability or product work.
 
 ## Hermetic suite runner
 
-Run `python -m bridgeforge.test_guard` from the checkout root. CI uses this runner
+Run `python -m bridgeforge.test_guard` from the checkout root, or with `--jobs [N]` to run the same tests in N parts at once
+(ROADMAP-3 129.8; `--timings FOLDER` keeps the times for `tools/module-timings.py`). CI uses this runner
 on every Windows/Linux and Python-version combination in the CI matrix. It compares git status,
 hashes tracked and non-ignored untracked files (including pre-existing dirty files),
 and inventories/hashes the ignored `probe-mod/releases/bridgeforge-probe` tree

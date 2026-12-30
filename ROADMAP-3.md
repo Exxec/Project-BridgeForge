@@ -470,13 +470,13 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   wins and input still stops the queue. The gate moves from a personal skill into BridgeForge, with tests. Test: both edges of the window, input inside it, a pause inside it.
   Built 2026-12-29: `bridgeforge live free-hours HH:MM-HH:MM` and `live wait` (`live/idle_gate.py`): 60 s in the hours, 600 s outside, never while a game or Java runs or the idle time is unknown; `live hold`
   and `live go-now` replace the two files the skill's script read. Tests: `test_idle_gate.py`. Open: `live-queue` calls it itself (128.3).
-  Status: PR #431
+  Status: DONE 2026-12-29 (#431)
 - 129.4 (S) **Merge green pull requests of SPW, SpriteForge and VoidSmith without asking.** Salvor has had this since 2026-12-29; BridgeForge's are merged as needed. It needs the owner's word for each of the three.
   Status: NEEDS-OWNER (a yes to merging these three projects' pull requests once their checks pass)
 - 129.5 (S) **Repeat the setup of the last pass.** 104.64 only warns: on 2026-12-29 Void-Tec's run lacked Console Commands and had to be played again. `probe-group install` enables what the last pass had, says so, and
   `--without-last-pass-mods` leaves it out. A mod the rig no longer has is named and not guessed. Test: enabled, left out on request, missing from the rig.
   Built 2026-12-29 in `last_pass_mods.repeat`, for `install`, `live-queue` and `regress`; Prepatcher is not repeated, because it needs its own launcher. Tests: `test_last_pass_mods.py`.
-  Status: PR #431
+  Status: DONE 2026-12-29 (#431)
 - 129.6 (M) **Finish a run without a person.** After a run: judge it, record and archive a pass under the owner's standing word (never a comparison, gene, composition, experiment or `DIAG-` run), and bring back only what
   needs a decision. Test: a pass, a pass with an open finding, a crash, a `DIAG-` run.
   Found 2026-12-29: `probe-group live-queue --archive` already judges, records and archives a plan's groups. What is left is every other kind of run, which comes with 128.3.
@@ -485,12 +485,14 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   Status: OPEN
 - 129.8 (M) **Shorten the full suite.** `test_review_106_3_bytecode`, `test_behavior_observations` and `test_case_operations` take 1,321 of 6,884 s (`tests/module_timings.json`). Find what they repeat, most likely starting Java
   for the same input, and share it without weakening a test. Test: the same tests run, the mutation checks still catch what they caught.
-  Status: OPEN
+  Measured 2026-12-29: no single repeat stands out (the slowest module is 4% of the time), and the parts ran 8 at a time on 36 cores. `test_guard --jobs [N]` runs CI's shards at once and records one result; the same
+  tests took 17 minutes in 8 parts and 10.6 in 20. The weights are measured again. Tests: `test_test_guard.py`. Not done: sharing fixtures inside `test_gene_edit`, `test_behavior_observations` and `test_contract_check`.
+  Status: PR #434
 - 129.9 (S) **Find out why `rig-doctor` takes over five minutes.** It ran into post-run's 300 s limit on 2026-12-29. Measure each check first; remember hashes of unchanged files only if hashing is the cause. Test: a
   changed file is still found.
   Found and fixed 2026-12-29: it hashed all 268 mods in the rig that have a working copy (75,000 files a side). It now compares the enabled ones and says how many it left out; `--all-mods` compares all. Tests:
   `test_rig_doctor.py`. `path_locks` took 42 s beside a full test suite; not measured on a quiet machine.
-  Status: PR #433
+  Status: DONE 2026-12-29 (#433)
 - 129.10 (M) **Use both PCs.** White_Legion plays live runs while Test1 runs suites, or the other way round, with results synced to Test1's `Done/`. Needs White_Legion's rig checked first. Test: the same run is never
   launched on both.
   Status: OPEN

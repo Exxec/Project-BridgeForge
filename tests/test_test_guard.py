@@ -186,6 +186,62 @@ class UnfinishedSuiteTests(unittest.TestCase):
             self.assertEqual((code, "before its last test" in said), (expected, bool(expected)), said)
         self.assertEqual(self._guard("other.py", "", "other.py")[0], 0)  # any other command keeps its own exit code
 
+    PARTS = ("import os, pathlib, sys\n"
+             "part = sys.argv[2]\n"
+             "done = pathlib.Path(os.environ['BRIDGEFORGE_SUITE_FINISHED'])\n"
+             "print('noise'); print({text}[part])\n"
+             "{dies} or done.touch()\n"
+             "sys.exit({codes}[part])\n")
+
+    def _in_parts(self, text: dict[str, str], codes: dict[str, int], dies: str = "False", *options: str) -> tuple[int, str, str, dict]:
+        import json
+
+        from bridgeforge.test_guard import RESULT_FILE
+
+        with resolved_temp_dir() as root:
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text("bridgeforge-state/\n__pycache__/\n", encoding="utf-8")
+            (root / "tests").mkdir()
+            (root / "tests" / "run_partitioned.py").write_text(self.PARTS.format(text=text, codes=codes, dies=dies), encoding="utf-8")
+            said, err = io.StringIO(), io.StringIO()
+            with contextlib.chdir(root), contextlib.redirect_stdout(said), contextlib.redirect_stderr(err):
+                code = main(["--jobs", "2", *options])
+            saved = json.loads((root / RESULT_FILE).read_text(encoding="utf-8"))
+            return code, said.getvalue() + err.getvalue(), suite_line(root), saved
+
+    def test_the_parts_are_counted_and_recorded_together(self):
+        code, said, line, _saved = self._in_parts({"1/2": "Ran 3 tests in 1s\n\nOK (skipped=1)", "2/2": "Ran 4 tests in 1s\n\nOK (skipped=2)"}, {"1/2": 0, "2/2": 0})
+        self.assertEqual(code, 0, said)
+        self.assertIn("Full suite: 7 tests, OK (skipped=3)", line)
+        self.assertNotIn("noise", said)
+
+    def test_a_failure_in_one_part_fails_the_suite_and_is_shown(self):
+        failure = "FAIL: test_a (test_x.T.test_a)\nbecause\nRan 4 tests in 1s\n\nFAILED (failures=1)"
+        code, said, line, saved = self._in_parts({"1/2": "Ran 3 tests in 1s\n\nOK", "2/2": failure}, {"1/2": 0, "2/2": 1})
+        self.assertEqual((code, saved["failed_tests"]), (1, ["test_x.T.test_a"]))
+        self.assertIn("    because", said)
+        self.assertIn("7 tests, 1 failure(s)", line)
+
+    def test_a_part_that_ended_early_with_exit_code_0_fails_the_suite(self):
+        fine = "Ran 3 tests in 1s\n\nOK"
+        code, said, line, _saved = self._in_parts({"1/2": fine, "2/2": fine}, {"1/2": 0, "2/2": 0}, "part == '2/2'")
+        self.assertEqual(code, 1)
+        self.assertIn("part 2: None tests, DID NOT FINISH", said)
+        self.assertIn("DID NOT FINISH", line)
+
+    def test_jobs_are_asked_for_plainly(self):
+        from pathlib import Path
+
+        from bridgeforge.suite_jobs import default_jobs
+        from bridgeforge.test_guard import _parts_asked
+
+        self.assertEqual(_parts_asked(["--jobs"]), (default_jobs(), None))
+        self.assertEqual(_parts_asked(["--jobs", "3", "--timings", "t"]), (3, Path("t").resolve()))
+        self.assertIsNone(_parts_asked(["--", "x", "--jobs"]))
+        for wrong in (["--jobs", "0"], ["--jobs", "many"], ["--jobs", "2", "more"], ["--jobs", "--timings"]):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(main(wrong), 2, wrong)
+
     def test_the_runner_says_that_it_finished(self):
         import os
         from unittest import mock

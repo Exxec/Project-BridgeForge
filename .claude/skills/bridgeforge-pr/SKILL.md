@@ -68,12 +68,15 @@ tests that hold a limit (module size, silent handlers, duplicated functions, uns
 ```bash
 export JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-25.0.4.101-hotspot"
 export PATH="/c/Program Files/Eclipse Adoptium/jdk-25.0.4.101-hotspot/bin:$PATH"
-.venv/Scripts/python.exe -m bridgeforge.test_guard > <scratch>/suite-<item>.log 2>&1   # run in the background
+.venv/Scripts/python.exe -m bridgeforge.test_guard --jobs > <scratch>/suite-<item>.log 2>&1   # run in the background
 ```
 
+`--jobs [N]` runs the suite in N parts at once (half the cores by default; 10 minutes on Test1, not an hour or more), prints a line per
+part and what failed in it, and records one result for `--suite-line`.
+
 Plain `python` lacks psutil and PATH `java` is Java 8, so use the `.venv` interpreter and JDK 25. From another worktree,
-call the main checkout's `.venv/Scripts/python.exe` by its full path. Read the result from the log's `Ran N tests`,
-`OK (skipped=K)` and `Test hermeticity PASS` lines. (The `hermeticity FAIL` lines that appear inside test_guard's own
+call the main checkout's `.venv/Scripts/python.exe` by its full path. Read the result from `python -m
+bridgeforge.test_guard --suite-line` and the log's last `Test hermeticity PASS` line. (The `hermeticity FAIL` lines that appear inside test_guard's own
 self-tests are expected.)
 
 ### A change to a scanner check: the archive, old code against new
