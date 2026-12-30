@@ -255,12 +255,34 @@ def _earlier_differences(files: dict[str, dict], earlier_path: Path | None) -> l
     return problems
 
 
+def _narrowed(identity: dict, parts: list[str]) -> dict:
+    """The identity as if the snapshot held only `parts`: source labels, or folders below one (`Done/<Mod>`). How many files such a folder had is not recorded."""
+    labels = identity["source_labels"]
+    above = {part: next((label for label in labels if part == label or part.startswith(f"{label}/")), None) for part in parts}
+    if unknown := [part for part, label in above.items() if label is None or ".." in Path(part).parts]:
+        raise RestoreRefused(f"the snapshot holds no {', '.join(unknown)}")
+    counts, gone = identity.get("files"), identity.get("gone")
+
+    def below(part: str, files: list[str]) -> list[str]:
+        inside = part.removeprefix(str(above[part])).lstrip("/")
+        return [name.removeprefix(f"{inside}/") for name in files if not inside or name.startswith(f"{inside}/")]
+
+    return {**identity, "source_labels": parts, "gone_sources": [],
+            "files": {part: counts[part] for part in parts if part in counts} if isinstance(counts, dict) else counts,
+            "unlisted": [name for name in identity.get("unlisted") or [] if isinstance(name, str) and any(_under(name, [part]) for part in parts)],
+            "gone": {part: below(part, gone.get(above[part], [])) for part in parts} if gone is not None else None}
+
+
 def restore_check(snapshot: Path, destination: Path, *, source_root: Path | None = None, forbid: list[Path] | None = None,
-                  compare_to: Path | None = None, quiet: bool = False, with_deleted: bool = False) -> dict:
-    """`with_deleted` restores the files deleted at the source too: a wrong delete is one of the things a snapshot is for."""
+                  compare_to: Path | None = None, quiet: bool = False, with_deleted: bool = False, parts: list[str] | None = None) -> dict:
+    """`with_deleted` restores the files deleted at the source too: a wrong delete is one of the things a snapshot is for. `parts`: only these
+    (a rehearsal, 118.2), and the verdict RESTORED_PART says so."""
     snapshot = Path(snapshot).resolve()
     identity, identity_name = read_identity(snapshot)
     gone = _recorded_gone(identity, identity_name)
+    if parts is not None:
+        identity = _narrowed(identity, parts)
+        gone = _recorded_gone(identity, identity_name)
     left_out = {} if with_deleted else gone or {}
     forbidden = [Path(p) for p in (forbid or [])] + [p for p in DEFAULT_FORBIDDEN if p.exists()]
     root = Path(source_root) if source_root else (Path(identity["root"]) if identity.get("root") else None)
@@ -305,7 +327,7 @@ def restore_check(snapshot: Path, destination: Path, *, source_root: Path | None
     status = _status_check(target, required, root)
     count = sum(len(h) for h in files.values())
     complete = _completeness(identity, identity_name, files, gone or {}, with_deleted)
-    verdict = "FAIL" if problems or complete["problems"] or status["status"] != "PASS" else "RESTORED_INCOMPLETE" if complete["unlisted"] else "RESTORED_OFFLINE"
+    verdict = "FAIL" if problems or complete["problems"] or status["status"] != "PASS" else "RESTORED_INCOMPLETE" if complete["unlisted"] else "RESTORED_PART" if parts is not None else "RESTORED_OFFLINE"
     manifest = {
         "schema_version": MANIFEST_SCHEMA, "mode": "SNAPSHOT_RESTORE_CHECK", "tool_version": __version__,
         "snapshot": {"path": str(snapshot), "identity_file": identity_name, "identity_sha256": _sha256(snapshot / identity_name), "stamp": identity["stamp"],
