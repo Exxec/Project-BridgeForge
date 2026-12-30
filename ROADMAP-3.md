@@ -332,6 +332,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 114.2 (S) **Rediscover documentation tests monthly.** Trace Markdown reads during the full suite, including
   subprocesses, compare with tests/doc_tests.json and propose a reviewed update. Prove a new reader is selected
   on a documentation-only PR and a removed reader is flagged.
+  Built 2026-12-30: `tests/run_doc_readers.py` runs each test module by itself under an audit hook that also follows the Python programs it starts, and names a reader the list lacks (NEW) and a listed one that reads
+  nothing any more (GONE); `--write` puts the proposal in the file for review. A module that fails is not judged. The weekly workflow runs it in the first week of a month. Its first use found `test_shared_skills`, which reads the skills and was not in the list.
+  Tests: `test_run_doc_readers.py`.
   Status: OPEN
 - 114.3 (M) **Reduce the type error baseline.** Start with checkpoint, evidence and cross-project readers.
   The 2026-12-26 check counted 1,073 existing errors in 222 files. Track resolved errors by module, shrink the
@@ -342,6 +345,10 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in
   clean supported environments without the source checkout. Smoke-test startup, representative CLI or GUI flows,
   interchange and uninstall. Catch a missing packaged resource and retain the artifact digest and logs.
+  Built 2026-12-30 for BridgeForge: `tools/package_smoke.py` builds the wheel and the source package from a commit's own files, installs each in a new environment, imports every module, compares every packaged
+  file, scans an invented mod, sends its texts out and back, and uninstalls. Proved 2026-12-30: with the pattern for `scenarios/*.json` taken out of pyproject, both packages fail and name the three files.
+  The weekly workflow runs it on Windows and Ubuntu and keeps packages, logs and digests; the release steps of `bridgeforge-pr` name it.
+  Tests: `test_package_smoke.py`. Open: the same for the packages of the other projects.
   Status: OPEN
 - 115.2 (L) **Requalify on a new Starsector build.** Chain the API comparison, archive compatibility sweep,
   copied-save migration and representative live scenarios. Compare with 113, list affected consumers and
