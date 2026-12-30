@@ -227,7 +227,12 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   and compatibility reports. Dry-run dependencies and budgets. Resume an interrupted mixed queue without duplicate
   launches. Reconcile totals for reused evidence, approved repairs, live results, gaps, regressions and decisions
   against individual records. Keep stale or unavailable evidence out of passes.
-  Status: OPEN
+  First part built 2026-12-30: `live run-queue PLAN --write FILE --dry-run` starts nothing and says per run whether it would play, go on, is done or is skipped, which script or program is missing, that the rig has
+  played that id before, what would stop the queue (a pause, a put-back another queue owes, a rig in use, a full disk, a changed run) and what fits into the free hours at the longest time the plan allows. Going on
+  after an interruption, without a second launch, is 128.3. Tried on the two queues that wait since the pause: the last fleet battle does not fit into one night. Tests: `test_queue_preview.py`.
+  The other parts exist: `revalidate-plan` (95.11) plans an archive sweep against a new build, `morning-report` (129.7) gives the totals from the single records, and `requalify` keeps stale evidence out of passes. A genome
+  transplant or a battle of ship variants is a run like any other in this queue. Open: VoidSmith's variants, which need 110.1, and one real mixed night.
+  Status: OPEN (dry run in PR #463; still open: VoidSmith variants after 110.1, one real mixed night)
 - 110.8 (M) **Compare game APIs with RevenantLib.** Diff exported signatures across builds and use 111.1 to
   identify affected consumers. Run supported adapters against the build matrix. Demonstrate a removed method,
   an unchanged consumer and a missing build with distinct outcomes.

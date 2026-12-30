@@ -113,6 +113,8 @@ def add_parser(subcommands) -> None:
     queue.add_argument("--checks", type=int, default=12, metavar="N", help="looks at the computer before each run (default 12)")
     queue.add_argument("--every", type=float, default=300, metavar="SECONDS", help="at most this long between two looks (default 300)")
     queue.add_argument("--quiet", action="store_true", help="no progress lines")
+    queue.add_argument("--dry-run", action="store_true", help="start nothing: say what each run would do, which files are missing, what would stop the queue, and what fits into the free hours; exit 1 when "
+                       "something is wrong (ROADMAP-3 110.7)")
 
 
 def _free_hours(hours: str | None) -> int:
@@ -138,6 +140,12 @@ def _run_queue(args: argparse.Namespace) -> int:
             print(line, file=sys.stderr, flush=True)
 
     try:
+        if args.dry_run:
+            from bridgeforge.live.queue_preview import exit_code, preview, render
+
+            seen = preview(args.plan, args.write, record=args.record)
+            print(render(seen), end="")
+            return exit_code(seen)
         result = run_queue(args.plan, args.write, record=args.record, quiet=args.quiet, gate=lambda: wait(args.checks, args.every, say=say, queued=lambda: False))
     except (OSError, ValueError) as exc:
         print(f"bridgeforge: {args.plan}: {exc}", file=sys.stderr)

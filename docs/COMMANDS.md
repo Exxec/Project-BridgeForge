@@ -1201,6 +1201,7 @@ play live runs of any kind one after another, each behind the idle gate: exit 0 
 | `--checks` N | default 12 | looks at the computer before each run (default 12) |
 | `--every` SECONDS | default 300 | at most this long between two looks (default 300) |
 | `--quiet` | - | no progress lines |
+| `--dry-run` | - | start nothing: say what each run would do, which files are missing, what would stop the queue, and what fits into the free hours; exit 1 when something is wrong (ROADMAP-3 110.7) |
 
 ## roadmap-lint
 
