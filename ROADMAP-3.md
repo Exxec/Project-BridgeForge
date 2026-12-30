@@ -358,7 +358,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   `atomic_write_json` say they take and give, which cleared 73 more in files nobody touched. By hand: checkpoints, run and probe records, archives, the audit of `Done/`, cases, promotion, save
   and atlas commands. One fault came out: a bound probe or dependency without a readable `mod_info.json` ended in "NoneType is not subscriptable"
   (now `identified` names it); a scenario whose own mod has no id is refused there too. Still to do: 141 files with one to six errors each.
-  Status: PR #446 (300 errors left)
+  Status: OPEN (921 of the errors became 300 in #446; still open: the other 300)
 
 **115. Qualify packaged releases and new game builds.**
 - 115.1 (M) **Install and exercise release artifacts.** Weekly and before release, install candidate packages in
@@ -423,7 +423,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   that the snapshot lies on the data's own drive, as Test1's does, and lists what no program can put back. First real run of an earlier form: 1,532 files came back whole in 134 s beside a full test suite, so
   roughly 19 hours for all 776,289. Its review found that a file missing from an archive passed unseen; 20 findings, all repaired. Tests: `test_recovery_rehearsal.py`.
   Still open: its monthly start and the nightly 109 follow-ups (127.2, whose schedules the owner approves), and the pace on a quiet machine.
-  Status: PR #447 (its monthly start comes with 127.2)
+  Status: OPEN (built in #447; its monthly start comes with 127.2)
 
 **119. Share repository skills between Claude and Codex.** Owner 2026-12-26: "ok add to roadmap then begin implementing
 in recommended order." Start this tooling track with 119, 120 and 121 in that order. Keep the seven-project scope in 107
@@ -547,7 +547,7 @@ or failed case against the owning project's tools.
   shared stash or throw work away is named unless the words around it forbid it. A command that is taken away is kept in `tests/retired_commands.json`, so a text that still names it is found. The first run over
   18 files found nothing stale. Its review changed every real mention in them one at a time: options alone in a span, subcommands without a flag and names taken away had gone unseen; now they are seen.
   Examples are parsed, never run: whether a command works is 114.1's question. The `skill-maintainer` skill says when to use it. Tests: `test_skill_check.py`, which also holds this repository's own texts to it in CI.
-  Status: OPEN
+  Status: DONE 2026-12-30 (#449)
 - 126.2 (S) **Add suite-knowledge.** Connect the 116 index to session handoffs. Retrieve a verified solution
   with its scope and reject a stale match. Keep machine-private data local.
   Status: OPEN
