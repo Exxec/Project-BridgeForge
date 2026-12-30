@@ -18,6 +18,9 @@
       "docs/CHECKS.md",
       "docs/COMMANDS.md"
     ],
+    "test_failure_index": [
+      "docs/BUG_CLASSES.md"
+    ],
     "test_finding_stats": [
       "docs/BUG_CLASSES.md"
     ],
@@ -70,6 +73,7 @@
   "modules": [
     "test_bug_class_registry",
     "test_checks_index",
+    "test_failure_index",
     "test_finding_stats",
     "test_gene_trace",
     "test_lints_on_real_files",
