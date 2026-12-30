@@ -12,7 +12,8 @@ the producer (its pin). The command clones the projects and checks the record ag
 It finds imports, `-m` calls, workflow checkouts, installs from GitHub and pin files, and looks per direction whether any link is recorded: a second kind of use between
 the same two projects is not named. A format written again by hand on the other side shows none of these, so such an edge is known only because it is recorded here. With `--affected PROJECT` it lists who is downstream, directly and through others, and
 their tests, without a network. With `--changed-since COMMIT` (or `--changed PATH ...`) it follows the changed files instead and says which
-links they reach and why each other one is spared (`suite_impact.py`, 111.2). It changes nothing.
+links they reach and why each other one is spared (`suite_impact.py`, 111.2); `--run` also runs the reached tests in the clones against this
+checkout's code (`suite_impact_run.py`). It changes nothing.
 """
 from __future__ import annotations
 
@@ -118,7 +119,7 @@ def links_in_code(repo: str, folder: Path) -> dict[str, str]:
     return found
 
 
-def _first_other(ours: Path, theirs: Path) -> str | None:
+def first_other(ours: Path, theirs: Path) -> str | None:
     """The first file of the producer's folder that the copy lacks or holds with other bytes, or that only the copy has."""
     def files(root: Path) -> dict[str, Path]:
         return {path.relative_to(root).as_posix(): path for path in sorted(root.rglob("*")) if path.is_file()}
@@ -174,7 +175,7 @@ def pin_state(edge: Edge, producer: Path | None, consumer: Path, digest: str, bu
         return INACCESSIBLE, "the producer could not be read"
     if edge.pin == COMMIT:
         return commit_state(path.read_text(encoding="ascii", errors="replace").strip(), producer)
-    other = _first_other(producer / edge.produced[0], path)
+    other = first_other(producer / edge.produced[0], path)
     return (STALE, f"its copy is not the original: {other}") if other else (OK, "its copy equals the original")
 
 
@@ -313,6 +314,8 @@ def add_parser(subcommands) -> None:
     which.add_argument("--changed-since", metavar="COMMIT", help="which links the files changed in this checkout since COMMIT reach, with the tests to run, and why the others are spared")
     which.add_argument("--changed", nargs="+", metavar="PATH", help="the same for these files of --project")
     parser.add_argument("--project", type=project_name, help="whose files --changed names (default: BridgeForge)")
+    parser.add_argument("--run", action="store_true", help="with --changed-since: run the reached Python tests in fresh clones of those projects against this checkout's code; exit 1 when the change breaks one, "
+                        "2 when something it reaches could not be run or failed before too")
     parser.add_argument("--build", help="the game build to compare with (default: this machine's target)")
     parser.add_argument("--allow-unchecked", action="store_true", help="exit 0 when the only trouble is a project that could not be read (a CI job without access to the private ones)")
     parser.add_argument("--json", action="store_true")
@@ -322,8 +325,10 @@ def _run_changed(args: argparse.Namespace, here: Path) -> int:
     from .regress_changed import RegressChangedError, changed_paths
     from .suite_impact import impact, in_project
     from .suite_impact import render as render_impact
+    from .suite_impact_run import code_of, exit_code as ran_exit, render as render_ran, run
 
     start = args.project or BRIDGEFORGE
+    rows: list[dict] | None = None
     try:
         if args.changed is None and args.project:
             raise ValueError("--project goes with --changed; --changed-since reads this checkout")
@@ -334,11 +339,15 @@ def _run_changed(args: argparse.Namespace, here: Path) -> int:
                 own = folders.get(start)
                 changed = in_project(own, changed, tracked(own) if own is not None else [])
             result = impact(start, changed, folders, EDGES)
+            if args.run:
+                rows = run(result, folders, EDGES, here, lambda: code_of(here, args.changed_since, Path(folder).resolve() / "before"),
+                           say=lambda line: print(line, file=sys.stderr, flush=True))
+                result["ran"] = rows
     except (RegressChangedError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 2
-    print(json.dumps(result, indent=2) + "\n" if args.json else render_impact(result), end="")
-    return 0
+    print(json.dumps(result, indent=2) + "\n" if args.json else render_impact(result) + (f"\n{render_ran(rows)}" if rows else ""), end="")
+    return ran_exit(rows) if rows is not None else 0
 
 
 def run_cli(args: argparse.Namespace) -> int:
@@ -350,6 +359,9 @@ def run_cli(args: argparse.Namespace) -> int:
         print(json.dumps({"schema_version": 1, "project": args.affected, "affected": rows}, indent=2) + "\n" if args.json else render_affected(args.affected, rows), end="")
         return 0
     here = checkout_root()
+    if args.run and args.changed_since is None:
+        print("--run goes with --changed-since: only this checkout holds changed code to run", file=sys.stderr)
+        return 2
     if args.changed_since is not None or args.changed is not None:
         return _run_changed(args, here)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

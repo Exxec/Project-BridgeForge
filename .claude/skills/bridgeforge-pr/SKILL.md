@@ -74,6 +74,9 @@ export PATH="/c/Program Files/Eclipse Adoptium/jdk-25.0.4.101-hotspot/bin:$PATH"
 `--jobs [N]` runs the suite in N parts at once (half the cores by default; 10 minutes on Test1, not an hour or more), prints a line per
 part and what failed in it, and records one result for `--suite-line`.
 
+A change to code Salvor imports (`save/`, `live/`, `scan/`, the probe) or to the gene contract: `bridgeforge suite-graph --changed-since origin/main
+--run` runs the sister projects' tests it reaches against this checkout (about two minutes; 111.2).
+
 Plain `python` lacks psutil and PATH `java` is Java 8, so use the `.venv` interpreter and JDK 25. From another worktree,
 call the main checkout's `.venv/Scripts/python.exe` by its full path. Read the result from `python -m
 bridgeforge.test_guard --suite-line` and the log's last `Test hermeticity PASS` line. (The `hermeticity FAIL` lines that appear inside test_guard's own

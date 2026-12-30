@@ -306,8 +306,11 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   link (Salvor's save reader) and spare eleven. The proof asked for is `test_a_changed_fixture_reaches_an_indirect_consumer_and_not_an_unrelated_one`. Tests: `test_suite_impact.py`.
   Independent review, same day, fixed: it spared Salvor's build of the in-game probe (`-m bridgeforge build-probe-mod`, now a link of its own), a consumer that could not be
   read, the modules only Salvor's tests import, Go's writer of the coverage manifest, and any path not spelled as git spells it. With those links, area 6 reaches two, both in Salvor.
-  Open: running the selected tests in the other checkouts, binding evidence to the content it was made from so that only affected results lapse, propagation after a merge, and 108.5.
-  Status: OPEN (first part in #423; still open: running the selected tests in the other projects)
+  Second part built 2026-12-30: `suite-graph --changed-since COMMIT --run` runs the reached Python tests in the fresh clones with this checkout's code, uncommitted changes included, in place of the pinned one. A test that
+  fails is run again with the code of COMMIT, so what failed before is not blamed on the change. A copy or pin equal to ours is SAME; Java tests, a changed copy and formats written by hand on the other side are NOT_RUN with the
+  reason, never a pass. Exit 1: the change breaks a test; 2: something it reaches could not be run. Real trial over 40 commits (952 files): 33 tests of Salvor and the contract tests of SPW and RevenantLib pass. Tests: `test_suite_impact_run.py`.
+  Open: binding evidence to the content it was made from so that only affected results lapse, propagation after a merge, and 108.5.
+  Status: OPEN (first part in #423, running the reached tests in PR #NNN; still open: evidence that lapses by content, propagation after a merge)
 
 **112. Isolate reproducible failures.** Use 108.4 replay inputs and a qualified 113 baseline.
 - 112.1 (M) **Bisect regressions across revisions.** Hold the other projects and inputs fixed. Recheck both endpoints
