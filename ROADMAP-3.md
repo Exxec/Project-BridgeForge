@@ -118,8 +118,12 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   median plus four spreads, at least a fifth above it); repeated work is always a fault. Real mods are measured on a fixed copy made once (`--make-corpus`), never on `Done/`.
   `probe-group regress --changed-since` already chose by changed code and compared with the last verdict; it now also gives the reason for
   every workspace it leaves out. Tests: `test_run_cost.py`, `test_regress_changed.py`.
-  Open: the fixed copy, its first history and a weekly start on this machine, then the overnight rerun.
-  Status: OPEN (first part in #423; still open: the fixed copy of real mods, its first history, the weekly start, the overnight rerun)
+  Measured 2026-12-30 on Test1: a fixed copy of 24 archived mods (12 per command) outside `Done/`, six rounds, which is enough history to judge the next one.
+  `done-audit`: 23.3 s from nothing, 14.4 s after a stop half-way, 325 MB. `finding-stats`: 25.4 s, 23.7 s, 366 MB (medians). No mod was done twice.
+  The limits are a fifth above that (memory of `finding-stats`: a quarter). Tests of other work ran beside the first rounds, so the first limits may be a little wide.
+  Resuming `finding-stats` saves almost nothing on so few mods.
+  Open: a weekly start on this machine, then the overnight rerun.
+  Status: OPEN (first part in #423, first history in #463; still open: the weekly start, the overnight rerun)
 - 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
   hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data
   before sharing a report.
@@ -227,7 +231,12 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   and compatibility reports. Dry-run dependencies and budgets. Resume an interrupted mixed queue without duplicate
   launches. Reconcile totals for reused evidence, approved repairs, live results, gaps, regressions and decisions
   against individual records. Keep stale or unavailable evidence out of passes.
-  Status: OPEN
+  First part built 2026-12-30: `live run-queue PLAN --write FILE --dry-run` starts nothing and says per run whether it would play, go on, is done or is skipped, which script or program is missing, that the rig has
+  played that id before, what would stop the queue (a pause, a put-back another queue owes, a rig in use, a full disk, a changed run) and what fits into the free hours at the longest time the plan allows. Going on
+  after an interruption, without a second launch, is 128.3. Tried on the two queues that wait since the pause: the last fleet battle does not fit into one night. Tests: `test_queue_preview.py`.
+  The other parts exist: `revalidate-plan` (95.11) plans an archive sweep against a new build, `morning-report` (129.7) gives the totals from the single records, and `requalify` keeps stale evidence out of passes. A genome
+  transplant or a battle of ship variants is a run like any other in this queue. Open: VoidSmith's variants, which need 110.1, and one real mixed night.
+  Status: OPEN (dry run in PR #463; still open: VoidSmith variants after 110.1, one real mixed night)
 - 110.8 (M) **Compare game APIs with RevenantLib.** Diff exported signatures across builds and use 111.1 to
   identify affected consumers. Run supported adapters against the build matrix. Demonstrate a removed method,
   an unchanged consumer and a missing build with distinct outcomes.
@@ -1498,7 +1507,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   systems and weapons their base mod defines. The rig whose core is the given one now comes first, `_rig` after it. Rerun on the 461 archives: 145 findings in 12 mods are gone (62 hull styles, 55 engine styles,
   28 weapons, systems and ids), and one is new and real: Bingus Sustem declares IndEvo 4.1.b where the RC10 rig has 5.1.d, so the launcher would switch it off (RC8-23); its passing run did not show that, since runs start the game directly. A lookup the scan calls SAFE because the mod null-checks it no longer keeps an archive from CLEAN (17 of the owner's revivals).
   `campaign-spawn-registration-disabled` leaves out the commented-out pirate spawns the game's own `SectorGen.java` has (line 161 on RC10); Adjusted Sector starts from a copy of it. Tests: `test_queue_rig.py`, `test_scanner.py`, `test_done_audit.py`.
-  Status: PR #462
+  Status: DONE 2026-12-30 (#462)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
