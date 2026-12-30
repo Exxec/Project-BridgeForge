@@ -502,7 +502,7 @@ def campaign_checks_observed(text: str) -> bool:
     return False
 
 
-def _milestones(log: Path, mods_dir: Path | None) -> dict[str, bool]:
+def milestones_of(log: Path, mods_dir: Path | None) -> dict[str, bool]:
     from .log_triage import triage_log
 
     triage = triage_log(log, mods_dir=mods_dir) if mods_dir is not None else triage_log(log)
@@ -542,7 +542,7 @@ def evaluate_run(rig: Path, manifest: dict | None, log: Path, *, member_verdicts
             problems.append("the run log is empty")
         if stat.st_mtime + EPOCH_SLACK_SECONDS < float(manifest.get("created_epoch") or 0):
             problems.append("the log is older than the manifest: not written by this run")
-        milestones = _milestones(log, mods_dir)
+        milestones = milestones_of(log, mods_dir)
         fingerprint = parse_fingerprint(log.read_text(encoding="utf-8", errors="replace"))
         echo, echo_problem = echo_state(log.read_text(encoding="utf-8", errors="replace"), manifest["manifest_id"])
         if echo_problem:
