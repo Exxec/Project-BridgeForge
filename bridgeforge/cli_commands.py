@@ -57,6 +57,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "suite_session": ("suite-start", "suite-finish"),
     "machine_ready": ("machine-ready",),
     "failure_index": ("failures",),
+    "knowledge": ("knowledge",),
     "suite_skills": ("suite-skills",),
     "skill_check": ("skill-check",),
     "maintenance": ("maintenance",),
