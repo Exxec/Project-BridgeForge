@@ -83,7 +83,8 @@ def _inside(path: Path, root: Path) -> bool:
 def check_deletable(path: Path | str, allowed_roots: Iterable[Path | str]) -> Path:
     """The resolved path if it may be deleted: strictly inside one allowed root (never a root itself), and, when it is itself a link,
     pointing at a place that is also inside that root. Raises UnsafePathError otherwise."""
-    roots = [_resolved(r) for r in allowed_roots]
+    given = list(allowed_roots)
+    roots = [_resolved(r) for r in given]
     if not roots:
         raise UnsafePathError("no allowed roots were given")
     raw = Path(path).expanduser()
@@ -94,7 +95,8 @@ def check_deletable(path: Path | str, allowed_roots: Iterable[Path | str]) -> Pa
     # The path as written must itself be inside a root (a link inside the root is fine to remove as a link), and so must
     # where it leads: removing a tree through a junction deletes the target's files.
     lexical = Path(os.path.abspath(raw))
-    if not any(_inside(lexical, root) or _inside(lexical, Path(os.path.abspath(root))) for root in roots):
+    as_written = [Path(os.path.abspath(Path(r).expanduser())) for r in given]  # a root may itself be reached through a link
+    if not any(_inside(lexical, root) for root in (*roots, *as_written)):
         raise UnsafePathError(f"{lexical} is outside the allowed roots: {', '.join(str(r) for r in roots)}")
     if not any(_inside(target, root) for root in roots):
         raise UnsafePathError(f"{lexical} leads to {target}, which is outside the allowed roots (a link out of them)")
@@ -102,18 +104,7 @@ def check_deletable(path: Path | str, allowed_roots: Iterable[Path | str]) -> Pa
 
 
 def _is_link(path: Path) -> bool:
-    if path.is_symlink():
-        return True
-    is_junction = getattr(path, "is_junction", None)
-    if is_junction is not None:
-        return bool(is_junction())
-    # Path.is_junction is Python 3.12+; on 3.10/3.11 a Windows junction is a reparse point that is not a symlink (Windows CI on 3.10
-    # and 3.11 treated the rig's junction as a folder and refused it, 2026-10-13).
-    try:
-        attributes = getattr(os.lstat(path), "st_file_attributes", 0)
-    except OSError:
-        return False
-    return bool(attributes & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
+    return path.is_symlink() or path.is_junction()  # a Windows junction is no symlink
 
 
 def safe_unlink(path: Path | str, allowed_roots: Iterable[Path | str], missing_ok: bool = True) -> bool:

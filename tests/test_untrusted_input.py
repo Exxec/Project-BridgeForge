@@ -14,7 +14,7 @@ from bridgeforge.atlas import atlas
 from bridgeforge.bytecode.java_toolchain import find_jdk
 from bridgeforge.atlas.atlas_classfile import ClassFormatError, parse_class
 from bridgeforge.scan import scan_classfile
-from bridgeforge.zipsafe import ZipEntryTooLarge, entry_sha256, read_limited
+from bridgeforge.zipsafe import ZipEntryTooLarge, entry_sha256, is_signature_file, read_limited
 from tests.support import resolved_temp_dir
 from tests.test_atlas import build, make_mod, make_vanilla, temp_root
 
@@ -44,6 +44,17 @@ class ZipSafeTests(unittest.TestCase):
         # zipfile itself stops reading at the declared size, so the lie ends as a CRC error; either way nothing beyond the limit is returned.
         with self.assertRaises((ZipEntryTooLarge, zipfile.BadZipFile)):
             read_limited(archive, info, max_bytes=100)
+
+    def test_the_limit_itself_is_allowed_and_a_lie_beyond_it_is_refused(self) -> None:
+        self.assertEqual(read_limited(_zip({"a": b"x" * 100}), "a", max_bytes=100), b"x" * 100)
+        archive = _zip({"a": b"x"})
+        with mock.patch.object(archive, "open", lambda info: io.BytesIO(b"x" * 101)), self.assertRaisesRegex(ZipEntryTooLarge, "holds more than the 100 bytes"):
+            read_limited(archive, "a", max_bytes=100)
+
+    def test_only_a_jars_signature_is_one(self) -> None:
+        for name, answer in (("META-INF/MOD.SF", True), ("META-INF/mod.rsa", True), ("META-INF/MANIFEST.MF", False), ("META-INF/a/MOD.SF", False), ("data/MOD.SF", False)):
+            with self.subTest(name):
+                self.assertIs(is_signature_file(name), answer)
 
     def test_a_bad_crc_is_still_an_error(self) -> None:
         archive = _zip({"a.txt": b"hello world"})

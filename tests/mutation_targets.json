@@ -17,6 +17,14 @@
     "bridgeforge/failure_index.py:_test_at:400 -> 401:said = done.stderr.strip()[-400:]:1": "how much of the output is quoted; nothing depends on the exact length",
     "bridgeforge/live/run_queue.py:<module>:10 -> 11:LOCK_TRIES = 10:1": "one try more for a lock that is held for an instant",
     "bridgeforge/live/run_queue.py:_only_queue:1 -> 2:for left in range(LOCK_TRIES - 1, -1, -1): # `queue_at_work` takes the lock for an instant to ask:1": "one try fewer for a lock that is held for an instant",
-    "bridgeforge/live/run_queue.py:_only_queue:1 -> 2:for left in range(LOCK_TRIES - 1, -1, -1): # `queue_at_work` takes the lock for an instant to ask:2": "the round with 0 left has raised before there is one with -1"
+    "bridgeforge/live/run_queue.py:_only_queue:1 -> 2:for left in range(LOCK_TRIES - 1, -1, -1): # `queue_at_work` takes the lock for an instant to ask:2": "the round with 0 left has raised before there is one with -1",
+    "bridgeforge/zipsafe.py:<module>:1024 -> 1025:MAX_CLASS_BYTES = 32 * 1024 * 1024 # a compiled class is a few hundred KB at most:2": "a round limit far above what a real mod holds; nothing depends on its exact value",
+    "bridgeforge/zipsafe.py:<module>:1024 -> 1025:MAX_ENTRY_BYTES = 200 * 1024 * 1024 # any resource a real mod ships is far below this:2": "a round limit far above what a real mod holds; nothing depends on its exact value",
+    "bridgeforge/zipsafe.py:<module>:20 -> 21:def entry_sha256(archive: zipfile.ZipFile, member: str | zipfile.ZipInfo, chunk_bytes: int = 1 << 20) -> str::1": "the size of one step of reading; the hash is the same",
+    "bridgeforge/zipsafe.py:<module>:1024 -> 1025:MAX_CLASS_BYTES = 32 * 1024 * 1024 # a compiled class is a few hundred KB at most:1": "a round limit far above what a real mod holds; nothing depends on its exact value",
+    "bridgeforge/zipsafe.py:<module>:200 -> 201:MAX_ENTRY_BYTES = 200 * 1024 * 1024 # any resource a real mod ships is far below this:1": "a round limit far above what a real mod holds; nothing depends on its exact value",
+    "bridgeforge/zipsafe.py:<module>:1 -> 2:def entry_sha256(archive: zipfile.ZipFile, member: str | zipfile.ZipInfo, chunk_bytes: int = 1 << 20) -> str::1": "the size of one step of reading; the hash is the same",
+    "bridgeforge/zipsafe.py:<module>:32 -> 33:MAX_CLASS_BYTES = 32 * 1024 * 1024 # a compiled class is a few hundred KB at most:1": "a round limit far above what a real mod holds; nothing depends on its exact value",
+    "bridgeforge/zipsafe.py:<module>:1024 -> 1025:MAX_ENTRY_BYTES = 200 * 1024 * 1024 # any resource a real mod ships is far below this:1": "a round limit far above what a real mod holds; nothing depends on its exact value"
   }
 }
