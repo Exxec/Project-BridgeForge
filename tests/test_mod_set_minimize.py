@@ -203,6 +203,15 @@ class CommandTests(unittest.TestCase):
         self.assertEqual((code, said, len(starts)), (2, "", 3))
         self.assertIn("changed during the search: stamps; ask again", errors)
 
+    def test_a_log_a_mod_writes_at_every_start_is_no_change_of_it(self) -> None:
+        def boot(mods: set[str]) -> dict:
+            log = self.mods / "folder beta" / "logs" / "agent.log"
+            _write(log, (log.read_text(encoding="utf-8") if log.is_file() else "") + "started\n")
+            _write(log.with_name("agent.log.1"), "older")
+            return {"status": "FAIL", "reason": "", "triage": {"fatal": [{"message": "Duplicate hull"}]}} if "beta" in mods else {"status": "PASS", "reason": "", "triage": {"fatal": []}}
+        code, said, errors = self._boots(boot)
+        self.assertEqual((code, said.split(":")[0].split(",")[0]), (0, "MINIMAL"), errors)
+
     def test_an_earlier_answer_is_seen_again_before_the_set_is_called_minimal(self) -> None:
         _write(self.root / "pair", "alpha delta")  # a file the command does not name
         _write(self.root / "check.py", "import json, sys\nfrom pathlib import Path\nmods = set(json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))['enabledMods'])\n"
