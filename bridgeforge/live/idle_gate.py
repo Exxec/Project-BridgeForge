@@ -32,6 +32,7 @@ SKIP_QUIET_SECONDS = 15
 HOLD_POLL_SECONDS = 10
 SHORT_POLL_SECONDS = 20
 HOLD_NAME, SKIP_NAME = "live-hold", "live-skip-idle"
+JOB_FOLDER = "maintenance-job"
 GAME_PROGRAMS = ("java.exe", "javaw.exe", "starsector.exe")
 READY, NOT_IDLE, PAUSED = 0, 3, 4
 TICK_WRAP = 2 ** 32
@@ -141,6 +142,20 @@ def queue_at_work() -> bool:
         return True
 
 
+def job_at_work() -> bool:
+    """A job of `bridgeforge maintenance` has the machine for itself: it reads or copies whole mods and touches no key."""
+    from bridgeforge.portfolio import output_lease
+
+    folder = machine_dir() / JOB_FOLDER
+    if not folder.is_dir():
+        return False
+    try:
+        with output_lease(folder):
+            return False
+    except ValueError:
+        return True
+
+
 def set_marker(name: str, on: bool, *, folder: Path | None = None) -> None:
     """Put or take away `live-hold` or `live-skip-idle`."""
     path = (folder if folder is not None else machine_dir()) / name
@@ -160,7 +175,7 @@ def _wait_for_hold(hold: Path, paused: Callable[[], str | None], sleep: Callable
 
 def wait(checks: int, every: float, *, folder: Path | None = None, now: Callable[[], datetime] = datetime.now,
          quiet: Callable[[], float | None] = quiet_seconds, running: Callable[[], bool] = game_running, queued: Callable[[], bool] = queue_at_work,
-         paused: Callable[[], str | None] = refusal, sleep: Callable[[float], None] = time.sleep, say: Callable[[str], None] = print) -> int:
+         paused: Callable[[], str | None] = refusal, at_a_job: Callable[[], bool] = job_at_work, sleep: Callable[[float], None] = time.sleep, say: Callable[[str], None] = print) -> int:
     """READY, NOT_IDLE or PAUSED. It waits as long as `checks` looks `every` seconds apart take, and looks more often when less quiet
     is needed. Everything is read again at each look, so a pause, a hold or new hours count at once."""
     folder = folder if folder is not None else machine_dir()
@@ -170,7 +185,7 @@ def wait(checks: int, every: float, *, folder: Path | None = None, now: Callable
         window, problem = read_hours(state=folder)
         if problem:
             say(f"WARN {problem}")
-        busy, idle, stopped = queued() or running(), quiet(), paused()  # the list of programs can take a while: who is here is asked after it
+        busy, idle, stopped = queued() or at_a_job() or running(), quiet(), paused()  # the list of programs can take a while: who is here is asked after it
         if stopped:
             say(stopped)
             return PAUSED
@@ -178,7 +193,7 @@ def wait(checks: int, every: float, *, folder: Path | None = None, now: Callable
             skip_file.unlink(missing_ok=True)  # with no game running, that input is a person
             say("the computer is in use again: the usual wait is back")
         needed = needed_seconds(now(), window, skip_file.exists())
-        say(f"{now():%H:%M:%S} quiet for {'?' if idle is None else round(idle)} of {needed} s{', a game, Java or a run queue is at work' if busy else ''}")
+        say(f"{now():%H:%M:%S} quiet for {'?' if idle is None else round(idle)} of {needed} s{', a game, Java, a run queue or a maintenance job is at work' if busy else ''}")
         if idle is not None and idle >= needed and not busy:
             return READY
         if left <= 0:

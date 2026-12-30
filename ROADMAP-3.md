@@ -553,10 +553,11 @@ or failed case against the owning project's tools.
 - 127.2 (M) **Coordinate periodic jobs.** Combine nightly investigations, weekly worktree, skill, dependency and
   mutation audits, and monthly recovery, coverage and architecture reviews with 108 and 118. Dry-run the calendar,
   check resource conflicts and produce one health report. Enable only approved schedules.
-  Built 2026-12-30: `bridgeforge maintenance` holds the calendar: 14 jobs, each one a command that only looks. It shows what is approved, due and in the way, and the days ahead with the minutes that want the
+  Built 2026-12-30: `bridgeforge maintenance` holds the calendar: 14 jobs, each one a command that looks and repairs nothing (`writes` says what one leaves behind). It shows what is approved, due and in the way, and the days ahead with the minutes that want the
   machine for themselves against the free hours. `run` does the approved ones that are due, one runner at a time; `report` puts the newest result of each on one page. An approval keeps the owner's words and
   holds for that very command and rhythm. A job that wants the machine for itself does not start beside a game, a live queue, a pause or a full disk. Dependencies, mutants, coverage and the reversed suite
-  run weekly at GitHub already; the `github` job sees them. **No job is approved and no schedule is set up: that is the owner's to say.** Tests: `test_maintenance.py`.
+  run weekly at GitHub already; the `github` job sees them. Its review found that most of the called commands end with 0 also when they found something, so the calendar would have said
+  NOTHING FOUND; now each job names what its codes and its output mean, and one whose command cannot say is shown to be read. **No job is approved and no schedule is set up: that is the owner's to say.** Tests: `test_maintenance.py`.
   Status: OPEN
 
 **128. Suggestions the owner approved on 2026-12-29.** Asked for "roadmap additions, skills, automation, enhancements" for every project except Exotica; of fifteen
