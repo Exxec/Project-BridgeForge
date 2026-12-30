@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "e6a3ac57eca3bd006d7e509a11615dd7a3d44e19",
+  "date": "2026-12-30",
+  "by": "review of 122.1",
+  "scope": [
+    "bridgeforge/roadmap_next.py",
+    "tests/test_roadmap_next.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "contract_hunt.py, contract_check.py and suite_review.py were read only where 7d872e91 changed them, and not run."
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "K1",
+      "fault": "an item is offered whose work lies in a branch without a worktree",
+      "case": "feat/120-suite-session, pushed on 2026-12-26",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_work_in_a_branch_without_a_folder_is_under_way",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "K1",
+      "fault": "a worktree git cannot read loses its item, which is then offered",
+      "case": "a broken .git pointer",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_a_tree_that_cannot_be_looked_at_keeps_its_item",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "K4",
+      "fault": "what the whole item's text says of order and approval is not read",
+      "case": "110's intro: subject to owner approval",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_names_and_gates_wherever_they_are_said",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "K1",
+      "fault": "without a remote branch committed work is not seen",
+      "case": "origin removed",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_without_a_known_main_branch_it_gives_no_answer",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "K1",
+      "fault": "the main checkout is passed over without a word",
+      "case": "work in the main checkout",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_the_main_checkout_counts_and_its_loose_files_are_said_to_be_unseen",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "K1",
+      "fault": "taking a whole item leaves its parts free",
+      "case": "worktree take 201",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_a_whole_item_takes_its_parts",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "other",
+      "fault": "ranges of ids, wrapped lines and the Status note are not read for names and gates",
+      "case": "Uses 201.2-201.4",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_names_and_gates_wherever_they_are_said",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "other",
+      "fault": "a new test of a worktree is left out of the test command",
+      "case": "only tests/test_new.py changed",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_the_command",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "K1",
+      "fault": "an old checkout offers what the main branch has finished",
+      "case": "DONE in origin/main, OPEN here",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_what_the_main_branch_has_finished_is_not_offered",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "other",
+      "fault": "a git that does not end is a traceback",
+      "case": "a timeout of git worktree list",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_a_git_that_does_not_end_is_no_traceback",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/contract_check.py",
+      "kind": "other",
+      "fault": "the same in contract-check --remember, after the check itself passed",
+      "case": "a timeout of git status",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; read; the except names subprocess.SubprocessError",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "other",
+      "fault": "ITEM --json gives every item",
+      "case": "roadmap-next 201.4 --json",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; test_roadmap_next: test_the_command",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "K4",
+      "fault": "UNDER WAY hides that an item waits for the owner or a live run",
+      "case": "a NEEDS-LIVE item with a worktree",
+      "status": "FIXED",
+      "evidence": "b91fc7e9; its state stands beside it in the line",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/roadmap_next.py",
+      "kind": "other",
+      "fault": "two branches built on the same unmerged branch are said to clash over its files",
+      "case": "two worktrees on one stack",
+      "status": "LEFT",
+      "evidence": "one overlap too many costs a look; which branch a shared change belongs to is not in git",
+      "settled": "2026-12-30"
+    }
+  ]
+}
