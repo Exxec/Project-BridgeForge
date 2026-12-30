@@ -16,7 +16,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -268,11 +267,16 @@ def _clone_lines(unread: list[str]) -> list[str]:
     return [f"Clones, as last fetched: {', '.join(away) or 'all current'}{'; not here: ' + ', '.join(repo.partition('/')[2] for repo in found['missing']) if found['missing'] else ''} (`suite-sync --fetch`)"]
 
 
-def _machine_lines(state: Path) -> list[str]:
+def _machine_lines(repo: Path, home: Path, unread: list[str]) -> list[str]:
     import psutil
 
-    place = next(folder for folder in (state, *state.parents) if folder.is_dir())
-    return [f"This machine: {os.cpu_count()} processors, {psutil.cpu_percent(0.5):.0f}% busy; {psutil.virtual_memory().available / 2**30:.0f} GB memory and {shutil.disk_usage(place).free / 2**30:.0f} GB disk free"]
+    from .live.pause import machine_dir
+    from .machine_ready import free_gb, look
+
+    found = look(repo, home, machine_dir(), trees=False)
+    unread += found.pop("unread")
+    return [f"This machine: {os.cpu_count()} processors, {psutil.cpu_percent(0.5):.0f}% busy; {psutil.virtual_memory().available / 2**30:.0f} GB memory and {free_gb(home):.0f} GB disk free",
+            *(f"  {part}: {text}" for part, texts in found.items() for text in texts)]
 
 
 def _github_lines(repo: Path) -> list[str]:
@@ -287,7 +291,7 @@ def start(repo: Path, home: Path, github: bool = False) -> tuple[list[str], list
     unread: list[str] = []
     parts: list[tuple[str, Callable[[], list[str]]]] = [
         ("the handoff", lambda: _handoff_lines(repo, home / STATE_DIR_NAME, unread)), ("the roadmap", lambda: _roadmap_lines(repo, unread)), ("the owner's questions", lambda: _owner_lines(repo, home)),
-        ("the live runs", lambda: _live_lines()), ("the clones", lambda: _clone_lines(unread)), ("the machine", lambda: _machine_lines(home))]
+        ("the live runs", lambda: _live_lines()), ("the clones", lambda: _clone_lines(unread)), ("the machine", lambda: _machine_lines(repo, home, unread))]
     if github:
         parts.append(("GitHub", lambda: _github_lines(repo)))
     for name, read in parts:

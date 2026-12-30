@@ -364,6 +364,9 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
 - 118.1 (M) **Check workstation readiness.** Before long jobs and in weekly health reports, detect abandoned jobs,
   stale worktrees, low disk space and broken rigs. Check ownership and activity before proposing cleanup. Protect
   dirty trees and active sessions. Test low-space refusal and recovery without deleting user work.
+  Built 2026-12-30: `bridgeforge machine-ready` names a nearly full disk, a queue that ended with work left or a rig not put back, a hold nobody took away, programs whose starter ended, rigs that are held or
+  broken, and worktrees that can go; it changes nothing. `live run-queue` stops before a run on a nearly full disk and goes on with the same command, `test_guard --jobs` refuses there. `suite-start` and
+  `morning-report` show what it finds. The weekly check on GitHub (`suite-health`) cannot see this machine, so the morning page is its place. Tests: `test_machine_ready.py`.
   Status: OPEN
 - 118.2 (M) **Rehearse recovery monthly.** Review dependency drift and coverage discovery, restore a snapshot in
   isolation and resume an interrupted queue. Verify no duplicated launches or missing records. Report recovery

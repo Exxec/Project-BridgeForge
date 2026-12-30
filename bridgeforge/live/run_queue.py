@@ -16,8 +16,8 @@ script written for each evening, and each script judged, waited and cleaned up i
 - `put_back` runs after the command whatever its result, but never under a game that is still open;
 - `when_passed` (record, archive) runs only after a pass, only once the rig is put back, and only with `--record`: that option is the
   owner's word for the queue, and a comparison or diagnosis simply names no such command (a `DIAG-` run that names one is refused);
-- a pause, a computer in use, a person at the keys during a run (LIVE_INTERRUPTED) or a rig that could not be put back stops the
-  whole queue. The same command goes on from there, and first does what was still owed. A run that failed is not played again (never
+- a pause, a computer in use, a person at the keys during a run (LIVE_INTERRUPTED), a disk that is nearly full (118.1) or a rig that
+  could not be put back stops the whole queue. The same command goes on from there, and first does what was still owed. A run that failed is not played again (never
   re-run a failed run blind): give it a new id.
 
 A run that was cut off leaves the rig marked as its own (`run_manifest`), and every later install would be refused: the queue gives the
@@ -31,6 +31,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -41,6 +42,7 @@ from bridgeforge.agent_command import _Family, kill_tree
 from bridgeforge.live import idle_gate
 from bridgeforge.live.interruption import VERDICT as INTERRUPTED
 from bridgeforge.live.pause import machine_dir
+from bridgeforge.machine_ready import low_space
 from bridgeforge.probe.strict_exit import NEEDS_PERSON_EXIT
 from bridgeforge.progress import Checkpoint, report
 from bridgeforge.run_manifest import ManifestError, release_run, rig_owner
@@ -279,7 +281,7 @@ class _Queue:
             if stop:
                 return row, stop
         if row is None or row["step"] == _Step.AGAIN:
-            problem = self.rig_problem(False)
+            problem = self.rig_problem(False) or low_space([self.out, self.rig, Path(tempfile.gettempdir())])
             if problem:
                 return row, problem
             before = f"played again ({row['detail']})" if row else ""

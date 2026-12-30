@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 
+from bridgeforge.machine_ready import low_space
 from bridgeforge.suite_jobs import FINISHED_ENV, default_jobs, run_in_parts
 
 RESULT_FILE = Path("bridgeforge-state") / "last-suite.json"
@@ -226,6 +227,10 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         print(f"Environment incomplete: {sys.executable} has no {', '.join(missing)}. The suite was not run and the last recorded result is "
               "kept; install it (`uv sync`) or use the project's .venv.", file=sys.stderr)
+        return 2
+    full = low_space([repo, Path(tempfile.gettempdir())]) if parts else None
+    if full:
+        print(f"test_guard: {full}. The suite was not run and the last recorded result is kept.", file=sys.stderr)
         return 2
     before = snapshot(repo)
     counts: dict | None = None

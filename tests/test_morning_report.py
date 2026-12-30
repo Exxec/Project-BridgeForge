@@ -271,7 +271,7 @@ class PageTests(unittest.TestCase):
             night, page = _Night(root), root / "page.md"
             words = ["morning-report", "--offline", "--rig", str(night.rig), "--queue", str(night.queue), "--done", str(night.done), "--write", str(page)]
             with mock.patch.object(morning_report, "machine_dir", return_value=night.state), mock.patch.object(idle_gate, "machine_dir", return_value=night.state), \
-                    contextlib.redirect_stdout(io.StringIO()) as said:
+                    mock.patch.object(morning_report, "_left_behind", return_value=[]), contextlib.redirect_stdout(io.StringIO()) as said:
                 quiet = main(words)
                 _write(night.rig / "logs" / "X.manifest.json", "{}")
                 loud = main(words)

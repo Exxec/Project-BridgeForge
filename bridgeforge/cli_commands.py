@@ -54,6 +54,7 @@ COMMAND_MODULES: dict[str, tuple[str, ...]] = {
     "roadmap_next": ("roadmap-next",),
     "suite_sync": ("suite-sync",),
     "suite_session": ("suite-start", "suite-finish"),
+    "machine_ready": ("machine-ready",),
     "suite_skills": ("suite-skills",),
     "cmd_battle_scenario": ("battle-scenario",),
     "probe.revalidate_plan": ("revalidate-plan",),
