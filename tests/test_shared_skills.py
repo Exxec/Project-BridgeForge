@@ -1,7 +1,6 @@
 """One source per skill, an entry for Codex beside it, and what each project and machine offers (ROADMAP-3 119)."""
 import contextlib
 import io
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -19,8 +18,7 @@ class SkillTests(unittest.TestCase):
         self.assertEqual(sync(Path(__file__).resolve().parents[1]), [])
 
     def test_drift_and_conflict(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+        with resolved_temp_dir() as root:
             source = root / ".claude/skills/sample/SKILL.md"
             source.parent.mkdir(parents=True)
             source.write_text('---\nname: sample\ndescription: "Test: sync"\n---\nUse scripts/demo.py.')
