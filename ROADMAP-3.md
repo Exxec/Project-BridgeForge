@@ -537,6 +537,10 @@ or failed case against the owning project's tools.
   Status: OPEN
 - 125.4 (M) **Add release-manager.** Assemble notes, packages, installation proofs and publication previews using
   115. Reject a mismatched artifact and keep publication and tagging subject to authorization.
+  Built 2026-12-30: `tools/release_preview.py V --packages FOLDER` takes what `package_smoke.py --keep` left and says whether this commit is ready as version V: committed, in main, one version in all three
+  files, notes with a day, no fragment and no tag there, and the very packages that were tried (commit, names, SHA-256); with `--github` also the tag and the checks of the commit there. When every line is OK it
+  prints the commands that would tag and publish; it runs none. Skill `release-manager`. Proved: a ready version and twenty-one refusals, among them a changed, an older and an untried package.
+  Tests: `test_release_preview.py`. The other projects' packages come with 115.1.
   Status: OPEN
 
 **126. Maintain skills and verified knowledge.**
