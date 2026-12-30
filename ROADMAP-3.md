@@ -1479,7 +1479,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   same run (same manifest) and what was observed of it. For the records already written, `evidence-audit` lets the run's manifest decide when the mod's own line is BOUND to that very manifest: it must name the mod, with
   these files. Real data after the fix: 267 of 292 mods RC10 touches have a passing run of today's files, 0 failed, 2 changed since (Erexeus 1.3.0, Nightcross Armory 2.2.0), 23 without a run, nearly all copies of
   other people's current mods. Tests: `test_requalify.py`, `test_live_trust.py`, `test_evidence_audit.py`.
-  Status: PR #NNN
+  Status: PR #459
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
