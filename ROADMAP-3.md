@@ -7163,9 +7163,11 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     save made before the rename. It needed one fix here: a name registered with `Class.forName("...")`, as the generated plugin does, was
     known as registered but not for which class. A class name that is not a plain text there stays unknown, and a name registered for two
     classes is marked (`twice_registered`); both came from an independent review (#469). Tried on a rig save holding one LunaLib class: PASS against the renamed copy, FAIL against
-    the original. *Limit found:* a mod whose plugin class is final (every plain Kotlin class, LunaLib's too) is refused, since the generated
-    plugin extends it; the trial's scratch copy had it opened by hand. Pilot P3's save after a forced rename still needs a load in the game.
-  - *Tests:* `tests/test_gene_rename.py`, 32 cases, with jars compiled there; one runs the generated plugin.
+    the original. Pilot P3's save after a forced rename still needs a load in the game.
+  - *Kotlin mods, 2026-12-30 (#470):* a mod whose plugin class is final (every plain Kotlin class, LunaLib's too) was refused, since the
+    generated plugin extends it. The copy's class now loses that one flag, and the report says so. LunaLib 2.0.5 is renamed as it is; its
+    jars equal those of the trial above, whose plugin had been opened by hand. A plugin whose own configureXStream is final is still refused.
+  - *Tests:* `tests/test_gene_rename.py`, 39 cases, with jars compiled there; one runs the generated plugin.
   - *P2 and P3 on RC10:* both re-proved 2026-12-23, static halves PASS (P3's set: 79 genes carried, none refused). Boots
     P2B-RC10-20261223 and P3B-RC10-20261223 PASSED (BOOTED: LIVE_DONE through menu, campaign and one battle, no Fatal, no mod
     error; Prepatcher clean, 84 patches on 52 classes). The combat plugin and the star system themselves were NOT_OBSERVED (94.G6).
