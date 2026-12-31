@@ -25,6 +25,7 @@ import csv
 import re
 import json
 import sys
+from collections.abc import Sequence
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -208,10 +209,22 @@ def _csv_column(path: Path, column: str) -> set[str]:
         return {(row.get(column) or "").strip() for row in csv.DictReader(handle) if (row.get(column) or "").strip()}
 
 
-def data_hits(folder: Path, old_core: Path, new_core: Path) -> list[dict]:
+_SETTINGS_API = b"com/fs/starfarer/api/SettingsAPI"
+
+
+def _utf8_constant(text: str) -> bytes:
+    """`text` as a class file's constant pool holds it: tag 1, its length, its bytes."""
+    data = text.encode()
+    return b"\x01" + len(data).to_bytes(2, "big") + data
+
+
+def data_hits(folder: Path, old_core: Path, new_core: Path, jars: Sequence[Path] = ()) -> list[dict]:
     """Data a newer core treats differently (REVIEW: not proven to crash): vanilla rule ids the mod overrides that the new
     core removed (the row now adds a rule instead of replacing one), CSVs the mod replaces whole that lack the new core's
-    added columns, and settings keys the mod's code reads that the new core removed and the mod does not define."""
+    added columns, and settings keys the mod's code (a source, or a class in `jars`) reads that the new core removed and the mod
+    does not define."""
+    from .scan.scan_classfile import iter_class_files_in_jars
+
     old, new = _core_data(str(old_core)), _core_data(str(new_core))
     hits = []
     removed_rules = old["rules"] - new["rules"]
@@ -237,6 +250,9 @@ def data_hits(folder: Path, old_core: Path, new_core: Path) -> list[dict]:
                 read |= set(_SETTINGS_READ.findall(source.read_text(encoding="utf-8", errors="replace")))
             except OSError:
                 continue
+        for _jar, _entry, data in iter_class_files_in_jars(jars):  # a mod without sources was never asked (106.3)
+            if _SETTINGS_API in data:
+                read |= {key for key in gone if _utf8_constant(key) in data}
         hits += [{"kind": "settings-key-removed", "detail": key} for key in sorted((read & gone) - own_keys)]
     return hits
 
@@ -317,7 +333,7 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
             if new_only:
                 interfaces.append({"class": entry, "methods": new_only})
     sources = sorted(_source_hits(folder, new_core) - _source_hits(folder, old_core))
-    data = (data_hits(folder, old_core, new_core) + meaning_hits(folder, old_core, new_core, readable)
+    data = (data_hits(folder, old_core, new_core, readable) + meaning_hits(folder, old_core, new_core, readable)
             + id_collisions(folder, old_core, new_core) + now_provides(folder, old_core, new_core))
     record = {"id": info.get("id"), "version": info.get("version"), "path": str(folder), "verdict": "CLEAN",
               "linkage": linkage, "interfaces": interfaces, "data": data,
@@ -594,14 +610,16 @@ def by_member(records: list[dict], key: str) -> list[dict]:
 
 
 def _closed_status(folder: Path) -> str | None:
-    """SUPERSEDED or NOT_REVIVABLE for a mod the owner closed: a queue workspace's `working/` or a `Done/<Mod>/<Mod>` copy."""
+    """SUPERSEDED or NOT_REVIVABLE for a mod the owner closed: in a queue workspace's `working/`, or in an archive, whatever its
+    shipped folder is named, and one mod of a pack in either (until 106.3 only `Done/<Mod>/<Mod>` counted)."""
     from .report_status import CLOSED_STATUSES, closed_archive_status, report_status
 
     folder = Path(folder)
-    if folder.name == "working":
-        status = report_status(folder / "reports" / "REVIVAL_REPORT.md")
+    working = next((place for place in (folder, folder.parent) if place.name == "working"), None)
+    if working is not None:
+        status = report_status(working / "reports" / "REVIVAL_REPORT.md")
         return status if status in CLOSED_STATUSES else None
-    return closed_archive_status(folder.parent) if folder.parent.name == folder.name else None
+    return closed_archive_status(folder.parent)
 
 
 def _build_text(result: dict, side: str) -> str:

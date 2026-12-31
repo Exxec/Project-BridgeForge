@@ -1,0 +1,210 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "5f4d02cb5f41b217d3459239f5b6eece4b66a3e1",
+  "date": "2026-12-31",
+  "by": "independent review of the root files, sixth batch, 106.3",
+  "scope": [
+    "bridgeforge/library_changes.py",
+    "bridgeforge/dropped_sweep.py",
+    "bridgeforge/roadmap_lint.py",
+    "bridgeforge/game_click.py",
+    "bridgeforge/corpus_coverage.py",
+    "bridgeforge/compile_check.py",
+    "bridgeforge/failure_signature.py",
+    "bridgeforge/conversion_checks.py",
+    "bridgeforge/parallel.py",
+    "bridgeforge/java/BridgeforgeBytecodeRewrite.java",
+    "bridgeforge/capacity_run.py",
+    "bridgeforge/launcher_text.py",
+    "bridgeforge/machine_ready.py",
+    "bridgeforge/set_aside.py",
+    "bridgeforge/cli_commands.py",
+    "bridgeforge/content_parity.py",
+    "bridgeforge/target_impact.py",
+    "bridgeforge/roadmap_archive.py",
+    "bridgeforge/requalify.py",
+    "bridgeforge/descriptions.py",
+    "bridgeforge/java/BridgeforgeBytecode.java",
+    "bridgeforge/target_bump.py",
+    "bridgeforge/preset_check.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "no game or rig was started and nothing was clicked",
+    "requalify, machine-ready, target-bump and retarget were read, not run as commands",
+    "the repairs had no second reader"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/descriptions.py",
+      "kind": "K8",
+      "fault": "writing the sheet again erases the descriptions a person filled in",
+      "case": "descriptions sheet, run twice",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_new_sheet_keeps_the_descriptions_written_in_the_old_one",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/descriptions.py",
+      "kind": "K1",
+      "fault": "a draft row that cannot be read is passed over in silence and the others are applied",
+      "case": "`ship` for `SHIP`, an id without backquotes",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_row_the_draft_reader_cannot_read_is_refused_not_passed_over",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/descriptions.py",
+      "kind": "other",
+      "fault": "a crafted description whose id holds a space loses its credit",
+      "case": "the id `old gun`",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_an_id_with_a_space_keeps_its_credit",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/java/BridgeforgeBytecode.java",
+      "kind": "other",
+      "fault": "a method reads as changed when its source was only laid out anew, or compiled without debug data",
+      "case": "one statement a line against one line",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_source_laid_out_anew_is_no_changed_method",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/dropped_sweep.py",
+      "kind": "K1",
+      "fault": "a weapon or rule taken out of a table that is still there gives CLEAN",
+      "case": "one row of weapon_data.csv gone",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_row_taken_out_of_a_table_that_is_still_there_is_seen, test_a_rule_whose_trigger_is_gone_altogether_is_told_once, test_a_removal_that_was_written_down_explains_it",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/target_impact.py",
+      "kind": "K1",
+      "fault": "a removed settings key that only a jar reads is not seen",
+      "case": "a mod without sources",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_removed_setting_that_only_a_jar_reads_is_seen",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/compile_check.py",
+      "kind": "K1",
+      "fault": "a mod with a few hundred scripts is never checked by Janino: its names do not fit a Windows command line",
+      "case": "400 scripts",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_mod_with_more_scripts_than_a_command_line_holds_is_checked",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/game_click.py",
+      "kind": "other",
+      "fault": "the wheel is turned over another window that covers the game",
+      "case": "a window over the mission list",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_the_wheel_is_not_turned_over_another_window",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/target_impact.py",
+      "kind": "other",
+      "fault": "a closed archive is checked when its shipped folder has another name, or holds a pack",
+      "case": "Done/Station.Augments-2/Station Augments",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_closed_mod_is_known_whatever_its_folder_is_called",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/target_bump.py",
+      "kind": "other",
+      "fault": "one mod of a pack in a workspace is called an archive, and `working` in the catalogue",
+      "case": "In operation/Pack/working/A",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_one_mod_of_a_pack_is_named_for_its_workspace_and_not_called_an_archive",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/corpus_coverage.py",
+      "kind": "K1",
+      "fault": "a folder that holds nothing passes, and target-bump makes the new build the target on it",
+      "case": "a wrong folder",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_folder_with_nothing_in_it_is_no_clean_result",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/java/BridgeforgeBytecodeRewrite.java",
+      "kind": "other",
+      "fault": "a rule for `new` leaves the constructor call on the old class, which the game would refuse; now refused in bytecode_rules",
+      "case": "opcode 187 without a rule for <init>",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_new_whose_constructor_stays_on_the_old_class_is_refused",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/library_changes.py",
+      "kind": "other",
+      "fault": "a member that may have moved to a parent outside the library is called gone",
+      "case": "a new parent of the game's",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_member_that_may_have_moved_outside_the_library_is_not_called_gone_outright",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/library_changes.py",
+      "kind": "K1",
+      "fault": "a new private field that hides a parent's public one is not reported",
+      "case": "the same field name",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_new_private_field_that_hides_a_parents_is_a_change",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/library_changes.py",
+      "kind": "other",
+      "fault": "a duty is reported that another interface fills in",
+      "case": "a default method in the nearer interface",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_duty_another_interface_fills_in_is_none",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/launcher_text.py",
+      "kind": "other",
+      "fault": "two quoted SETs on one line are read as one value",
+      "case": "SET \"A=1\" & SET \"B=2\"",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_two_quoted_sets_on_one_line_are_not_one_value",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "17",
+      "file": "bridgeforge/content_parity.py",
+      "kind": "K1",
+      "fault": "a lost script counts as shipped when any jar holds a class of its bare name",
+      "case": "lib/Util.class for data/scripts/Util.java",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_f.py: test_a_class_of_the_same_name_elsewhere_does_not_stand_in_for_a_lost_script",
+      "settled": "2026-12-31"
+    }
+  ]
+}

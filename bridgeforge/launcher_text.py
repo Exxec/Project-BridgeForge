@@ -13,7 +13,7 @@ _BLANKS = " \t\n\r\f"
 _VARIABLE = re.compile(r"%([^%~*\d\s][^%:]*)%")
 _OPAQUE = re.compile(r"(?:%[^%]+%|![^!]+!)+")
 _SCRIPT_ARGUMENT = re.compile(r"%(?:\*|\d)")
-_PLAIN_SET = re.compile(r'\s*@?SET\s+(?:"(?P<quoted>[^=%"/][^=%"]*)=(?P<inner>.*)"\s*|(?P<name>[^=%"/\s][^=%"]*)=(?P<value>[^&|<>]*))', re.IGNORECASE)
+_PLAIN_SET = re.compile(r'\s*@?SET\s+(?:"(?P<quoted>[^=%"/][^=%"]*)=(?P<inner>[^"]*)"\s*|(?P<name>[^=%"/\s][^=%"]*)=(?P<value>[^&|<>]*))', re.IGNORECASE)
 _ANY_SET = re.compile(r'\bSET\s+(?:/[AP]\s+)?"?([^=%"\s]+)\s*=', re.IGNORECASE)
 _COMMENT = re.compile(r"\s*@?(?:REM\b|::)", re.IGNORECASE)
 _LABEL = re.compile(r"\s*:[^:]")

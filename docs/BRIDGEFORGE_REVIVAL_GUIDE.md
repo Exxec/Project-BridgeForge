@@ -805,7 +805,7 @@ snapshots; pass `--new-root` when the move is meant.
   file, its path in other letter case, a phase hull's glow image and a later frame of an animated weapon. A port's old tree may hold
   only the replaced files: each file it lacks is judged from `original/`. A class left only in `src/` or in a jar mod_info.json does not
   list counts as dropped, and the row says where it lies. REVIEW means only files the game has too are gone (a
-  `sounds.json`); a jar that cannot be read, or a partial old tree with no original, gives UNDETERMINED with the reason.
+  `sounds.json`), or only rows of a table that is still there (category `rows`, item `data/weapons/weapon_data.csv: some_gun`); a jar that cannot be read, or a partial old tree with no original, gives UNDETERMINED with the reason.
 - **Archive gate.** `archive` and `revise finalize` run that sweep plus the content-parity audit first. DROPS_UNEXPLAINED and
   LOSS_SUSPECTED refuse, UNDETERMINED warns (it refuses when a jar of the working copy cannot be read and old classes may be gone with it); `--allow-unexplained REASON` (20+ characters) goes ahead and writes the reason to
   `ARCHIVE_NOTE.md`. On probe 0.3.0 or later (current 0.3.3), `probe-group record --accept` prints the archive command for each

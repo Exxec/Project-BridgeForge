@@ -74,21 +74,26 @@ def _another_window_at(hwnd: int, x: int, y: int) -> bool:
     return bool(found) and user32.GetAncestor(found, 2) != user32.GetAncestor(hwnd, 2)  # 2: GA_ROOT
 
 
+def _wait_until_free(hwnd: int, x: int, y: int) -> None:
+    """Return when the game window is the one at this point. Another window over it is given a few seconds to go, then
+    GameNotInFront ends the run: the click or the wheel would go to that window."""
+    for wait in COVERED_WAITS:
+        if not _another_window_at(hwnd, x, y):
+            return
+        time.sleep(wait)
+    from .live.window_gone import GameNotInFront
+
+    raise GameNotInFront("another window lies over the point to use in the game, so nothing was clicked or scrolled")
+
+
 def click_fraction(geometry: tuple[int, int, int, int, int], fx: float, fy: float, settle: float = 0.4) -> tuple[int, int]:
     """Move the cursor to a client-area fraction of the game window and left-click; returns the physical point.
     The menu is read from the game's own drawing, so it reads well under another window too, and the click would land in that
-    window (review of 98.23 k): it is given a few seconds to go, then GameNotInFront ends the run and nothing is clicked."""
+    window (review of 98.23 k; `_wait_until_free`)."""
     hwnd, left, top, width, height = geometry
     x, y = left + int(width * fx), top + int(height * fy)
     user32 = _user32()
-    for wait in COVERED_WAITS:
-        if not _another_window_at(hwnd, x, y):
-            break
-        time.sleep(wait)
-    else:
-        from .live.window_gone import GameNotInFront
-
-        raise GameNotInFront("another window lies over the point to click in the game, so nothing was clicked")
+    _wait_until_free(hwnd, x, y)
     user32.SetCursorPos(x, y)
     time.sleep(settle)
     user32.mouse_event(0x0002, 0, 0, 0, 0)
@@ -106,10 +111,13 @@ def press_key(virtual_key: int, hold: float = 0.06) -> None:
 
 
 def scroll(geometry: tuple[int, int, int, int, int], fx: float, fy: float, notches: int) -> None:
-    """Move the cursor over a point and turn the wheel; negative notches scroll down."""
-    _hwnd, left, top, width, height = geometry
+    """Move the cursor over a point and turn the wheel; negative notches scroll down. Never over another window: that
+    one would scroll (106.3)."""
+    hwnd, left, top, width, height = geometry
+    x, y = left + int(width * fx), top + int(height * fy)
     user32 = _user32()
-    user32.SetCursorPos(left + int(width * fx), top + int(height * fy))
+    _wait_until_free(hwnd, x, y)
+    user32.SetCursorPos(x, y)
     time.sleep(0.3)
     for _ in range(abs(notches)):
         user32.mouse_event(0x0800, 0, 0, (-120 if notches < 0 else 120) & 0xFFFFFFFF, 0)

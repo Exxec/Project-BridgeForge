@@ -18,7 +18,7 @@ point the scanner at arbitrary folders.
 
 Compared old against current, by category: classes (source files and jar entries, by package), `events.json` ids,
 `reports.csv` event type and stage, `settings.json` keys two levels deep (asset maps `graphics` and `sounds` excluded:
-`asset-reference-missing` covers those) and `rules.csv` triggers. One finding per category with items present.
+`asset-reference-missing` covers those) `rules.csv` triggers and the rows of tables with an `id`. One finding per category with items present.
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ import zipfile
 from pathlib import Path
 from typing import NamedTuple
 
+from ..game_csv import id_rows
 from ..models import ScanResult
 from .scan_classfile import NON_MOD_JAR_DIRS, _loaded_mod_jars, declared_mod_jars
 from .scan_common import MAX_JAR_ENTRIES
@@ -44,7 +45,10 @@ CATEGORIES = {
     "reports.csv": "`reports.csv` event type and stage",
     "settings": "`settings.json` keys",
     "rules.csv": "`rules.csv` triggers",
+    "rows": "rows of tables below `data/`, by their `id`",
 }
+_TEXT_NOT_ID = re.compile(r'[",\r\n]')
+LONGEST_ID = 60  # longer is a sentence: a description whose line broke gives its second half as an "id"
 
 
 def load_port_source(root: Path) -> dict | None:
@@ -174,13 +178,29 @@ def describe_tree(tree: Path) -> dict[str, set[str]]:
             "settings": _settings(tree), "rules.csv": _triggers(tree)}
 
 
+def _lost_rows(old: Path, new: Path) -> list[str]:
+    """`path: id` for each row of a table both trees have that only `old` has. A weapon or rule taken out of its table was seen by no
+    check: the file was still there (106.3). A row whose id is no id (a broken line of text) is left out, and so is a rule whose trigger is gone altogether:
+    `rules.csv` names that one."""
+    lost, triggers = [], _triggers(new)
+    for table in sorted((Path(old) / "data").rglob("*.csv")):
+        relative = table.relative_to(old).as_posix()
+        before, after = id_rows(table), id_rows(Path(new) / relative)
+        if before is None or after is None:
+            continue
+        rules = relative.lower() == "data/campaign/rules.csv"
+        gone = {(row.get("id") or "").strip() for row in before if not rules or (row.get("trigger") or "").strip() in triggers} - {(row.get("id") or "").strip() for row in after}
+        lost += [f"{relative}: {name}" for name in sorted(gone) if name and name[0] not in "#\uff03" and len(name) <= LONGEST_ID and not _TEXT_NOT_ID.search(name)]
+    return lost
+
+
 def dropped_features(old: Path, new: Path, classes: ClassDrops | None = None) -> dict[str, list[str]]:
     """Per category, what `old` has that `new` lacks (sorted); empty categories are left out. With `classes` (`class_drops` of the two) and a
     jar in it that cannot be listed, the classes are left out: which of them are gone cannot be told. Without it they count as lost."""
     before, after = describe_tree(old), describe_tree(new)
     drops = class_drops(old, new) if classes is None else classes
     lost = [] if classes is not None and classes.unread else sorted(drops.lost)
-    found = {"classes": lost, **{name: sorted(before[name] - after[name]) for name in CATEGORIES if name != "classes"}}
+    found = {"classes": lost, **{name: sorted(before[name] - after[name]) for name in before}, "rows": _lost_rows(old, new)}
     return {name: items for name, items in found.items() if items}
 
 

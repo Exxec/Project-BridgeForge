@@ -107,11 +107,14 @@ def line(coverage: dict) -> str:
 
 
 def exceeded(coverage: dict, max_share: float) -> bool:
-    """True when more than `max_share` of the items the command meant to read could not be read."""
-    return coverage["unread"] > 0 and coverage["unread_share"] > max_share
+    """True when more than `max_share` of the items the command meant to read could not be read, and when there was no item at all: a
+    wrong or empty folder is no clean result (106.3). A run whose items were all left out by rule is one."""
+    return coverage["total"] == 0 or coverage["unread"] > 0 and coverage["unread_share"] > max_share
 
 
 def failure_message(coverage: dict, max_share: float) -> str:
+    if coverage["total"] == 0:
+        return "bridgeforge: coverage too low: nothing was found to read, so nothing was checked. Check the folder that was given."
     considered = coverage["read"] + coverage["unread"]
     return (f"bridgeforge: coverage too low: {coverage['unread']} of {considered} item(s) could not be read "
             f"({coverage['unread_share']:.1%}; {_reasons(coverage['could_not_read'])}), above the limit of {max_share:.0%} "

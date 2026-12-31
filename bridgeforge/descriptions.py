@@ -36,6 +36,9 @@ VANILLA_DESCRIPTIONS_HEADER = "id,type,text1,text2,text3,text4,text5,notes"
 _ROW = re.compile(r"\|\s*`([^`]+)`\s*\|\s*([A-Z_]+)\s*\|\s*(.+?)\s*(?:\|\s*((?:version|sibling|crafted)(?::[^|`]*)?)\s*(?:`([^|`]+)`)?\s*)?\|\s*$")
 
 
+_RULE = re.compile(r"\s*\|[\s:|-]*-[\s:|-]*$")
+
+
 class DescriptionsError(ValueError):
     pass
 
@@ -120,6 +123,17 @@ def _index(path: Path) -> dict[str, dict]:
         return {}
 
 
+def _written_texts(sheet: Path) -> dict[tuple[str, str, str], str]:
+    """{(mod, kind, id): the description a person filled in} of an earlier sheet: writing a new one erased them (106.3)."""
+    if not sheet.is_file():
+        return {}
+    try:
+        rows = loader_rows(sheet.read_bytes().decode("utf-8-sig"))
+    except UnicodeDecodeError as exc:
+        raise DescriptionsError(f"{sheet} is not UTF-8 ({exc}), so the descriptions in it cannot be carried over; save it as UTF-8 or move it away.") from exc
+    return {(row.get("mod") or "", row.get("kind") or "", row.get("id") or ""): text for row in rows if (text := row.get("description") or "").strip()}
+
+
 def build_sheet(queue: Path, vanilla_core: Path | None) -> dict:
     from .models import ScanResult, TargetProfile
     from .report_status import report_status
@@ -147,10 +161,15 @@ def build_sheet(queue: Path, vanilla_core: Path | None) -> dict:
                              "role/size": source.get("designation") or source.get("size") or "",
                              "tech/manufacturer": source.get("tech/manufacturer", ""), "description": ""})
     out = queue / SHEET_FILE
-    with out.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["mod", "kind", "id", "name", "role/size", "tech/manufacturer", "description"])
-        writer.writeheader()
-        writer.writerows(rows)
+    written = _written_texts(out)
+    rows = [{**row, "description": written.get((row["mod"], row["kind"], row["id"]), "")} for row in rows]
+    if written.keys() - {(row["mod"], row["kind"], row["id"]) for row in rows}:
+        shutil.copy2(out, out.with_suffix(".previous.csv"))  # a text whose entry is not listed any more: its words are kept there
+    sheet = io.StringIO()
+    writer = csv.DictWriter(sheet, fieldnames=["mod", "kind", "id", "name", "role/size", "tech/manufacturer", "description"])
+    writer.writeheader()
+    writer.writerows(rows)
+    atomic_write_text(out, sheet.getvalue(), newline="")
     return {"entries": len(rows), "mods": len({r["mod"] for r in rows}), "path": str(out)}
 
 
@@ -167,6 +186,15 @@ def _source_files(path: Path) -> dict[tuple[str, str], Path]:
     """{(id, TYPE): the descriptions.csv a version or sibling row was found in}, for the rows that name one, also one now called `crafted`."""
     return {(m.group(1), m.group(2)): Path(m.group(5).strip()) for line in Path(path).read_text(encoding="utf-8").splitlines()
             if (m := _ROW.match(line)) and m.group(5)}
+
+
+def unread_rows(path: Path) -> list[str]:
+    """The table lines of a draft that are no row `_ROW` can read (`ship` for `SHIP`, an id without backquotes, a blank before the
+    first `|`). They were passed over in silence, and the draft's other rows applied (106.3)."""
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    ruled = {number for number, line in enumerate(lines) if _RULE.match(line)}  # the |---| line, and the header over it
+    return [f"line {number + 1}: {line.strip()[:80]}" for number, line in enumerate(lines)
+            if line.lstrip().startswith("|") and not _ROW.match(line) and number not in ruled and number + 1 not in ruled]
 
 
 def stray_columns(path: Path) -> list[str]:
@@ -197,7 +225,7 @@ def _crafted_from_credits(working: Path) -> list[tuple[str, str]]:
     path = working / CREDITS_FILE
     if not path.is_file():
         return []
-    return [(m.group(2), m.group(1)) for line in path.read_text(encoding="utf-8").splitlines() if (m := re.match(r"- (\S+)\s+(\S+)$", line))]
+    return [(m.group(2), m.group(1)) for line in path.read_text(encoding="utf-8").splitlines() if (m := re.match(r"- (\S+)\s+(.+?)\s*$", line))]
 
 
 def _unrepeated(rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
@@ -260,6 +288,9 @@ def apply_draft(workspace: Path, draft: Path) -> dict:
     working = workspace / "working"
     target = working / "data" / "strings" / "descriptions.csv"
     rows = _unrepeated(parse_draft(draft))
+    unread = unread_rows(draft)
+    if unread:
+        raise DescriptionsError(f"{draft}: not a `| \\`id\\` | TYPE | text |` row (the id in backquotes, the type in capitals): " + "; ".join(unread[:10]))
     if not rows:
         raise DescriptionsError(f"{draft} has no `| \\`id\\` | TYPE | text |` rows.")
     stray = stray_columns(draft)
