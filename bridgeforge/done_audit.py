@@ -183,7 +183,8 @@ def _audit_with_state(folder: Path, queue: Path, *rest) -> dict:
     """`audit_one` with the state of what it read, taken before it: an archive or workspace changed after that is audited again by a
     resumed run (106.3 B10). Read here, not for every folder first, which walked all of Done/ before the first progress line."""
     state = _archive_state(folder, queue)
-    return {**audit_one(folder, queue, *rest), "state": state}
+    archive_state = tree_state(folder)  # kept in the result, for `requalify`: are these still the files that were scanned?
+    return {**audit_one(folder, queue, *rest), "state": state, "archive_state": archive_state}
 
 
 def _is_hit(data: dict) -> bool:

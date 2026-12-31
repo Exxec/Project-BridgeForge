@@ -30,7 +30,8 @@ from typing import Any
 from bridgeforge import evidence_audit, paths, suite_graph, targets
 from bridgeforge.done_audit import CHECKPOINT as AUDIT_CHECKPOINT, RESULT_JSON as AUDIT_FILE
 from bridgeforge.game_version import core_game_version
-from bridgeforge.parallel import add_jobs_argument, jobs_of
+from bridgeforge.file_hash import tree_state
+from bridgeforge.parallel import add_jobs_argument, jobs_of, side_by_side
 from bridgeforge.report_status import closed_archive_status
 from bridgeforge.safeio import atomic_write_json
 
@@ -105,7 +106,39 @@ def _impact(folder: Path, build: str) -> tuple[Any, Said | None]:
     if missing:
         return None, missing
     found, _recorded = impact_build(data)
-    return (data, None) if found == build else (None, (OUTDATED, f"TARGET_IMPACT.json was made against {found or 'an unknown build'}"))
+    if found != build:
+        return None, (OUTDATED, f"TARGET_IMPACT.json was made against {found or 'an unknown build'}")
+    if data.get("old_core_build") == build:
+        return None, (OUTDATED, f"TARGET_IMPACT.json compared {build} with itself, which shows no change")
+    if any("mod_files" not in record for record in data["records"] if str(record["mod"]).startswith("Done/")):
+        return None, (OUTDATED, "TARGET_IMPACT.json does not say which files it compared, so a change since would not be seen")
+    return data, None
+
+
+def _asked_again(done: Path, archives: dict[str, list[str]], impact: Any) -> frozenset[str]:
+    """The archives whose CLEAN says nothing: made for another build than the comparison started from (CLEAN from RC9 to RC10 says
+    nothing about a mod last used on RC8), or not the files compared, whatever the time of the folder says (review of 2026-12-30)."""
+    from bridgeforge.target_bump import _changed_since_impact, _other_start
+    from bridgeforge.target_impact import _mod_folders, _mod_info
+
+    records = _records_of(impact)
+    again = set()
+    for name in archives:
+        clean = [record for record in records.get(name, []) if not _touched(record)]
+        folders = {str(folder.resolve()): folder for folder in _mod_folders(done / name)}
+        if len(clean) != len(records.get(name, [])):
+            continue  # it is asked for anyhow
+        for record in clean:
+            folder = folders.pop(str(Path(record["path"]).resolve()), None)
+            if folder is None:
+                again.add(name)
+                continue
+            declared = (_mod_info(folder) or {}).get("gameVersion")
+            if declared != impact["new_core_build"] and _other_start(impact, declared) or _changed_since_impact(record, folder):
+                again.add(name)
+        if folders:
+            again.add(name)
+    return frozenset(again)
 
 
 def _compared(impact: Any, missing: Said | None) -> Said:
@@ -131,10 +164,10 @@ def _scanned(done: Path, archives: dict[str, list[str]], entry: dict) -> list[Sa
     if (done / AUDIT_CHECKPOINT).is_file():
         said.append((OUTDATED, "a newer done-audit was interrupted: run it again to finish it"))
     rows = {row["mod"]: row for row in data["mods"]}
-    later = newer_than(path, done, archives)
-    newer = [name for name in archives if name not in rows or name in later]
+    # Its files, not the time of its folder: a file changed further down, or a copy that keeps its times, leaves that as it was.
+    newer = [name for name in archives if name not in rows or rows[name].get("archive_state") != tree_state(done / name)]
     if newer:
-        said.append((OUTDATED, f"{len(newer)} archive(s) are newer than the audit: {_named(newer)}"))
+        said.append((OUTDATED, f"{len(newer)} archive(s) are not the files the audit scanned: {_named(newer)}"))
     by_status: dict[str, list[str]] = {}
     for name in archives:
         if name not in newer:
@@ -146,16 +179,24 @@ def _scanned(done: Path, archives: dict[str, list[str]], entry: dict) -> list[Sa
     return said or [(NOT_DONE, f"no archive in {done}")]
 
 
-def must_be_played(archives: dict[str, list[str]], impact: Any, later: frozenset[str] = frozenset()) -> tuple[list[str], int]:
-    """The archives the new build touches (a verdict other than CLEAN, or a call to a changed member) or that were archived, or
-    archived again (`later`), after the comparison; and how many are left, which it does not touch."""
+def _records_of(impact: Any) -> dict[str, list[dict]]:
     records: dict[str, list[dict]] = {}
     for record in impact["records"]:
         root, _, name = str(record["mod"]).partition("/")
         if root == "Done":
             records.setdefault(name.split("/")[0], []).append(record)
-    touched = [name for name in archives if name not in records or name in later
-               or any(record["verdict"] != "CLEAN" or (record.get("touches") or {}).get("members") for record in records[name])]
+    return records
+
+
+def _touched(record: dict) -> bool:
+    return bool(record["verdict"] != "CLEAN" or (record.get("touches") or {}).get("members"))
+
+
+def must_be_played(archives: dict[str, list[str]], impact: Any, later: frozenset[str] = frozenset()) -> tuple[list[str], int]:
+    """The archives the new build touches (a verdict other than CLEAN, or a call to a changed member) or of which it does not
+    speak: archived after the comparison, or in `later`; and how many are left, which it does not touch."""
+    records = _records_of(impact)
+    touched = [name for name in archives if name not in records or name in later or any(map(_touched, records[name]))]
     return touched, len(archives) - len(touched)
 
 
@@ -192,26 +233,48 @@ def _played(row: dict) -> Said:
     return NOT_DONE, "it was only started, never played"
 
 
-def _of_archive(ids: list[str], by_id: dict[str, list[str]], rows: dict[str, Said]) -> Said:
+def _mods_in(folder: Path) -> dict[str, Path]:
+    from bridgeforge.target_impact import _mod_folders, _mod_info
+
+    return {str((_mod_info(mod) or {}).get("id") or folder.name): mod for mod in _mod_folders(folder)}
+
+
+def _same_mods(archive: Path, workspace: Path) -> list[str]:
+    """The ids of the mods both hold with the same shipped files. A pass in the workspace is one of the archive only then: an archive
+    changed on its own, or another workspace with its id, passed for the archive itself (review of 2026-12-30)."""
+    from bridgeforge.done_audit import _casefold_hash
+
+    ours, theirs = _mods_in(archive), _mods_in(workspace)
+    return [mod_id for mod_id, folder in ours.items() if mod_id in theirs and _casefold_hash(folder) == _casefold_hash(theirs[mod_id])]
+
+
+def _of_this_archive(done: Path, queue: Path, name: str, ids: list[str], by_id: dict[str, list[str]], rows: dict[str, Said]) -> Said:
+    """What the workspaces that passed say of this archive."""
+    passed = {space for mod_id in ids for space in by_id.get(mod_id, []) if rows[space][0] == PASSED}
+    same = {space: _same_mods(done / name, queue / space) for space in passed}
+    said = {(space, mod_id): rows[space] if space not in same or mod_id in same[space]
+            else (OUTDATED, f"{rows[space][1]} played other files than the archive's (workspace {space})")
+            for mod_id in ids for space in by_id.get(mod_id, [])}
+    return _of_archive(ids, by_id, said)
+
+
+def _of_archive(ids: list[str], by_id: dict[str, list[str]], said: dict[tuple[str, str], Said]) -> Said:
     """A mod is as good as the best workspace that holds it; an archive of several mods is as good as the worst of them."""
     nowhere = (NOT_DONE, "it has no open workspace, so no run is recorded")
-    each = [max((rows[space] for space in by_id.get(mod_id, [])), key=lambda said: WORST_FIRST.index(said[0]), default=nowhere) for mod_id in ids]
-    return min(each, key=lambda said: WORST_FIRST.index(said[0]), default=nowhere)
+    each = [max((said[space, mod_id] for space in by_id.get(mod_id, [])), key=lambda one: WORST_FIRST.index(one[0]), default=nowhere) for mod_id in ids]
+    return min(each, key=lambda one: WORST_FIRST.index(one[0]), default=nowhere)
 
 
-def newer_than(path: Path, done: Path, archives: dict[str, list[str]]) -> frozenset[str]:
-    made = path.stat().st_mtime if path.is_file() else 0.0
-    return frozenset(name for name in archives if (done / name).stat().st_mtime > made)
-
-
-def live_gate(queue: Path, build: str, archives: dict[str, list[str]], impact: Any, later: frozenset[str], jobs: int = 1, quiet: bool = True) -> tuple[list[Said], dict[str, Said]]:
+def live_gate(done: Path, queue: Path, build: str, archives: dict[str, list[str]], impact: Any, jobs: int = 1, quiet: bool = True) -> tuple[list[Said], dict[str, Said]]:
     if impact is None:
         return [(NOT_DONE, "which mods have to be played is known only after target-impact")], {}
-    wanted, untouched = must_be_played(archives, impact, later)
+    wanted, untouched = must_be_played(archives, impact, _asked_again(done, archives, impact))
     by_id, unread = _workspaces_by_id(queue) if queue.is_dir() else ({}, [])
     spaces = sorted({space for name in wanted for mod_id in archives[name] for space in by_id.get(mod_id, [])})
     rows = {row["mod"]: _played(row) for row in evidence_audit.audit(queue, build, names=spaces, jobs=jobs, quiet=quiet)["mods"]} if spaces else {}
-    mods = {name: _of_archive(archives[name], by_id, rows) for name in wanted}
+    asked = [(name, (done, queue, name, archives[name], by_id, rows)) for name in wanted]
+    found = {name: said for name, said, _seconds in side_by_side(_of_this_archive, asked, jobs)}
+    mods = {name: found[name] for name in wanted}
     said: list[Said] = []
     for state in WORST_FIRST:
         names = [name for name in wanted if mods[name][0] == state]
@@ -277,7 +340,7 @@ def requalify(state: Path, done: Path, queue: Path, build: str, *, excepted: dic
         raise RequalifyError(f"{done} is not a folder")
     folder, archives = targets.build_dir(state, build), archives_of(done)
     impact, missing = _impact(folder, build)
-    live, mods = live_gate(queue, build, archives, impact, newer_than(folder / "impact" / "TARGET_IMPACT.json", done, archives), jobs, quiet)
+    live, mods = live_gate(done, queue, build, archives, impact, jobs, quiet)
     said = {"core": core_gate(entry), "api": api_gate(folder, entry), "archives": [_compared(impact, missing), *_scanned(done, archives, entry)],
             "live": live, "saves": saves_gate(folder, entry)}
     steps, gates = _next_steps(build, entry), []

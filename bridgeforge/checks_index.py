@@ -17,8 +17,12 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import json
+import os
 import re
+import tempfile
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path, PurePath
 from typing import Any
@@ -198,14 +202,15 @@ def bug_class_links(markdown: str) -> dict[str, list[str]]:
 
 
 # A line that only says a finding is absent proves nothing about the check: it passes with the check deleted (106.3 area 9).
-_SAYS_ABSENT = re.compile(r"\bassert(?:NotIn|False|IsNone|NotEqual)\(")
+_SAYS_ABSENT = re.compile(r"\bassert(?:NotIn|False|IsNone|NotEqual)\(|\bassert\w*Equal\(.*, (?:\[\]|\(\)|set\(\)|\{\}|0)\)\s*$")
 
 
 def _tests_naming(identifier: str, test_texts: dict[str, str]) -> list[str]:
     needle = identifier.split("{...}")[0]
     if not needle or needle == "(computed)":
         return []
-    quoted = (f'"{needle}', f"'{needle}")
+    ends = ('"', "'") if needle == identifier else ("", "")  # a longer id that begins with this one is another check
+    quoted = (f'"{needle}{ends[0]}', f"'{needle}{ends[1]}")
     return sorted(name for name, text in test_texts.items() if any(mark in text for mark in quoted)
                   and any(mark in line and not _SAYS_ABSENT.search(line) for line in text.splitlines() for mark in quoted))
 
@@ -300,7 +305,24 @@ def _subcommands(parser: argparse.ArgumentParser, prefix: str = "") -> list[tupl
     return found
 
 
-def _argument_rows(parser: argparse.ArgumentParser) -> list[str]:
+@contextlib.contextmanager
+def _parser_anywhere() -> Iterator[tuple[argparse.ArgumentParser, Path]]:
+    """(the command line's parser, the current folder it was built in): a folder of its own and no BRIDGEFORGE_DATA_ROOT. Where the data
+    lies elsewhere, as on White_Legion, the page was called stale at every commit, and written it named that folder (2026-12-30)."""
+    from .cli import build_parser
+    from .paths import DATA_ROOT_ENV
+
+    with tempfile.TemporaryDirectory() as folder:
+        kept = os.environ.pop(DATA_ROOT_ENV, None)
+        try:
+            with contextlib.chdir(folder):
+                yield build_parser(), Path.cwd()
+        finally:
+            if kept is not None:
+                os.environ[DATA_ROOT_ENV] = kept
+
+
+def _argument_rows(parser: argparse.ArgumentParser, elsewhere: Path | None = None) -> list[str]:
     rows = []
     for action in parser._actions:
         if isinstance(action, (argparse._HelpAction, argparse._SubParsersAction)):
@@ -318,8 +340,8 @@ def _argument_rows(parser: argparse.ArgumentParser) -> list[str]:
         if action.choices and not isinstance(action.choices, dict):
             notes.append("one of " + ", ".join(str(choice) for choice in action.choices))
         if action.default not in (None, False, argparse.SUPPRESS, []) and action.option_strings:
-            # A Path.cwd() default is resolved when the parser is built; name it, not this machine's path.
-            default = "current directory" if action.default == Path.cwd() else action.default
+            # A folder default is resolved when the parser is built; name it, not this machine's path (`_parser_anywhere`).
+            default = {elsewhere or Path.cwd(): "current directory", REPO_ROOT: "this checkout"}.get(action.default, action.default) if isinstance(action.default, Path) else action.default
             if isinstance(default, PurePath):
                 default = default.as_posix()  # one spelling on every OS, so the committed index matches Windows CI
                 # and no one's home folder: CI runs as runneradmin, the owner as exxec (2026-10-13)
@@ -331,10 +353,8 @@ def _argument_rows(parser: argparse.ArgumentParser) -> list[str]:
 
 
 def build_commands_index() -> str:
-    from .cli import build_parser
-
-    parser = build_parser()
-    commands = _subcommands(parser)
+    with _parser_anywhere() as (parser, elsewhere):
+        commands = _subcommands(parser)
     lines = [
         "# BridgeForge commands",
         "",
@@ -350,7 +370,7 @@ def build_commands_index() -> str:
         lines += ["", f"## {path}", ""]
         if help_text:
             lines += [" ".join(help_text.split()), ""]
-        rows = _argument_rows(sub)
+        rows = _argument_rows(sub, elsewhere)
         lines += ["| Argument | Notes | Help |", "|---|---|---|", *rows] if rows else ["No arguments."]
     return "\n".join(lines) + "\n"
 

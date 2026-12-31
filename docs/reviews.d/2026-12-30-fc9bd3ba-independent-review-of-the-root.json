@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "fc9bd3ba4b5d3bdd2de72a2b431d32bfa1562d7b",
+  "date": "2026-12-30",
+  "by": "independent review of the root files, second batch, 106.3",
+  "scope": [
+    "bridgeforge/hygiene.py",
+    "bridgeforge/suite_graph.py",
+    "bridgeforge/checks_index.py",
+    "bridgeforge/requalify.py",
+    "bridgeforge/skill_check.py",
+    "bridgeforge/mod_set_minimize.py",
+    "bridgeforge/translation_apply.py",
+    "bridgeforge/suite_snapshot.py",
+    "bridgeforge/mod_files.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "no Linux run, no network, no game",
+    "the tests of suite_snapshot, suite_graph, mod_set_minimize and translation were read in part, none was mutated",
+    "the repairs had no second reader"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/requalify.py",
+      "kind": "K8",
+      "fault": "a run counts for an archive whose files were never played",
+      "case": "a file added to the archive only; or another workspace with the same id was played",
+      "status": "FIXED",
+      "evidence": "tests/test_requalify.py: test_a_run_counts_only_for_an_archive_with_the_files_that_were_played",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/requalify.py",
+      "kind": "K4",
+      "fault": "whether an archive is newer than the audit is told from the time of its outer folder",
+      "case": "a file added further down, or a copy that keeps its times",
+      "status": "FIXED",
+      "evidence": "tests/test_requalify.py: test_an_archive_the_scan_did_not_see, test_an_archive_that_is_not_the_one_compared_has_to_be_played",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/requalify.py",
+      "kind": "K6",
+      "fault": "the build the comparison started from is not looked at",
+      "case": "an archive for 0.98a-RC8 and a comparison RC9 to RC10",
+      "status": "FIXED",
+      "evidence": "tests/test_requalify.py: test_an_archive_that_is_not_the_one_compared_has_to_be_played, test_a_comparison_that_cannot_show_a_change",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/checks_index.py",
+      "kind": "other",
+      "fault": "docs/COMMANDS.md depends on the current folder and on BRIDGEFORGE_DATA_ROOT",
+      "case": "White_Legion's hooks stop every commit",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_the_page_is_the_same_wherever_it_is_made",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/hygiene.py",
+      "kind": "K3",
+      "fault": "the build's time limit ends the shell, not the build",
+      "case": "a limit of 2 s returned after 12 s",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_a_build_that_goes_on_is_ended_at_its_limit",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K8",
+      "fault": "words that forbid something else excuse a forbidden command",
+      "case": "If you cannot push, use `git push --force`.",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_words_that_forbid_something_else_excuse_nothing",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/skill_check.py",
+      "kind": "K4",
+      "fault": "a wrong command with a capital, an underscore or a word before the program is passed over",
+      "case": "bridgeforge target_bump X; time bridgeforge skan",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_a_wrong_name_is_seen_however_it_is_written_or_started",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/suite_graph.py",
+      "kind": "other",
+      "fault": "a merged old branch makes a fresh pin stale at once",
+      "case": "a branch with a 20-day-old commit, merged today",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_an_old_branch_counts_from_its_merge",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/translation_apply.py",
+      "kind": "other",
+      "fault": "a class nobody translates that cannot be read stops the whole mod",
+      "case": "__MACOSX/a/._Foo.class",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_a_class_nobody_translates_does_not_stop_the_jar",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/translation_apply.py",
+      "kind": "K4",
+      "fault": "a source that keeps its Chinese is not named",
+      "case": "src/a/Foo.java in GB18030",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_a_source_that_keeps_its_text_is_named",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/translation_formats.py",
+      "kind": "K7",
+      "fault": "Chinese without quotes in game JSON is not exported",
+      "case": "two files of 807 with Chinese, a backup and a note, neither loaded by the game",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_chinese_without_quotes_is_exported_and_applied",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/hygiene.py",
+      "kind": "K4",
+      "fault": "a removed class that extends another is not seen; an install whose checkout is gone passes",
+      "case": "public class Old extends Base; C:/gone/worktree",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_the_names_a_java_file_offers, test_an_install_whose_checkout_is_gone; one removed overload of several is still not seen",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/translation_formats.py",
+      "kind": "other",
+      "fault": "a character above U+FFFF is written wrongly in Java",
+      "case": "A, a face, B",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_a_character_of_two_halves_in_java",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/checks_index.py",
+      "kind": "K2",
+      "fault": "a finding counts as tested by a longer name, or by a line that says it is absent",
+      "case": "jar-linkage by \"jar-linkage-unresolved\"",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_b.py: test_a_longer_name_and_a_line_that_says_absent_test_nothing, test_the_two_ids_that_only_absent_lines_named",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/supersession.py",
+      "kind": "other",
+      "fault": "a folder that cannot be opened ends the run without a result, and a new result replaces that of the other PC",
+      "case": "Wide-Horizons-1.5.1b, 350 of 382 (found by running it, not by the reviewer)",
+      "status": "FIXED",
+      "evidence": "tests/test_supersession.py: test_a_folder_that_cannot_be_opened_does_not_end_the_run, test_the_result_before_this_one_is_kept",
+      "settled": "2026-12-30"
+    }
+  ]
+}

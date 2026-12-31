@@ -54,7 +54,7 @@ def plan_files(mod_dir: Path, by_file: dict[str, dict], applied: Counter, proble
         planned[rel] = data
         if kind in ("csv", "text-line") and not _is_utf8(raw):
             reencoded.append(rel)
-    _mirror_jar_strings_to_sources(mod_dir, in_jars, applied, planned)
+    _mirror_jar_strings_to_sources(mod_dir, in_jars, applied, planned, problems)
     return planned
 
 
@@ -94,7 +94,7 @@ def _put_back(begun: list[tuple[Path, bytes]]) -> list[str]:
     return left
 
 
-def _mirror_jar_strings_to_sources(mod_dir: Path, in_jars: list[dict], applied: Counter, planned: dict[str, bytes]) -> None:
+def _mirror_jar_strings_to_sources(mod_dir: Path, in_jars: list[dict], applied: Counter, planned: dict[str, bytes], problems: list[str]) -> None:
     """`in_jars`: the entries the jars took (a refused one stays in the source too, 106.3 A5). Give a jar class's shipped source the same translated literals the jar got. Eridani Combine's 18 jar strings were
     translated while src/ kept the Chinese, so a later src-to-jar rebuild would have reverted them (ROADMAP-3 item 92.33,
     2026-11-16). Only an exact Java literal of the source string, in `<any source root>/<class path>.java`, is replaced."""
@@ -118,6 +118,7 @@ def _mirror_jar_strings_to_sources(mod_dir: Path, in_jars: list[dict], applied: 
         try:
             text = planned.get(rel, path.read_bytes()).decode("utf-8")  # bytes both ways: text mode turned an LF source into CRLF (106.3 A15)
         except (OSError, UnicodeDecodeError):  # a source nothing loads: the jar has the translation, the source keeps its text
+            problems.append(f"{rel}: this source of a translated class is not valid UTF-8 and keeps its text; a jar built from it would undo the translation")
             continue
         new = text
         for source, translation in replacements:
@@ -264,6 +265,7 @@ def _apply_jar(path: Path, entries: dict, problems: list) -> tuple[bytes, list[d
         by_class[entry["context"]["class"]][int(entry["context"]["cp_index"])] = entry
     out = io.BytesIO()
     taken: list[dict] = []
+    changed: set[str] = set()
     with zipfile.ZipFile(path) as src, zipfile.ZipFile(out, "w") as dst:
         for info in src.infolist():
             if is_signature_file(info.filename):
@@ -284,12 +286,13 @@ def _apply_jar(path: Path, entries: dict, problems: list) -> tuple[bytes, list[d
                         problems.append(f"{info.filename}: class would not parse; left untouched")
                     else:
                         data = new
+                        changed.add(info.filename)
                         taken += [wanted[index] for index in replacements]
             dst.writestr(_fresh_entry(info), data, compress_type=info.compress_type)
     with zipfile.ZipFile(out) as check:
         for info in check.infolist():
             data = read_limited(check, info)  # CRC verified on read
-            if info.filename.endswith(".class") and _parse_class_file(data) is None:
+            if info.filename in changed and _parse_class_file(data) is None:
                 raise TranslationError(f"{info.filename} does not parse after rewriting")
     return out.getvalue(), taken
 

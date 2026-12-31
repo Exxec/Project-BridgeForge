@@ -12,11 +12,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from .agent_command import run_to_end
+from .scan.scan_javatext import _blank_java_comments
 
 SHRINK_FRACTION = 0.5  # a tracked file that lost more than this share of its HEAD lines is flagged
 RUFF_BATCH = 150  # tracked Python files per ruff call, to keep the command line short on Windows
@@ -27,7 +31,7 @@ EXAMPLE_LIMIT = 10
 CODE_SUFFIXES = frozenset({".py", ".java", ".kt", ".js", ".jsx", ".ts", ".tsx", ".cs", ".go", ".rs", ".c", ".cc", ".cpp", ".h",
                            ".hpp", ".rb", ".scala", ".swift", ".ps1", ".psm1", ".sh", ".bat", ".cmd"})
 PRIVATE_USE = re.compile("[-]")  # a mis-saved name carries e.g. U+F03A where a colon belongs
-JAVA_PUBLIC = re.compile(r"\bpublic\b[^;{=]*?\b([A-Za-z_]\w*)\s*[({]")
+JAVA_PUBLIC = re.compile(r"\bpublic\b[^;{=(]*?(?:(?:\bclass|\binterface|\benum|\brecord)\s+([A-Za-z_]\w*)|\b([A-Za-z_]\w*)\s*\()")
 PYTHON_PUBLIC = re.compile(r"^(?:async\s+)?(?:def|class)\s+([A-Za-z]\w*)", re.MULTILINE)
 
 PASS, FINDING, INCOMPLETE, INFO, SKIPPED, NOT_RUN = "PASS", "FINDING", "INCOMPLETE", "INFO", "SKIPPED", "NOT_RUN"
@@ -53,7 +57,7 @@ def _public_names(path: str, text: str) -> set[str]:
     if suffix == ".py":
         return set(PYTHON_PUBLIC.findall(text))
     if suffix == ".java":
-        return set(JAVA_PUBLIC.findall(text))
+        return {kind or method for kind, method in JAVA_PUBLIC.findall(_blank_java_comments(text))}
     return set()
 
 
@@ -203,14 +207,10 @@ def _check_misnamed(paths: list[str]) -> dict:
 def _check_build(top: Path, command: str | None) -> dict:
     if not command:
         return {"status": NOT_RUN}
-    try:
-        done = subprocess.run(command, shell=True, cwd=top, capture_output=True, text=True, encoding="utf-8", errors="replace",  # noqa: S602 - the operator's own --build
-                              timeout=BUILD_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired:
-        return {"status": FINDING, "command": command, "exit_code": None, "tail": [f"timed out after {BUILD_TIMEOUT_SECONDS} seconds"]}
-    output = (done.stdout + done.stderr).splitlines()
-    status = PASS if done.returncode == 0 else FINDING
-    return {"status": status, "command": command, "exit_code": done.returncode, "tail": output[-TAIL_LINES:]}
+    # Not subprocess.run with a timeout: that ends the shell and waits for the build under it, which ran on to its end.
+    exit_code, output = run_to_end(command, top, BUILD_TIMEOUT_SECONDS, env=dict(os.environ))
+    late = [f"timed out after {BUILD_TIMEOUT_SECONDS} seconds"] if exit_code is None else []
+    return {"status": PASS if exit_code == 0 else FINDING, "command": command, "exit_code": exit_code, "tail": [*output.splitlines()[-TAIL_LINES:], *late]}
 
 
 HOOKS_DIR = "tools/githooks"
@@ -286,6 +286,8 @@ def _check_installed(top: Path, distribution=None, main_checkout: Path | None = 
               "fix": f'uv pip install --python "{sys.executable}" -e "{main_checkout or top}"'}
     if not editable:
         return {"status": FINDING, **result, "reason": "a plain install: commands run outside a checkout use this frozen copy"}
+    if source is not None and not Path(source).is_dir():
+        return {"status": FINDING, **result, "reason": f"the editable install's checkout {source} is gone"}
     if wanted and installed != wanted:
         return {"status": FINDING, **result, "reason": f"the editable install's checkout is at {installed}, this one at {wanted}"}
     return {"status": PASS, **result}

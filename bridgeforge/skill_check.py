@@ -49,7 +49,10 @@ _REDIRECTS = (">", ">>", "<", "2>&1", "2>")
 _ENDS = ("|", "||", "&&", ";", "&")
 _STRONG = r"\b(?:never|do not|don't|must not|should not|shouldn't|cannot|can't|avoid|instead of|rather than|refus\w+|forbid\w*|banned|prohibited|not allowed)\b"
 _BEFORE = re.compile(_STRONG + r"[^.!?]{0,80}$|\b(?:no|not)\s+(?:an?\s+)?[`\"*]*$", re.I)
-_AFTER = re.compile(r"^[^.!?\n]{0,60}\b(?:is|are|was|were)\s+(?:never|not|forbidden|refused|banned|prohibited)\b", re.I)
+_AFTER = re.compile(r"^[^.!?\n]{0,60}\b(?:is|are|was|were)\s+(?:forbidden|refused|banned|prohibited|(?:never|not)\s+(?:used|allowed|run|typed|permitted|an option|ok|okay|safe|right|needed|the (?:way|answer|fix)|to be)\b)", re.I)
+_CONDITION = re.compile(r"\b(?:if|when|once)\b[^,:;`]*[,:]", re.I)  # "if the push is refused, use X" recommends X
+_NO_WORRY = re.compile(r"\b(?:do not|don't|never)\s+(?:worry|wait|panic|hesitate|fear)\b", re.I)
+_PREFIXES = ("$", ">", "PS>", "uv", "uvx", "run", "time", "nohup", "timeout", "start", "sudo", "if", "then", "do", "exec", "call", "&", "!")
 _ITEM = re.compile(r"\s*(?:[-*+]|\d+\.)\s")
 _GIT = r"\bgit(?:\s+-[Cc]\s+\S+)*\s+"
 _ON_LINE = r"[^\n`;&|]*"
@@ -127,7 +130,7 @@ def commands_of(text: str) -> list[list[str]]:
         if word.startswith("#"):
             break
         if word in _ENDS:
-            if not depth:
+            if not depth or word in ("&&", "||"):  # inside ( ) a new command starts too; an alternative is never written so
                 found.append([])
             continue
         depth = max(0, depth + sum(map(bare.count, "[{(")) - sum(map(bare.count, "]})")))
@@ -150,7 +153,7 @@ def program_words(words: list[str]) -> list[str] | None:
     if "-m" in before:
         before = before[: before.index("-m")] if before[-1] == "-m" else ["another"]
         return words[at + 1:] if len(before) <= 6 else None
-    return words[at + 1:] if all(word in ("$", ">", "PS>", "uv", "uvx", "run") or re.match(r"\w+=", word) for word in before) else None
+    return words[at + 1:] if all(word.lstrip("(") in ("", *_PREFIXES) or re.match(r"\w+=|\d+[smh]?$|-\w+$", word) for word in before) else None
 
 
 def _subcommands(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser] | None:
@@ -172,7 +175,7 @@ def _descend(parser: argparse.ArgumentParser, words: list[str]) -> tuple[list[ar
         parts = word.rstrip(",.:").split("|")
         if all(part in choices for part in parts):
             passed.append(choices[parts[0]])
-        elif gone := [part for part in parts if part not in choices and re.fullmatch(r"[a-z][a-z0-9-]*", part)]:
+        elif gone := [part for part in parts if part not in choices and re.fullmatch(r"[A-Za-z][\w-]*", part) and not part.isupper()]:
             return passed, gone[0]
         else:
             break
@@ -266,15 +269,20 @@ def pinned_ruff(root: Path) -> str | None:
     return found[1] if found else None
 
 
+def _said_of_it(words: str) -> str:
+    """The words without those that forbid something else: the condition before the advice, and "don't worry"."""
+    return _NO_WORRY.sub("", _CONDITION.sub("", words))
+
+
 def _forbidden(text: str, start: int, end: int, in_block: bool) -> bool:
     """Whether the words around it speak against it: its line in a block, else its sentence or the line that opens its list."""
     line_start = text.rfind("\n", 0, start) + 1
     if in_block:
         comment = text[end:].partition("\n")[0].partition("#")[2]
-        return bool(_BEFORE.search(text[line_start:start]) or re.search(_STRONG, comment, re.I))
+        return bool(_BEFORE.search(_said_of_it(text[line_start:start])) or re.search(_STRONG, _said_of_it(re.sub(r"\b(?:if|when|once)\b.*", "", comment, flags=re.I)), re.I))
     before = re.sub(r"\b(?:e\.g\.|i\.e\.)", "", text[text.rfind("\n\n", 0, start) + 1:start])
     sentence = re.split(r"[.!?;]\s|(?:^|\n)#[^\n]*|\n\s*(?:[-*+]|\d+\.|\|)\s", before)[-1]
-    if _BEFORE.search(sentence) or _AFTER.match(text[end:]):
+    if _BEFORE.search(_said_of_it(sentence)) or _AFTER.match(text[end:]):
         return True
     if not _ITEM.match(text[line_start:]):
         return False

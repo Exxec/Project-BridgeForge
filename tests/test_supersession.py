@@ -226,6 +226,33 @@ class OursTests(unittest.TestCase):
                 main(["supersession", str(root / "q"), "--against", str(root / "ref"), "--quiet"])
         self.assertIn("OURS_NOT_READ    M: our mod_info.json is unreadable", out.getvalue())
 
+    def test_a_folder_that_cannot_be_opened_does_not_end_the_run(self) -> None:
+        real = supersession._inputs_digest
+
+        def locked(workspace: Path) -> str:
+            if workspace.name == "A":
+                raise PermissionError(5, "Access is denied", str(workspace / "original"))
+            return real(workspace)
+
+        with resolved_temp_dir() as root:
+            _workspace(root / "q", "A", "a", "1.0")
+            _workspace(root / "q", "B", "b", "1.0")
+            _mod(root / "ref" / "B", "b", "2.0", "0.98a")
+            with mock.patch.object(supersession, "_inputs_digest", locked):
+                first, second = find_superseded(root / "q", [root / "ref"], quiet=True)["mods"]
+        self.assertEqual((first["verdict"], second["verdict"]), ("OURS_NOT_READ", "SUPERSEDED"))
+        self.assertIn("Access is denied", first["note"])
+
+    def test_the_result_before_this_one_is_kept(self) -> None:
+        with resolved_temp_dir() as root:
+            _workspace(root / "q", "B", "b", "1.0")
+            _mod(root / "ref" / "B", "b", "2.0", "0.98a")
+            (root / "empty").mkdir()
+            find_superseded(root / "q", [root / "ref"], quiet=True)
+            find_superseded(root / "q", [root / "empty"], quiet=True)
+            kept = json.loads((root / "q" / supersession.PREVIOUS_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(kept["counts"], {"SUPERSEDED": 1})
+
 
 def _index(db: Path, root: Path, files: list[tuple[str, str]], skipped: list[tuple[str, str, str]]) -> None:
     connection = sqlite3.connect(db)

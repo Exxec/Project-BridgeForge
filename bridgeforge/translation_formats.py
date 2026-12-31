@@ -126,7 +126,7 @@ _JSONLIKE_TOKEN = re.compile(
       |(?P<comment>\#[^\n]*|//[^\n]*)
       |(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')
       |(?P<punct>[{}\[\]:,])
-      |(?P<word>[^\s{}\[\]:,"'\#]+)""",
+      |(?P<word>[^\s{}\[\]:,"'\#](?:(?:(?!//)[^{}\[\]:,"'\#\r\n\t])*(?!//)[^\s{}\[\]:,"'\#])?)""",
     re.X,
 )
 
@@ -142,7 +142,8 @@ def _decode_jsonlike_string(token: str) -> str:
 
 
 def _jsonlike_strings(text: str):
-    """Yield (start, end, value, path, is_key) for every string literal, tracking its JSON path."""
+    """Yield (start, end, value, path, is_key) for every string literal, and every Chinese text without quotes, tracking its JSON path.
+    The game takes `name:红色舰队` as it takes the quoted one (org.json reads such a text up to the next `,` or `}`, blanks included)."""
     stack: list[dict] = []  # {"kind": "obj"/"arr", "key": str|None, "index": int, "expect_key": bool}
     path: list = []
     for m in _JSONLIKE_TOKEN.finditer(text):
@@ -172,10 +173,10 @@ def _jsonlike_strings(text: str):
         value = _decode_jsonlike_string(tok) if kind == "string" else tok
         if frame is not None and frame["kind"] == "obj" and frame["expect_key"]:
             frame["key"] = value
-            if kind == "string":
+            if kind == "string" or _has_cjk(value):
                 yield m.start(), m.end(), value, tuple(path) + (value,), True
             continue
-        if kind == "string":
+        if kind == "string" or _has_cjk(value):
             here = tuple(path) + ((frame["key"] if frame["kind"] == "obj" else frame["index"]),) if frame else ()
             yield m.start(), m.end(), value, here, False
 
@@ -203,12 +204,19 @@ def _java_strings(text: str) -> Iterator[re.Match[str]]:
 
 def _decode_java_string(token: str) -> str:
     inner = token[1:-1]
-    return re.sub(r"\\u([0-9a-fA-F]{4})|\\(.)", lambda m: chr(int(m.group(1), 16)) if m.group(1) else {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "0": "\0"}.get(m.group(2), m.group(2)), inner)
+    text = re.sub(r"\\u([0-9a-fA-F]{4})|\\(.)", lambda m: chr(int(m.group(1), 16)) if m.group(1) else {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "0": "\0"}.get(m.group(2), m.group(2)), inner)
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "surrogatepass")  # two halves of one character are one
 
 
 def _encode_java_string(value: str) -> str:
     out = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r")
-    return '"' + "".join(c if ord(c) < 0x7F and (ord(c) >= 0x20 or c in "\n\t\r") else f"\\u{ord(c):04x}" for c in out) + '"'
+    return '"' + "".join(c if ord(c) < 0x7F and (ord(c) >= 0x20 or c in "\n\t\r") else _java_escape(c) for c in out) + '"'
+
+
+def _java_escape(character: str) -> str:
+    """One `\\uXXXX` for each half: Java reads four digits, so `\\u1f600` was another character and a 0."""
+    units = character.encode("utf-16-be", "surrogatepass")
+    return "".join(f"\\u{units[at]:02x}{units[at + 1]:02x}" for at in range(0, len(units), 2))
 
 
 # ---- class files ---------------------------------------------------------------------------------

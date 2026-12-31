@@ -157,7 +157,8 @@ def commit_state(pinned: str, producer: Path, now: datetime | None = None) -> tu
     if behind == "0":
         return OK, f"pinned to the current commit {pinned[:8]}"
     # Since the first commit it lacks: after a quiet month the first new commit does not make the pin a month old, and a robot that died shows although no more follow.
-    missed = [datetime.fromisoformat(line) for line in (_git(producer, "log", "--format=%cI", f"{pinned}..HEAD") or "").split()]
+    # A merged branch counts from its merge: its own commits can be weeks old, and made a pin of two hours ago stale.
+    missed = [datetime.fromisoformat(line) for line in (_git(producer, "log", "--first-parent", "--format=%cI", f"{pinned}..HEAD") or "").split()]
     late = (now or datetime.now(timezone.utc)) - min(missed)
     return (STALE if late > PIN_MAY_LAG else BEHIND), f"pinned to {pinned[:8]}, {behind} commit(s) and {late.days} day(s) behind"
 

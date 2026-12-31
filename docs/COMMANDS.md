@@ -1989,7 +1989,7 @@ append-only copy of Done/, bridgeforge-state/, every In operation/*/working and 
 | Argument | Notes | Help |
 |---|---|---|
 | `--to` TO | required | destination folder, outside every source |
-| `--root` ROOT | default current directory | the folder holding Done/, bridgeforge-state/ and In operation/ (default: BridgeForge's data folder) |
+| `--root` ROOT | default this checkout | the folder holding Done/, bridgeforge-state/ and In operation/ (default: BridgeForge's data folder) |
 | `--new-root` | - | go on although the last snapshot in --to was of another folder, or a folder of this one is gone or its Done/ is empty and the snapshot holds them |
 | `--claude-home` CLAUDE_HOME | - | Claude config folder holding projects/ (default: ~/.claude) |
 | `--quiet` | - | no per-source progress lines on stderr |
@@ -4469,7 +4469,7 @@ changelog fragments: 'assemble' moves changelog.d/*.md under the top unreleased 
 | `--version` VERSION | - | the '## <version> (unreleased)' heading to use (default: the first one) |
 | `--check` | - | list pending fragments; exit 1 when there are any |
 | `--dry-run` | - | show what assemble would move, change nothing |
-| `--root` ROOT | default current directory | repository root (default: this checkout) |
+| `--root` ROOT | default this checkout | repository root (default: this checkout) |
 | `--json` | - | - |
 
 ## merge-train
@@ -5064,7 +5064,7 @@ take each mod in, revive them all (permitted fixes applied to the working copies
 | `mods` | nargs + | mod ZIPs, raw mod folders (only read), or names of workspaces already in the queue |
 | `--sheet` SHEET.csv | required | where to write the sheet; must not exist |
 | `--vanilla-core` VANILLA_CORE | required | the target build's starsector-core (@target) |
-| `--repo-root` REPO_ROOT | default current directory | the folder holding In operation/ (default: the data root) |
+| `--repo-root` REPO_ROOT | default this checkout | the folder holding In operation/ (default: the data root) |
 | `--strip-junk` | - | as for `intake`: take a mod in without its junk members when those are the only hazards |
 | `--jobs` JOBS | default 1 | mods revived side by side (default 1) |
 | `--quiet` | - | no per-mod progress lines on stderr |
