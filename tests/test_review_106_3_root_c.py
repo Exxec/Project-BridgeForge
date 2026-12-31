@@ -77,6 +77,15 @@ class DuelTests(unittest.TestCase):
                     duel_run.run_duel(rig, "T")
                 self.assertEqual((enabled_mods(rig), (rig / "mods" / "bf-duel").exists()), (["mine"], False))
 
+    def test_a_mod_list_that_cannot_be_read_is_refused_and_kept(self) -> None:
+        with resolved_temp_dir() as base, self._machine():
+            rig = self._rig(base)
+            _write(rig / "mods" / "enabled_mods.json", "{ cut")
+            for start in (lambda: duel_run.install_duel_mod(rig), lambda: duel_run.run_duel(rig, "T")):
+                with self.assertRaisesRegex(live_run.GameRefused, "cannot read"):
+                    start()
+            self.assertEqual((rig / "mods" / "enabled_mods.json").read_text(encoding="utf-8"), "{ cut")
+
     def test_the_duel_mod_is_enabled_for_the_run_only(self) -> None:
         with resolved_temp_dir() as base, self._machine():
             rig, seen = self._rig(base), []

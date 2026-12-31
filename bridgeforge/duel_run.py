@@ -60,7 +60,10 @@ def _installed(rig: Path, mod: DuelMod | None):
         mod.install(rig)
         yield mod
         return
-    before = enabled_mods(rig)
+    try:
+        before = enabled_mods(rig)
+    except RigRefused as exc:
+        raise lr.GameRefused(str(exc)) from exc
     try:
         own = _own_mod()
         own.install(rig)
