@@ -575,10 +575,7 @@
       "silent": 1
     },
     "translation.py": {
-      "silent": 3
-    },
-    "translation_formats.py": {
-      "silent": 1
+      "silent": 2
     },
     "validate.py": {
       "silent": 1

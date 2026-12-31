@@ -33,6 +33,9 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Area 8 done 2026-12-29, the Java code (#429): 8 groups and about 20 more from the second review, all fixed; probe 0.3.20 played on RC10 the same day. 117 of 185 mods with loose scripts still PASS, four became UNKNOWN.
   Area 9, tests, CI, hooks and scripts: reviewed 2026-12-29, 21 faults, 18 fixed; three ratchets are left to 106.4. An automated run now closes the game by itself (RC8-112).
   Next: 106.4.
+  Eight more root files reviewed 2026-12-30 (`docs/reviews.d`), four of them for the first time: 16 faults, all fixed, and tests for most of the guards none watched (#471).
+  `supersession` counted ships an author had commented out as content in 39 of 382 queued mods (Kingdom of Terra: 506, the game reads 226); `library-users` missed what a
+  script reaches through the mod's own jar. `supersession` was not run again over the queue: its stored verdicts are of the old count.
   Status: NEEDS-LIVE (one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441)
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.

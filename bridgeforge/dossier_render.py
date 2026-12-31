@@ -209,6 +209,8 @@ def _render_index_markdown(index: dict[str, Any]) -> str:
         else:
             lines.append(f"- {entry.get('status', 'NOT_SUPPLIED')}")
         lines.append("")
+    if index.get("not_checked"):
+        lines += ["## Not checked", *(f"- {note}" for note in index["not_checked"]), ""]
     lines.append("## Open questions")
     if index["open_questions"]:
         for question in index["open_questions"]:

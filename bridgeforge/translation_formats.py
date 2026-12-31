@@ -286,15 +286,15 @@ def _aligned_reference_constants(own_jar: Path, ref_jar: Path, class_name: str, 
 
     A translator who swapped constants in place (no recompile) keeps every index. Accept the
     reference only when the pool sizes are equal and >= threshold of our non-CJK Utf8 entries sit
-    at the same index with the same text; otherwise the builds differ and positions mean nothing.
+    at the same index with the same text; otherwise the builds differ and positions mean nothing. A jar or class that is damaged
+    raises; one without the class gives None.
     """
     member = class_name + ".class"
-    try:
-        with zipfile.ZipFile(own_jar) as own, zipfile.ZipFile(ref_jar) as ref:
-            own_count, own_table = _class_utf8_table(read_limited(own, member, MAX_CLASS_BYTES))
-            ref_count, ref_table = _class_utf8_table(read_limited(ref, member, MAX_CLASS_BYTES))
-    except (OSError, KeyError, zipfile.BadZipFile, IndexError):
-        return None
+    with zipfile.ZipFile(own_jar) as own, zipfile.ZipFile(ref_jar) as ref:
+        if member not in own.NameToInfo or member not in ref.NameToInfo:
+            return None
+        own_count, own_table = _class_utf8_table(read_limited(own, member, MAX_CLASS_BYTES))
+        ref_count, ref_table = _class_utf8_table(read_limited(ref, member, MAX_CLASS_BYTES))
     if own_count != ref_count:
         return None
     anchors = [index for index, text in own_table.items() if not _has_cjk(text)]

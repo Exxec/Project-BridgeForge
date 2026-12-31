@@ -75,6 +75,8 @@ class _Uses:
         self.extends: dict[str, set[str]] = {}
         self.missing: dict[str, set[str]] = {}
         self.broken: dict[str, set[str]] = {}
+        self.carried: set[str] = set()  # what a script can reach through the mod's own jar classes without naming the library
+        self.own: set[str] = set()
         self._changes: dict[tuple[str, str], list[Change]] = {}
         for change in changes:
             self._changes.setdefault((change.owner, change.kind), []).append(change)
@@ -182,7 +184,12 @@ def _compiled(jars: list[Path], uses: _Uses, unread: list[str]) -> list[str]:
             and parsed.referenced_classes == library.classes[parsed.class_name].referenced_classes
         if not same:  # its copy of a library class uses the library as the library itself does
             found.append((f"{jar.name}!{parsed.class_name}", parsed, pool, referenced_class_names(pool), referenced_members(pool)))
+    uses.own = set(world) - set(library.classes)
     for place, parsed, pool, classes, members in found:
+        handed = {name for _member, descriptor in (*parsed.methods, *parsed.fields) for name in _TYPE.findall(descriptor)}
+        for name in sorted(handed & library.classes.keys() - {parsed.class_name}):  # only its descriptor says so: `Tools get()`
+            uses.named(name, place)
+            uses.carried.add(name)
         for name in {_strip_array(name) for name in classes} | {text for text in _texts(pool) if text in library}:
             if name in library and name != parsed.class_name:
                 uses.named(name, place)
@@ -198,6 +205,7 @@ def _compiled(jars: list[Path], uses: _Uses, unread: list[str]) -> list[str]:
             above, defined = _reached(world, library, parsed.class_name)
             for name in above:
                 uses.heir(name, place, defined)
+            uses.carried.update(above)
         for interface, method in _lambdas(pool):
             for name in _reached(world, library, interface)[0]:
                 own = {key for key in library.duties(name) if key[0] == method}
@@ -255,7 +263,9 @@ def _loose(folder: Path, uses: _Uses, unread: list[str]) -> list[str]:
     library = uses.library
     scripts, copies = _scripts(folder, library, unread)
     own = {dotted(name).replace(".", "/") for name in copies}
-    todo: list[str] = []
+    # A script that names a class of the mod's own jars reaches what those extend and hand out: `new my.Base().go()`.
+    through = any(name.rpartition("/")[2].rpartition("$")[2] in code and _names_class(code, name) for name in uses.own for code, _text in scripts.values())
+    todo: list[str] = sorted(uses.carried) if through else []
     for place, (code, text) in scripts.items():
         for name in library.visible:
             if place.removesuffix(".java") in own and name.split("$", 1)[0] in own:
@@ -350,6 +360,7 @@ def _through_users(mods: list[tuple[str, Path]], users: list[dict[str, Any]]) ->
 
 def library_users(library: Path, roots: list[Path], against: Path | None = None, *, checkpoint: Path | None = None, progress=None,
                   jobs: int = 1) -> dict[str, Any]:
+    from .scan.scan_registry import scanner_identity
     from .target_impact import discover_with_skips
 
     jar, new = library_jar(library), library_jar(against) if against else None
@@ -361,7 +372,7 @@ def library_users(library: Path, roots: list[Path], against: Path | None = None,
     mods = [(label, folder) for label, folder in found if label not in own]
     if not mods:
         raise LibraryUsersError(f"no mod found in {', '.join(str(root) for root in roots)}")
-    header = {"schema": SCHEMA_VERSION, "library": sha256_file(jar), "against": sha256_file(new) if new else None}
+    header = {"schema": SCHEMA_VERSION, "checks": scanner_identity(), "library": sha256_file(jar), "against": sha256_file(new) if new else None}
     stamps = {label: _stamp(folder) for label, folder in mods} if checkpoint else {}
     records: dict[str, dict[str, Any]] = {}
     with Checkpoint(checkpoint, header) as saved:

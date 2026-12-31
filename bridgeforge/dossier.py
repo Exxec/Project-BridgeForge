@@ -10,6 +10,7 @@ from .baseline import load_baseline_keys, split_by_baseline
 from .build_tag import DEFAULT_LABEL, BuildTagError, build_tag
 from .copy_drift import _find_mod_root
 from .fixers import SUPPORTED_FINDINGS
+from .game_csv import loader_table
 from .models import Finding, TargetProfile
 from bridgeforge.file_hash import sha256_file_or_none as _mod_info_sha256  # 96.5 A10
 from bridgeforge.scan.scanner import scan_mod
@@ -23,6 +24,8 @@ DOSSIER_VERSION = 1
 DEFAULT_MAX_KB = 40.0
 DEFAULT_CONTEXT_LINES = 5
 MAX_EVIDENCE_ITEMS = 4
+_CUT = "... more, cut to fit"
+_LEAST_LINE, _LEAST_EXPLANATION = 20, 80  # characters kept of a text cut to fit, before its "…"
 PROTECTED_OUTPUT_DIR_NAMES = {"in operation", "done"}
 
 _CLASSIFICATION_RANK = {"MANUAL": 0, "REVIEW": 1, "UNKNOWN": 2, "SAFE": 3}
@@ -137,13 +140,24 @@ def _snippet_for_finding(root: Path, finding: Finding, line: int | None, context
         lines = [{"line": n, "text": _truncate_line(raw_lines[n - 1])} for n in range(start, end + 1)]
         return {"start_line": start, "end_line": end, "matched_line": line, "match_kind": "line", "lines": lines}
     if path.suffix.lower() == ".csv":
-        candidates = _extract_id_values(finding.evidence)
-        for index, text in enumerate(raw_lines, start=1):
-            if index == 1:
-                continue  # header row
-            if any(value and value in text for value in candidates):
-                return {"start_line": index, "end_line": index, "matched_line": index, "match_kind": "csv-id", "lines": [{"line": index, "text": _truncate_line(text)}]}
+        index = _csv_line_of("\n".join(raw_lines) + "\n", set(_extract_id_values(finding.evidence)))
+        if index is not None and index <= len(raw_lines):
+            return {"start_line": index, "end_line": index, "matched_line": index, "match_kind": "csv-id", "lines": [{"line": index, "text": _truncate_line(raw_lines[index - 1])}]}
     return None
+
+
+def _csv_line_of(text: str, values: set[str]) -> int | None:
+    """The line of the row whose id is one of `values`, else of the first with such a cell. Whole cells: `hop` is not in `hopper`."""
+    rows = loader_table(text).rows
+    for cells in (("id",), None):
+        for row in rows:
+            if any((row.cells.get(name) or "").strip() in values for name in cells or row.cells):
+                return row.line
+    return None
+
+
+def _capped(evidence: list[str], most: int) -> list[str]:
+    return [*evidence[:most], *([f"... {len(evidence) - most} more"] if len(evidence) > most else [])]
 
 
 def _build_finding_entries(root: Path, findings: list[Finding], context_lines: int) -> list[dict[str, Any]]:
@@ -160,7 +174,7 @@ def _build_finding_entries(root: Path, findings: list[Finding], context_lines: i
                 "file": finding.file,
                 "line": line,
                 "explanation": finding.explanation,
-                "evidence": list(finding.evidence[:MAX_EVIDENCE_ITEMS]),
+                "evidence": _capped(finding.evidence, MAX_EVIDENCE_ITEMS),
                 "fixer_available": finding.id in SUPPORTED_FINDINGS,
                 "snippet": _snippet_for_finding(root, finding, line, context_lines),
             }
@@ -203,19 +217,21 @@ def _fit_entry(entry: dict[str, Any], budget_bytes: int) -> dict[str, Any]:
             snippet["end_line"] = snippet["lines"][-1]["line"]
             trimmed = True
             continue
-        if snippet and snippet["lines"] and len(snippet["lines"][0]["text"]) > 20:
-            snippet["lines"][0]["text"] = snippet["lines"][0]["text"][:20] + "…"
+        if snippet and snippet["lines"] and len(snippet["lines"][0]["text"]) > _LEAST_LINE + 1:
+            snippet["lines"][0]["text"] = snippet["lines"][0]["text"][:_LEAST_LINE] + "…"
             trimmed = True
             continue
-        if len(entry["evidence"]) > 1:
-            entry["evidence"] = entry["evidence"][:1]
+        if entry["evidence"][1:] not in ([], [_CUT]):
+            entry["evidence"] = [entry["evidence"][0], _CUT]
             trimmed = True
             continue
-        if len(entry["explanation"]) > 80:
-            entry["explanation"] = entry["explanation"][:80] + "…"
+        if len(entry["explanation"]) > _LEAST_EXPLANATION + 1:
+            entry["explanation"] = entry["explanation"][:_LEAST_EXPLANATION] + "…"
             trimmed = True
             continue
         break
+    if trimmed:
+        entry["trimmed"] = True
     if trimmed and snippet is not None:
         snippet["snippet_trimmed"] = True
         snippet["original_start_line"] = original_start
@@ -280,8 +296,8 @@ def _open_questions(entries: list[dict[str, Any]]) -> list[str]:
     by_id: dict[str, list[dict[str, Any]]] = {}
     id_order: list[str] = []
     for entry in entries:
-        if entry["classification"] not in ("MANUAL", "REVIEW", "UNKNOWN") or entry["fixer_available"]:
-            continue
+        if entry["classification"] not in ("MANUAL", "REVIEW", "UNKNOWN") or (entry["fixer_available"] and entry["classification"] == "REVIEW"):
+            continue  # MANUAL and UNKNOWN are never applied by themselves: a person decides, fixer or not
         if _is_open_question_noise(entry):
             continue
         if entry["id"] not in by_id:
@@ -292,6 +308,7 @@ def _open_questions(entries: list[dict[str, Any]]) -> list[str]:
     lines: list[str] = []
     for finding_id in id_order:
         group = by_id[finding_id]
+        fixer = " [fixer available]" if group[0]["fixer_available"] else ""
         files_seen: list[str] = []
         for entry in group:
             if entry["file"] and entry["file"] not in files_seen:
@@ -304,7 +321,7 @@ def _open_questions(entries: list[dict[str, Any]]) -> list[str]:
             sample = ", ".join(shown)
             if remainder > 0:
                 sample += f" +{remainder} more"
-            lines.append(f"{finding_id} ×{len(files_seen)} files: {short} (e.g. {sample})")
+            lines.append(f"{finding_id} ×{len(files_seen)} files: {short} (e.g. {sample}){fixer}")
             continue
 
         grouped: dict[str, dict[str, Any]] = {}
@@ -320,7 +337,7 @@ def _open_questions(entries: list[dict[str, Any]]) -> list[str]:
             location = f"{item['file']}:{item['line']}" if item["file"] and item["line"] is not None else (item["file"] or "unknown location")
             short = _short_explanation(item["explanation"])
             suffix = f" (x{item['count']})" if item["count"] > 1 else ""
-            lines.append(f"{finding_id} at {location}: {short}{suffix}")
+            lines.append(f"{finding_id} at {location}: {short}{suffix}{fixer}")
     return lines
 
 
@@ -434,6 +451,8 @@ def build_dossier(
         "artifacts": artifacts,
         "discovery": discovery,
         "open_questions": open_questions,
+        "vanilla_core": str(vanilla_core) if vanilla_core else None,
+        "not_checked": list(scan_result.notes),
     }
 
     # If the inventory's detail lists alone push the index over --max-kb, move them into a
@@ -483,7 +502,9 @@ def build_dossier(
 
 
 def _default_output_dir(mod_id: str | None, root: Path) -> Path:
-    return Path.cwd() / "bridgeforge-dossier" / (mod_id or root.name)
+    """The id is the mod's to choose, so it is made one plain folder name: `../../x` named a folder elsewhere (106.3)."""
+    name = re.sub(r"[^A-Za-z0-9._ -]+", "_", mod_id or "")[:80].strip(". ")
+    return Path.cwd() / "bridgeforge-dossier" / (name or root.name)
 
 
 def _refuse_protected_output(output_dir: Path) -> None:

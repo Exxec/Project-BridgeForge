@@ -11,11 +11,11 @@ None.
 
 ## OPEN (5)
 
-- [108.3](../ROADMAP-3.md#L113) **Measure cost and revisit problem mods** first part in #423, first history in #463, on a new game version in PR #468; still open: the overnight rerun, which needs live testing
-- [109.3](../ROADMAP-3.md#L180) **Try unfamiliar complex mods before expanding**
-- [110.7](../ROADMAP-3.md#L247) **Coordinate overnight tests inside BridgeForge** dry run in PR #463; still open: VoidSmith variants after 110.1, one real mixed night
-- [119.2](../ROADMAP-3.md#L516) **Extend skill discovery to the suite** built in #442; still open: the same look on White_Legion
-- [129.10](../ROADMAP-3.md#L739) **Use both PCs**
+- [108.3](../ROADMAP-3.md#L116) **Measure cost and revisit problem mods** first part in #423, first history in #463, on a new game version in PR #468; still open: the overnight rerun, which needs live testing
+- [109.3](../ROADMAP-3.md#L183) **Try unfamiliar complex mods before expanding**
+- [110.7](../ROADMAP-3.md#L250) **Coordinate overnight tests inside BridgeForge** dry run in PR #463; still open: VoidSmith variants after 110.1, one real mixed night
+- [119.2](../ROADMAP-3.md#L519) **Extend skill discovery to the suite** built in #442; still open: the same look on White_Legion
+- [129.10](../ROADMAP-3.md#L742) **Use both PCs**
 
 ## PR (0)
 
@@ -24,17 +24,17 @@ None.
 ## NEEDS-LIVE (12)
 
 - [106.3](../ROADMAP-3.md#L18) **The other areas, highest risk first** one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441
-- [110.1](../ROADMAP-3.md#L187) **Complete VoidSmith phase 58** fits against benchmark vanilla-1; built in VoidSmith #22 to #25 and PR #465
-- [110.2](../ROADMAP-3.md#L203) **Compare SPW captures against performance budgets** a real overrun, three runs before and three after a change; built in #457 and SPW #12
-- [110.4](../ROADMAP-3.md#L220) **Rehearse Salvor migrations on a versioned save corpus** a pack of real saves, loaded, saved and reloaded in the game
-- [110.9](../ROADMAP-3.md#L269) **Learn balance from played battles, with VoidSmith** a round of repeated battles from VoidSmith's scenario, then its first proposal
-- [110.12](../ROADMAP-3.md#L315) **Judge balance with an AI beside VoidSmith, and a person deciding** repeated battles, then a first decision on them; built in Project-VoidSmith's #26
-- [128.2](../ROADMAP-3.md#L675) **Let the test battle read its scenarios from a file** one scenario of 110.10's fleets, and the same battles from Java
-- [128.3](../ROADMAP-3.md#L681) **One queue for every kind of live run** a whole night's queue on Test1
-- [129.1](../ROADMAP-3.md#L699) **Playtest kit** a rehearsal in which the kit presses its own keys
-- [129.6](../ROADMAP-3.md#L718) **Finish a run without a person** a revival's run through `live run-queue --record`
-- [104.42](../ROADMAP-3.md#L1350) **A Fatal at New Game costs a live run about ten minutes** the next Fatal on the rig ends its run within seconds; built in #406, a plain start in #440
-- [104.72](../ROADMAP-3.md#L1541) **Optional libraries behind a check are accepted for every mod** Bingus Sustem 0.6.9+bf.2; the rule itself is in PR #468
+- [110.1](../ROADMAP-3.md#L190) **Complete VoidSmith phase 58** fits against benchmark vanilla-1; built in VoidSmith #22 to #25 and PR #465
+- [110.2](../ROADMAP-3.md#L206) **Compare SPW captures against performance budgets** a real overrun, three runs before and three after a change; built in #457 and SPW #12
+- [110.4](../ROADMAP-3.md#L223) **Rehearse Salvor migrations on a versioned save corpus** a pack of real saves, loaded, saved and reloaded in the game
+- [110.9](../ROADMAP-3.md#L272) **Learn balance from played battles, with VoidSmith** a round of repeated battles from VoidSmith's scenario, then its first proposal
+- [110.12](../ROADMAP-3.md#L318) **Judge balance with an AI beside VoidSmith, and a person deciding** repeated battles, then a first decision on them; built in Project-VoidSmith's #26
+- [128.2](../ROADMAP-3.md#L678) **Let the test battle read its scenarios from a file** one scenario of 110.10's fleets, and the same battles from Java
+- [128.3](../ROADMAP-3.md#L684) **One queue for every kind of live run** a whole night's queue on Test1
+- [129.1](../ROADMAP-3.md#L702) **Playtest kit** a rehearsal in which the kit presses its own keys
+- [129.6](../ROADMAP-3.md#L721) **Finish a run without a person** a revival's run through `live run-queue --record`
+- [104.42](../ROADMAP-3.md#L1353) **A Fatal at New Game costs a live run about ten minutes** the next Fatal on the rig ends its run within seconds; built in #406, a plain start in #440
+- [104.72](../ROADMAP-3.md#L1544) **Optional libraries behind a check are accepted for every mod** Bingus Sustem 0.6.9+bf.2; the rule itself is in PR #468
 
 ## NEEDS-OWNER (0)
 
@@ -42,44 +42,44 @@ None.
 
 ## PARKED (20)
 
-- [100.20](../ROADMAP-3.md#L1849) **The other archive readers and the flat folders** 2026-12-19 "Safe to ignore for now"
-- [98.21](../ROADMAP-3.md#L2334) **Mikohime Java 28 on White_Legion's rig: built, not proven** 2026-12-23 after everything else, then live-test the owner's own Java 28 + Mikohime set-up on RC10
-- [97.1](../ROADMAP-3.md#L3205) **Copied-save upgrade pilot** 2026-12-25
-- [95.12](../ROADMAP-3.md#L4662) **Further suggestions** 2026-11-22
-- [93.7](../ROADMAP-3.md#L7376) **Run where there is a desktop, or refuse** 2026-11-22
-- [93.8](../ROADMAP-3.md#L7383) **Pre-flight before clicks** 2026-11-23
-- [93.12](../ROADMAP-3.md#L7460) **Paired before/after runs** 2026-11-22
-- [93.22](../ROADMAP-3.md#L7540) **The rig window must fit the desktop** 2026-11-22
-- [93.24](../ROADMAP-3.md#L7551) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
-- [90.4](../ROADMAP-3.md#L8822) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
-- [90.5](../ROADMAP-3.md#L8828) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
-- [88.6](../ROADMAP-3.md#L8889) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
-- [88.10](../ROADMAP-3.md#L8906) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
-- [88.13](../ROADMAP-3.md#L8923) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
-- [88.15](../ROADMAP-3.md#L8939) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
-- [88.16](../ROADMAP-3.md#L8944) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
-- [88.17](../ROADMAP-3.md#L8949) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
-- [88.20](../ROADMAP-3.md#L8963) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
-- [87.7](../ROADMAP-3.md#L9058) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
-- [82](../ROADMAP-3.md#L9107) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
+- [100.20](../ROADMAP-3.md#L1852) **The other archive readers and the flat folders** 2026-12-19 "Safe to ignore for now"
+- [98.21](../ROADMAP-3.md#L2337) **Mikohime Java 28 on White_Legion's rig: built, not proven** 2026-12-23 after everything else, then live-test the owner's own Java 28 + Mikohime set-up on RC10
+- [97.1](../ROADMAP-3.md#L3208) **Copied-save upgrade pilot** 2026-12-25
+- [95.12](../ROADMAP-3.md#L4665) **Further suggestions** 2026-11-22
+- [93.7](../ROADMAP-3.md#L7379) **Run where there is a desktop, or refuse** 2026-11-22
+- [93.8](../ROADMAP-3.md#L7386) **Pre-flight before clicks** 2026-11-23
+- [93.12](../ROADMAP-3.md#L7463) **Paired before/after runs** 2026-11-22
+- [93.22](../ROADMAP-3.md#L7543) **The rig window must fit the desktop** 2026-11-22
+- [93.24](../ROADMAP-3.md#L7554) **Captures that show the game window** 2026-11-22 minimised-console half; capture half done 2026-11-27
+- [90.4](../ROADMAP-3.md#L8825) **Open: a dormant verdict for dual-build mods (a call the old core lacks, made only in a method the...** 2026-11-22 after the G series
+- [90.5](../ROADMAP-3.md#L8831) **Open (design step 1 rest): per-build behaviour-fact states (CARRIED/RECHECK/PROVEN) classified by...** 2026-11-22 after the G series; carries 82.4
+- [88.6](../ROADMAP-3.md#L8892) **87.11's CSV layout check plus a fix that re-maps rows written in a reference core's layout by col...** 2026-11-23
+- [88.10](../ROADMAP-3.md#L8909) **A "maintainer RC" workspace kind for third-party test builds (Exotica 2.1.1-RC4): no archive, the...** 2026-11-23
+- [88.13](../ROADMAP-3.md#L8926) **Kotlin compile check for a mod's source checkout (kotlin-compile-check), from the hand script tha...** 2026-11-23
+- [88.15](../ROADMAP-3.md#L8942) **save-slots SAVE [SAVE2]: per fleet member and per module slot, the mod tags (a prefix such as $$E...** 2026-11-23
+- [88.16](../ROADMAP-3.md#L8947) **An -Interactive session copies its evidence when the game closes: the save folder(s) written duri...** 2026-11-23
+- [88.17](../ROADMAP-3.md#L8952) **Manual-run protocol: a checklist names the build (jar sha), starts from New Game per build, and r...** 2026-11-23
+- [88.20](../ROADMAP-3.md#L8966) **Fast Rendering launchers set -XX:+ShowMessageBoxOnError. The box outlives the killed java (owner...** 2026-11-23
+- [87.7](../ROADMAP-3.md#L9061) **Exotica RC4 live, 2026-10-26: smoke PASS; EXO-RC4-LIVE-20261026 LIVE_DONE with the rig-only bf_ex...** 2026-11-23
+- [82](../ROADMAP-3.md#L9110) **Research that serves revivals: consolidate, compare, promote (owner-approved 2026-10-21)** 2026-11-23 82.12, old game API; the rest done or closed, 82.4 carried by 90.5
 
 ## DONE (342; the latest 15 by date)
 
-- [106.4](../ROADMAP-3.md#L37) **Fix and prevent** 2026-12-30 (#441)
-- [110.3](../ROADMAP-3.md#L213) **Check Project Go translations across revisions and mods** 2026-12-30 (#454, #23) #454; the tool is Project Go #23
-- [110.5](../ROADMAP-3.md#L226) **Constrain SpriteForge respriting** 2026-12-30 (#6) SpriteForge #6
-- [110.6](../ROADMAP-3.md#L234) **Share a resource budget and benchmark Genome extraction first** 2026-12-30 (#467)
-- [110.8](../ROADMAP-3.md#L258) **Compare game APIs with RevenantLib** 2026-12-30 (#445)
-- [110.10](../ROADMAP-3.md#L297) **Fleet battles for exotics** 2026-12-30 played, no pull request
-- [110.11](../ROADMAP-3.md#L307) **The same battles with modded fleets** 2026-12-30 played; no difference shown, a small one is not ruled out
-- [111.2](../ROADMAP-3.md#L333) **Select tests and invalidate affected evidence** 2026-12-30 (#461)
-- [114.1](../ROADMAP-3.md#L400) **Map tests to behavior** 2026-12-30 (#444)
-- [114.2](../ROADMAP-3.md#L410) **Rediscover documentation tests monthly** 2026-12-30 (#443)
-- [114.3](../ROADMAP-3.md#L418) **Reduce the type error baseline** 2026-12-30 (#458)
-- [115.1](../ROADMAP-3.md#L434) **Install and exercise release artifacts** 2026-12-30 (#452)
-- [115.2](../ROADMAP-3.md#L445) **Requalify on a new Starsector build** 2026-12-30 (#456)
-- [116.1](../ROADMAP-3.md#L457) **Index reproductions and verified resolutions** 2026-12-30 (#443)
-- [117.1](../ROADMAP-3.md#L473) **Run weekly mutation tests** 2026-12-30 (#444)
+- [106.4](../ROADMAP-3.md#L40) **Fix and prevent** 2026-12-30 (#441)
+- [110.3](../ROADMAP-3.md#L216) **Check Project Go translations across revisions and mods** 2026-12-30 (#454, #23) #454; the tool is Project Go #23
+- [110.5](../ROADMAP-3.md#L229) **Constrain SpriteForge respriting** 2026-12-30 (#6) SpriteForge #6
+- [110.6](../ROADMAP-3.md#L237) **Share a resource budget and benchmark Genome extraction first** 2026-12-30 (#467)
+- [110.8](../ROADMAP-3.md#L261) **Compare game APIs with RevenantLib** 2026-12-30 (#445)
+- [110.10](../ROADMAP-3.md#L300) **Fleet battles for exotics** 2026-12-30 played, no pull request
+- [110.11](../ROADMAP-3.md#L310) **The same battles with modded fleets** 2026-12-30 played; no difference shown, a small one is not ruled out
+- [111.2](../ROADMAP-3.md#L336) **Select tests and invalidate affected evidence** 2026-12-30 (#461)
+- [114.1](../ROADMAP-3.md#L403) **Map tests to behavior** 2026-12-30 (#444)
+- [114.2](../ROADMAP-3.md#L413) **Rediscover documentation tests monthly** 2026-12-30 (#443)
+- [114.3](../ROADMAP-3.md#L421) **Reduce the type error baseline** 2026-12-30 (#458)
+- [115.1](../ROADMAP-3.md#L437) **Install and exercise release artifacts** 2026-12-30 (#452)
+- [115.2](../ROADMAP-3.md#L448) **Requalify on a new Starsector build** 2026-12-30 (#456)
+- [116.1](../ROADMAP-3.md#L460) **Index reproductions and verified resolutions** 2026-12-30 (#443)
+- [117.1](../ROADMAP-3.md#L476) **Run weekly mutation tests** 2026-12-30 (#444)
 
 ## CLOSED (36)
 
