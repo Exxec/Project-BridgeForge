@@ -42,7 +42,7 @@ class _InTemp(unittest.TestCase):
 class CheckImpactTests(_InTemp):
     def _workspace(self, name: str, before: int, roots: list[str] | None = None) -> Path:
         _write(self.root / name / "working" / "mod_info.json", '{"id": "m"}')
-        packet = {"findings": [{}] * before, "provider_roots": roots or []}
+        packet = {"findings": [{"id": FINDING}] * before, "provider_roots": roots or []}
         _write(self.root / name / "reports" / "escalations" / f"{FINDING}--mod.json", json.dumps(packet))
         return self.root / name
 
@@ -264,7 +264,7 @@ class OneCaseTests(_InTemp):
         log = measured._played(self.root, measured.LAUNCH + measured.DAYS)
         own = json.loads(log.with_name("PERF-1.manifest.json").read_text(encoding="utf-8"))["manifest_id"]
         self.assertEqual(mr.measured_run(log)["limitations"], [mr.LIMITATION, mr.NOT_PROVEN, mr.NOT_FINISHED])
-        _write(log.with_name("PERF-1.completed.json"), "{}")
+        _write(log.with_name("PERF-1.completed.json"), json.dumps({"manifest_id": own, "drift": []}))
         echo = "2 [t] INFO x - BF-PROBE|0.3.7|run|manifest_id={}\n"
         _write(log, measured.LAUNCH + echo.format(own) + measured.DAYS)
         self.assertEqual(mr.measured_run(log)["limitations"], [mr.LIMITATION])

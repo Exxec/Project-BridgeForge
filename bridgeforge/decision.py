@@ -124,7 +124,7 @@ def _schedule(action: dict, base: Path, today: str, dry_run: bool, scan: Callabl
     path = _path(base, action["file"])
     if not path.is_file():
         raise DecisionError(f"schedule: {path} does not exist")
-    lines = (planned[path] if path in planned else path.read_text(encoding="utf-8")).splitlines(keepends=True)
+    lines = (planned[path] if path in planned else path.read_text(encoding="utf-8", newline="")).splitlines(keepends=True)
     text = action["line"].strip()
     if any(_ENTRY.sub("", line).strip() == text for line in lines):
         return False, f"line already present in {path}"
@@ -170,16 +170,16 @@ def _applied_section(today: str, results: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _scan_once(scan: Callable | None) -> Callable:
+def _scan_once(scan: Callable | None, vanilla_core: Path | None = None) -> Callable:
     """The scan of a working copy, kept: an action is tried before it is run, and a scan takes a while."""
     kept: dict[Path, Any] = {}
 
     def look(working: Path) -> Any:
         if working not in kept:
             if scan is None:
-                from bridgeforge.scan.scanner import scan_mod
+                from .baseline_accept_finding import findings_of
 
-                kept[working] = scan_mod(working).findings
+                kept[working] = findings_of(working, vanilla_core)
             else:
                 kept[working] = scan(working)
         return kept[working]
@@ -201,7 +201,7 @@ def _run_actions(actions: list[dict], boxes: dict[str, bool], base: Path, today:
         results.append({**item, "status": "changed" if changed else "unchanged", "detail": detail})
 
 
-def apply_draft(draft: Path, dry_run: bool = False, today: str | None = None, scan: Callable | None = None) -> dict:
+def apply_draft(draft: Path, dry_run: bool = False, today: str | None = None, scan: Callable | None = None, vanilla_core: Path | None = None) -> dict:
     """Run the actions whose boxes are ticked. Refuses (DecisionError, nothing changed) on a missing or repeated box, a malformed block, or a
     ticked action that cannot run: each is tried first. A write that fails all the same leaves an "Applied" section with what was done."""
     today = today or date.today().isoformat()
@@ -216,7 +216,7 @@ def apply_draft(draft: Path, dry_run: bool = False, today: str | None = None, sc
     unclear = [a["when"] for a in actions if _norm(a["when"]) in twice]
     if unclear:
         raise DecisionError("more than one checkbox reads: " + "; ".join(repr(w) for w in unclear) + "; give each its own text")
-    look, results = _scan_once(scan), list[dict]()
+    look, results = _scan_once(scan, vanilla_core), list[dict]()
     _run_actions(actions, boxes, draft.parent, today, True, look, results)
     if not dry_run:
         results = []
@@ -275,6 +275,7 @@ def add_parser(subcommands) -> None:
     apply_cmd = sub.add_parser("apply", help="run the actions whose checkboxes are ticked; idempotent; appends an 'Applied <date>' section")
     apply_cmd.add_argument("draft", type=Path)
     apply_cmd.add_argument("--dry-run", action="store_true", help="report what would change and change nothing")
+    apply_cmd.add_argument("--vanilla-core", type=Path, help="starsector-core to scan with when a draft accepts findings that need the game's data or the compile check (@target works)")
     apply_cmd.add_argument("--json", action="store_true")
     template_cmd = sub.add_parser("template", help="print a starter decision draft")
     template_cmd.add_argument("kind", choices=TEMPLATE_KINDS)
@@ -285,7 +286,7 @@ def run_cli(args: argparse.Namespace) -> int:
         if args.decision_command == "template":
             print(template(args.kind), end="")
             return 0
-        result = apply_draft(args.draft, args.dry_run)
+        result = apply_draft(args.draft, args.dry_run, vanilla_core=args.vanilla_core)
     except (OSError, ValueError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2

@@ -38,7 +38,9 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Eleven more on 2026-12-31, ten for the first time: 13 faults, all fixed; every `battle-scenario play` would have ended in an error after its last battle (#475).
   Thirteen more the same day, seven for the first time: 12 faults, all fixed; `rebuild-jar --install` could drop a patch from the working jar (#476). Batch of 2026-12-31 (17 root files, six of them never reviewed; 13 faults): the game of a rig on another rig's JDK was not found as that rig's, a boot could pass on an earlier run's log, and a stop that raised left the game running (#477). Twenty-three more the same day: 17 faults, all fixed; the sweep for
   dropped features did not see a row taken out of a table, and a sheet written again erased the descriptions filled in (#478). Thirty-three more the same day, the tail of the root files: 18 faults,
-  all fixed; `check-impact` called unfixed compile errors CLEARED, and an old log passed a `runtime-smoke` that wrote nothing (#479).
+  all fixed; `check-impact` called unfixed compile errors CLEARED, and an old log passed a `runtime-smoke` that wrote nothing (#479). A second reader of those
+  repairs and of fifty-six more files (2026-12-31): 14 faults, three of them in the repairs; a fifteenth, found on the way, had broken a
+  warning counter in our builds of Bultach Coalition, First Persean Empire, GMDA and the retired Holy Covenant of Kemet (RC8-118; #480).
   One locked folder ended `target-impact`, `dependency-graph` and `check-impact` too, and `target-impact` called such a mod CLEAN; every queue command tried on a queue with one (#473).
   `supersession` counted ships an author had commented out as content in 39 of 382 queued mods (Kingdom of Terra: 506, the game reads 226); `library-users` missed what a
   script reaches through the mod's own jar. `supersession` was not run again over the queue: its stored verdicts are of the old count.

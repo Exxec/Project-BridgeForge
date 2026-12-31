@@ -63,6 +63,16 @@ def atomic_write_text(path: Path | str, text: str, encoding: str = "utf-8", newl
     return atomic_write_bytes(path, data)
 
 
+def free_name(path: Path) -> Path:
+    """`path`, or `<name>-2<suffix>`, `-3` ... when it is taken: a copy kept for a person is never written over by the next one."""
+    path, number = Path(path), 1
+    candidate = path
+    while candidate.exists():
+        number += 1
+        candidate = path.with_name(f"{path.stem}-{number}{path.suffix}")
+    return candidate
+
+
 def atomic_write_json(path: Path | str, data: object, **dumps: Any) -> Path:
     dumps.setdefault("indent", 2)
     dumps.setdefault("ensure_ascii", False)

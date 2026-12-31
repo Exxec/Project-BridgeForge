@@ -29,7 +29,8 @@ SCHEMA = "spw-measured-run-1"
 # A day's p95 cannot be merged with another day's, so the highest day stands for the run. `max` is not given: a single hitch decides it.
 LIMITATION = "The game holds 60 frames a second, so work that fits into 16.7 ms does not show in a frame time."
 NOT_PROVEN = "The log does not say which run it is from: it is taken for this run's because of its name."
-NOT_FINISHED = "The run has no completion record: it may have been cut off."
+NOT_FINISHED = "The run has no completion record of its own: it may have been cut off."
+DRIFTED = "Files changed while the run was played, so the environment below may not be what it ran with:"
 CAMPAIGN = {"campaign_frame_ms_mean": "mean_ms", "campaign_frame_ms_p95_worst_day": "worst_p95_ms"}
 DUEL = {"duel_frame_ms_mean": "avgMs"}
 
@@ -53,6 +54,17 @@ def environment_of(manifest: dict, log: Path) -> dict[str, Any]:
             "mods": {entry["id"]: entry["staged_sha256"] for entry in manifest["enabled"]}}
 
 
+def _completion_limits(logs: Path, manifest: dict) -> list[str]:
+    """What the completion record leaves open: none for this very run, or files that changed while it was played."""
+    try:
+        record = json.loads((logs / f"{manifest['run_id']}.completed.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # none, or unreadable: NOT_FINISHED says so below
+        record = None
+    if not isinstance(record, dict) or record.get("manifest_id") != manifest["manifest_id"]:
+        return [NOT_FINISHED]
+    return [f"{DRIFTED} {'; '.join(map(str, record['drift'][:5]))}"] if record.get("drift") else []
+
+
 def measured_run(log: Path, *, scenario: Path | None = None, hull: str | None = None) -> dict[str, Any]:
     """`scenario`: the file that describes what was played. Without it the run's own probe configuration binds it, so runs of another
     configuration are not compared."""
@@ -67,8 +79,7 @@ def measured_run(log: Path, *, scenario: Path | None = None, hull: str | None = 
     echo, problem = echo_state(text, manifest["manifest_id"])
     if echo == MISMATCH:
         raise MeasuredRunError(f"{manifest['run_id']}: {problem}")
-    limitations = [LIMITATION, *([NOT_PROVEN] if echo != MATCH else []),
-                   *([NOT_FINISHED] if not (log.parent / f"{manifest['run_id']}.completed.json").is_file() else [])]
+    limitations = [LIMITATION, *([NOT_PROVEN] if echo != MATCH else []), *_completion_limits(log.parent, manifest)]
     known = {"id": scenario.stem, "sha256": sha256_file(scenario)} if scenario else {"id": manifest["scenario"], "sha256": manifest["runtime"].get("probe_config_sha256")}
     if not known["id"] or not known["sha256"]:
         raise MeasuredRunError(f"{run_id_of_log(log)} was played without a probe configuration: name what was played with --scenario FILE")

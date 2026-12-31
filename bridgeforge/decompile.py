@@ -32,6 +32,8 @@ def decompile_jar(jar: Path, output: Path, vineflower: Path | None = None, jdk: 
     if toolchain is None:
         raise ValueError("no JDK found (pass --jdk)")
     java = toolchain.javac.with_name("java.exe" if toolchain.javac.suffix == ".exe" else "java")
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise ValueError(f"{output} is not an empty folder: sources of another jar would be rebuilt into this one")
     output.mkdir(parents=True, exist_ok=True)
     # -dgs=1: decompile generic signatures (Ironclads' run, 2026-10-04); the output folder receives the source tree.
     run = subprocess.run([str(java), "-jar", str(tool), "-dgs=1", str(jar), str(output)], capture_output=True, text=True,
@@ -40,10 +42,11 @@ def decompile_jar(jar: Path, output: Path, vineflower: Path | None = None, jdk: 
     rebuild = f"edit, then: bridgeforge rebuild-jar <workspace> --sources {output} --jar <the jar> --vanilla-core <core>"
     return {"schema_version": 1, "mode": "DECOMPILE_JAR", "jar": str(jar), "output": str(output), "tool": str(tool),
             "exit_code": run.returncode, "sources": java_sources, "kotlin_sources": kotlin_sources,
-            "next": KOTLIN_NEXT if kotlin_sources else rebuild,
+            "next": INCOMPLETE_NEXT if run.returncode else KOTLIN_NEXT if kotlin_sources else rebuild,
             "log_tail": (run.stdout + run.stderr)[-800:]}
 
 
+INCOMPLETE_NEXT = "nothing: the decompiler failed, so classes may be missing from the folder; read log_tail (--json) and do not rebuild from it"
 # Vineflower's Kotlin plugin writes .kt for Kotlin classes (Exotica Technologies 2.1.1-RC3, 2026-10-26: 319 .kt beside
 # 56 .java). rebuild-jar compiles .java with javac only, and decompiled Kotlin does not recompile as written.
 KOTLIN_NEXT = ("Kotlin classes decompiled to .kt: read them, but rebuild-jar cannot compile them; "

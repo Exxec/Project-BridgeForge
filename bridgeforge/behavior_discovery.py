@@ -313,9 +313,9 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
             if table.open_quote is not None:  # the game refuses the file there
                 unread.add(rel)
                 add_node(file_id, kind, unparsed=True)
-            for row_index, row in enumerate(table.rows, start=2):
+            for row in table.rows:
                 for column, value in sorted(row.cells.items()):
-                    add_reference(file_id, value, "data-reference", f"row {row_index}, {column}")
+                    add_reference(file_id, value, "data-reference", f"line {row.line}, {column}")
             continue
         data = _load_lenient_json_file(path)
         if data is None and not re.sub(r"#[^\n]*", "", text).strip("\ufeff \t\r\n"):

@@ -55,10 +55,10 @@ _LINE_REFS = re.compile(r"(?::|\bline )(\d{1,6})\b")
 HINTS = {
     # The recipe used by hand on Unusually Gullible Hullmods, Molecular Replicator and Flu-X (2026-09-29/30).
     "hullmod-instance-state": ("The game makes ONE instance of a hull mod and shares it across every ship that has it, so a field written "
-                               "during combat or refit leaks between ships. Move each listed field into per-ship state: "
-                               "`ship.getCustomData()` keyed by a constant plus ship.getId() (or one small static inner State class "
-                               "stored there), read and written where the field was. Keep constants and values set only in the "
-                               "declaration as they are. Do not change any formula, timing or effect; only where the value is kept."),
+                               "in combat leaks between ships. Move each listed field into per-ship state: `ship.getCustomData()` keyed by a "
+                               "constant plus ship.getId() (or one small static inner State class stored there), read and written where the field "
+                               "was. Leave constants, values set only in the declaration and values used only in applyEffectsAfterShipCreation "
+                               "(each call gets a new ship, RC8-118) as they are. Do not change any formula, timing or effect."),
     "removed-api-call": "The replacement is named in the finding. `bridgeforge api-diff` lists what RC8 removed or changed; RevenantLib's bf.legacyfleets/bf.legacyworld hold shims for 0.6 world-gen and fleet calls.",
     "legacy-vanilla-class-import": "Find the RC8 successor with `bridgeforge api-diff` or `javap -cp starfarer.api.jar`; never guess a class name.",
     "loose-script-compile-error": "The javac errors are the evidence. Janino compiles loose scripts at runtime: no generics inference beyond Java 5-era, no lambdas, no enhanced switch.",

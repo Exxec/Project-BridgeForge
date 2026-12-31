@@ -87,6 +87,18 @@ class _Family:
         except OSError:  # Windows refused the job; kill_tree still covers a timeout
             pass
 
+    def running(self) -> bool:
+        """Whether anything of it still runs. Without a job (Windows refused it) only the program itself is known, and its end is the answer."""
+        if self._job is not None:
+            return self._job.active() > 0
+        if sys.platform == "win32":
+            return False
+        try:
+            os.killpg(self._group, 0)
+        except OSError:  # no such group: all of it has ended
+            return False
+        return True
+
     def end(self) -> None:
         try:
             if self._job is not None:

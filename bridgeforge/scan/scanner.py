@@ -112,7 +112,7 @@ from .scan_classfile import (  # noqa: F401
     _ClassFileInfo,
     _parse_class_file,
     _OPERAND_BYTES,
-    _instance_fields_written_outside_constructors,
+    _instance_field_uses,
     NON_MOD_JAR_DIRS,
     _loaded_mod_jars,
     _iter_jar_class_files,

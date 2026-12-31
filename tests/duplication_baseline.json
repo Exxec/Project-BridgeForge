@@ -6,7 +6,7 @@
       "campaign_layout.py::_constant_pool",
       "linkage.py::parse_class",
       "rebuild_jar.py::_parse_class",
-      "scan/scan_classfile.py::_instance_fields_written_outside_constructors",
+      "scan/scan_classfile.py::_instance_field_uses",
       "scan/scan_classfile.py::_parse_class_file_uncached",
       "translation_formats.py::_class_string_constants",
       "translation_formats.py::_class_utf8_table",

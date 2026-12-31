@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from ..models import ScanResult
 from pathlib import Path
-from .scan_classfile import NON_MOD_JAR_DIRS, _ClassFileInfo, _instance_fields_written_outside_constructors, _iter_jar_class_files, _parse_class_file
+from .scan_classfile import NON_MOD_JAR_DIRS, _ClassFileInfo, _instance_field_uses, _iter_jar_class_files, _parse_class_file
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments, _split_call_arguments
 from .scan_supertypes import SourceType, jar_supertypes, source_supertypes, source_types, types_in
@@ -210,6 +210,10 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     ART_organicHull kept runOnce/RADIUS/timers that way, and re-ran its death effect every frame
     on a wreck. REVIEW: constants stored in non-final fields are harmless; per-ship state belongs in
     ship.getCustomData().
+
+    Not reported: a private plain value used in applyEffectsAfterShipCreation alone. The game calls it once for each ship it has just
+    built (RC8-118), so nothing kept on the ship is there to be read: such a value counts builds, as the widely copied three-step counter that
+    takes "HULLMOD CONFLICT" off a variant again does. Moved into customData, 21 of them in four mods never counted and the note stayed (2026-12-31).
     """
     # Evidence lists every field, uncapped: the agent fix and src-to-jar's allowed removals read it, and a 12-field cap hid
     # bt_puncher.rightArm, the 13th (Bultach Coalition, ROADMAP-3 item 92.34, 2026-11-16).
@@ -219,21 +223,26 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
         "never reset per ship. SEEKER's ART_organicHull did this and also re-ran its death effect every frame "
         "on a wreck, spawning debris until the game crawled. Keep per-ship state in ship.getCustomData()."
     )
+    from ..hullmod_state import SHIP_JUST_BUILT, used_only_in
+
     # A field written only in <init> is set once per object (configuration), not per-ship state. Writes are
     # collected across every jar class, because a subclass writing an inherited field names itself as the owner
     # (RogueSynth, 2026-09-27: RS_BaseVariantHullmod's 11 flagged fields are all constructor-only).
     classes: list[tuple[Path, str, _ClassFileInfo]] = []
     writes: set[tuple[str, str]] = set()
+    used_in: dict[tuple[str, str], set[str]] = {}
     walk_failed = False
     for jar, member, data in _iter_jar_class_files(root):
         info = _parse_class_file(data)
         if info is None:
             continue
-        found = _instance_fields_written_outside_constructors(data)
+        found = _instance_field_uses(data)
         if found is None:
             walk_failed = True
         else:
-            writes |= found
+            writes |= found[0]
+            for field, methods in found[1].items():
+                used_in.setdefault(field, set()).update(methods)
         classes.append((jar, member, info))
     by_name = {info.this_class: info for _jar, _member, info in classes}
     supers = {info.this_class: info.super_class for _jar, _member, info in classes}
@@ -262,10 +271,14 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
         shared_in_jar.setdefault(info.this_class, set()).update(
             name for name, descriptor, is_static, is_final in info.fields
             if not is_static and not is_final and (walk_failed or name in written_names or descriptor not in _VALUE_DESCRIPTORS))
+        def counts_builds(name: str, descriptor: str, cls: str = info.this_class) -> bool:
+            methods = {method for (owner, field), found in used_in.items() if field == name and descends_from(owner, cls) for method in found}
+            return descriptor in _VALUE_DESCRIPTORS and not walk_failed and methods == {SHIP_JUST_BUILT}
+
         mutable = sorted(
             name for name, descriptor, is_static, is_final in info.fields
             if not is_static and not is_final and not _looks_like_constant(name) and not descriptor.startswith("Ljava/util/")
-            and (walk_failed or name in written_names)
+            and (walk_failed or name in written_names) and not counts_builds(name, descriptor)
         )
         if mutable:
             result.add(id="hullmod-instance-state", category="scripts", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=explanation, file=f"{_relative(root, jar)}!{member}", evidence=[f"field:{name}" for name in mutable])
@@ -316,7 +329,7 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
             initialised = 1 if re.search(rf"[\w>\]]\s+{n}\s*=(?!=)", declarations) else 0
             return writes > initialised
 
-        mutable = [name for name in mutable if written(name) and (jar_fields is None or name in jar_fields)]
+        mutable = [name for name in mutable if written(name) and not (field_types.get(name) in value_types and used_only_in(text, name, SHIP_JUST_BUILT)) and (jar_fields is None or name in jar_fields)]
         if mutable:
             result.add(id="hullmod-instance-state", category="scripts", severity="medium", classification="REVIEW", confidence="HEURISTIC", explanation=explanation, file=_relative(root, source), evidence=[f"field:{name}" for name in mutable])
 
