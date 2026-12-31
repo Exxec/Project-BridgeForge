@@ -80,6 +80,8 @@ class LauncherTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 java_matrix.setup_rig(plain, variants)
             rig = _rig(root)
+            (root / "bin").mkdir(exist_ok=True)
+            (root / "bin" / "java.exe").write_bytes(b"")
             self.assertEqual(java_matrix.setup_rig(rig, variants), ["run-j25-direct.bat"])
             self.assertTrue((rig / "run-j25-direct.bat").is_file())
             self.assertFalse((rig / "run-java25.bat").exists())

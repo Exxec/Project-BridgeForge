@@ -59,8 +59,17 @@ def command_line(bat: Path, log: Path, err: Path) -> str:
 
 def start_game(rig: Path, bat: Path, log: Path, err: Path, env: dict[str, str] | None = None):
     """Start the rig's launcher bat with its output in `log` / `err`. The only place the game process is created. `env`, when
-    given, is the game process's whole environment (a direct start adds its JAVA_TOOL_OPTIONS there, 95.4)."""
-    return subprocess.Popen(command_line(bat, log, err), cwd=str(rig), env=env)
+    given, is the game process's whole environment (a direct start adds its JAVA_TOOL_OPTIONS there, 95.4).
+
+    An earlier run's logs of the same name go first: until cmd.exe has opened the file anew, its main-menu line read as this
+    run's, and a game that never started passed (106.3). Raises GameRefused when they cannot be deleted."""
+    line = command_line(bat, log, err)
+    for old in (log, err):
+        try:
+            old.unlink(missing_ok=True)
+        except OSError as exc:
+            raise GameRefused(f"{old} is an earlier run's log and could not be deleted ({exc}); its lines would be read as this run's") from exc
+    return subprocess.Popen(line, cwd=str(rig), env=env)
 
 
 def prepare_manifest(rig: Path, test_id: str, kind: str, *, targets: list[str], expected: list[str], scenario: str, bat: Path) -> dict:
@@ -137,15 +146,28 @@ def stop_game(rig: Path, test_id: str, process, *, record_exit: bool = False, aw
     <rig>/logs/<TESTID>.exit.json (NATURAL with the code, else KILLED with the reason); a run that did not finish records KILLED.
     `graceful` (without `record_exit`): a finished run (`await_exit`) closes the game through the probe's done marker first.
     A stop that observes nothing drops the record an earlier run of the same id left: `record --observe-exit` read that run's
-    NATURAL 0 for this one (106.3)."""
+    NATURAL 0 for this one (106.3). Whatever the observing raises, Ctrl+C included, the game is stopped before it goes on up."""
+    observed = False
+    try:
+        observed = _observe_exit(rig, test_id, process, record_exit=record_exit, await_exit=await_exit, exit_wait=exit_wait, graceful=graceful, manifest_id=manifest_id)
+    finally:
+        try:
+            _kill_game(rig, process)
+        finally:
+            if watcher is not None:
+                watcher.stop()
+        if not observed:  # last: a file that cannot be deleted must not leave the game running
+            _drop_exit_record(rig, test_id)
+
+
+def _observe_exit(rig: Path, test_id: str, process, *, record_exit: bool, await_exit: bool, exit_wait: float, graceful: bool, manifest_id: str | None) -> bool:
+    """Write down how the game ended, before anything is killed; False when this stop observes nothing."""
     from . import boot_test
-    from .exit_observation import KILLED, NO_MARKER, NO_WINDOW, NOT_FINISHED, killed_after_wait, observation_path, write_exit_observation
-    from .safeio import safe_unlink
+    from .exit_observation import KILLED, NO_MARKER, NO_WINDOW, NOT_FINISHED, killed_after_wait, write_exit_observation
 
     def java_left() -> bool:
         return bool(boot_test._running_java_under(rig))
 
-    nothing_observed = False
     why: str | None
     if record_exit:
         observed, code, why = KILLED, None, NOT_FINISHED
@@ -153,7 +175,8 @@ def stop_game(rig: Path, test_id: str, process, *, record_exit: bool = False, aw
             observed, code = settle_exit(process, exit_wait, java_left=java_left)
             why = killed_after_wait(process) if observed == KILLED else None
         write_exit_observation(rig, test_id, observed, code, why)
-    elif graceful and await_exit and manifest_id:
+        return True
+    if graceful and await_exit and manifest_id:
         from .graceful_exit import close_message, graceful_close
         from .launcher_click import descendant_pids
 
@@ -161,8 +184,14 @@ def stop_game(rig: Path, test_id: str, process, *, record_exit: bool = False, aw
                                              pids=lambda: {j["pid"] for j in boot_test._running_java_under(rig) if isinstance(j.get("pid"), int)} | descendant_pids(process.pid),
                                              java_left=java_left)
         write_exit_observation(rig, test_id, observed, code, why, asked=None if why in (NO_MARKER, NO_WINDOW) else close_message()[0])
-    else:
-        nothing_observed = True
+        return True
+    return False
+
+
+def _kill_game(rig: Path, process) -> None:
+    """Stop the rig's java and the launcher's whole tree."""
+    from . import boot_test
+
     for java in boot_test._running_java_under(rig):
         if isinstance(java.get("pid"), int):
             boot_test._terminate_tree(java["pid"])
@@ -172,11 +201,14 @@ def stop_game(rig: Path, test_id: str, process, *, record_exit: bool = False, aw
         process.wait(timeout=10)
     except Exception:
         pass
-    if watcher is not None:
-        watcher.stop()
-    if nothing_observed:  # last: a file that cannot be deleted must not leave the game running
-        try:
-            safe_unlink(observation_path(rig, test_id), [Path(rig) / "logs"])
-        except (OSError, ValueError) as exc:  # raising here would replace the run's own result
-            print(f"bridgeforge: {observation_path(rig, test_id)} is an earlier run's exit record and could not be deleted ({exc}); "
-                  "do not record this run with --observe-exit", file=sys.stderr)
+
+
+def _drop_exit_record(rig: Path, test_id: str) -> None:
+    from .exit_observation import observation_path
+    from .safeio import safe_unlink
+
+    try:
+        safe_unlink(observation_path(rig, test_id), [Path(rig) / "logs"])
+    except (OSError, ValueError) as exc:  # raising here would replace the run's own result
+        print(f"bridgeforge: {observation_path(rig, test_id)} is an earlier run's exit record and could not be deleted ({exc}); "
+              "do not record this run with --observe-exit", file=sys.stderr)

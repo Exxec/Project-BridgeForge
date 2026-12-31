@@ -37,8 +37,8 @@
       "silent": 3
     },
     "boot_test.py": {
-      "broad": 3,
-      "silent": 10
+      "broad": 1,
+      "silent": 8
     },
     "build.py": {
       "silent": 1

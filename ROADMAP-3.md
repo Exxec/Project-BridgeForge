@@ -36,7 +36,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Eight more root files reviewed 2026-12-30 (`docs/reviews.d`), four of them for the first time: 16 faults, all fixed, and tests for most of the guards none watched (#471).
   Nine more the same day, eight for the first time: 14 faults, all fixed, three of them in `requalify`, which could call an unplayed archive played (#472).
   Eleven more on 2026-12-31, ten for the first time: 13 faults, all fixed; every `battle-scenario play` would have ended in an error after its last battle (#475).
-  Thirteen more the same day, seven for the first time: 12 faults, all fixed; `rebuild-jar --install` could drop a patch from the working jar (#476).
+  Thirteen more the same day, seven for the first time: 12 faults, all fixed; `rebuild-jar --install` could drop a patch from the working jar (#476). Batch of 2026-12-31 (17 root files, six of them never reviewed; 13 faults): the game of a rig on another rig's JDK was not found as that rig's, a boot could pass on an earlier run's log, and a stop that raised left the game running (#477).
   One locked folder ended `target-impact`, `dependency-graph` and `check-impact` too, and `target-impact` called such a mod CLEAN; every queue command tried on a queue with one (#473).
   `supersession` counted ships an author had commented out as content in 39 of 382 queued mods (Kingdom of Terra: 506, the game reads 226); `library-users` missed what a
   script reaches through the mod's own jar. `supersession` was not run again over the queue: its stored verdicts are of the old count.
@@ -686,7 +686,9 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
   Built 2026-12-29: `battle-scenario check|play|summary|put-back` and `probe-mod/battle-mod`: fleets, the settings the first ship of one side carries (hull mods, or an adapter class of the tested mod's own test jar),
   rounds and limits from a JSON file; every ship, hull mod, class and mod the rig lacks is named before a start; only the listed mods are enabled and the rig's list comes back also after a failure. It plays fleet battles; ships
   standing still with pinned missiles (108.3's checks) stay Java. The mod's scripts compile with the game's own compiler (`compile-check`, RC10). Tests: `test_battle_scenario.py`.
-  Status: NEEDS-LIVE (one scenario of 110.10's fleets, and the same battles from Java)
+  Live 2026-12-31: SCENARIO-2-20261230 played 110.10's three fleets with six settings from the file, 18 of 18 battles in 48 minutes, and the rig was put back. The compiled mod's rounds
+  (EXOFLEET-N1-20261230) staged the same ships, fleet by fleet. The outcomes cannot be compared one for one: a single battle is chance.
+  Status: DONE 2026-12-31 (#477)
 - 128.3 (M) **One queue for every kind of live run.** `probe-group live-queue` plays the groups of one plan. Reloads, duels, exotic battles and diagnoses are chained by hand-written scripts. Extend it: runs of
   any kind in order, each behind the idle gate, checked before the next one, the rig put back, passes recorded and archived where the owner's standing word covers them, and a resume after a stop.
   Test: a failed run stops what depends on it and nothing else; a pause stops all.
@@ -709,7 +711,8 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   the player's own saves. Test: a key press gives one verdict for the setting that was played.
   Built 2026-12-29: `balance-verdict --from-log LOG --mod ID --subject NAME --by WHO` turns `PLAYTEST|VERDICT|...` lines into one verdict per setting (a second key press in the same run corrects the first; reading a
   log twice adds nothing), with the build and the mod's files from the run's manifest. Tests: `test_balance_verdict.py`. The battle itself (fly the marked ship, F6 to F11) is a local test mod beside the marks' notes.
-  Status: NEEDS-LIVE (a rehearsal in which the kit presses its own keys)
+  Live 2026-12-31: PLAYTEST-REHEARSAL-2-20261230: the kit pressed its keys in two battles, and each gave one verdict for the mark that was played; a picture was taken and the rig put back.
+  Status: DONE 2026-12-31 (#477)
 - 129.2 (S) **Do 124.2, the decision inbox, early.** The work and its test are in 124.2.
   Status: DONE 2026-12-29 (#436)
 - 129.3 (S) **Free hours for live runs.** Owner: "Easiest time would be 12 AM to 6 AM CST." Between those hours a run waits for a short quiet spell in place of 600 s; at any other time nothing changes, a pause always
@@ -1364,7 +1367,8 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   fixed. The run waits 3 s before it ends, for the watcher's screenshot. Tests: `tests/test_window_gone_fatal.py`.
   MINIMIZE-2-20261230 (2026-12-29) showed that a plain start of the game (`boot-test`, `minimize-mods --boot`) still waited its full six minutes on a dialog written down after 6 s: 36 of that search's 37 minutes. It ends
   there now too. Test: `test_boot_test.py`.
-  Status: NEEDS-LIVE (the next Fatal on the rig ends its run within seconds; built in #406, a plain start in #440)
+  Live 2026-12-30: SCENARIO-1-20261230 met a Fatal dialog (a mission file was missing) at 06:52:13 and its run was over at 06:52:22, with the dialog's text in the result.
+  Status: DONE 2026-12-30 (#406, #440)
 - 104.43 **The New Game walker clicks an option where its text stands.** Tore Up Plenty asks for a flagship and a frigate in text
   dialogs of its own (RC10M-20261226-G20, 2026-12-26). "Frigates (A-R)" ends at x 0.34 and the walker clicked at 0.40, so ten clicks
   missed it. A planet drifting behind the dialog made each miss look like a new page, so the next position was never tried, and the run
@@ -1551,7 +1555,8 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   A mod that uses a known library only where it first checks that the library is installed runs with and without it, yet each such mod was a question. `standing_acceptances.json` now holds the rule, and an entry can be narrowed by the scan's
   evidence: a use without a check, a mod that throws without the library and a jar class whose use shows no check still come to the owner. It covers the 20 findings in 16 of the owner's revivals of the 2026-12-30 audit.
   Bingus Sustem, on the same answer, asks for Industrial Evolution 5.1.d (`+bf.2`, RC8-23); it is archived after its live run. Tests: `test_standing_acceptance.py`.
-  Status: NEEDS-LIVE (Bingus Sustem 0.6.9+bf.2; the rule itself is in PR #468)
+  Live 2026-12-31: Bingus Sustem 0.6.9+bf.2 passed (RC10-BINGUS2-20261231: its star system was made, no fatal error) and was archived.
+  Status: DONE 2026-12-31 (#468)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

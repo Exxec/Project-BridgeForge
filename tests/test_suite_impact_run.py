@@ -128,7 +128,8 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(runner.judge(1, "ERROR: x\nRan 2 tests in 1s\n").detail, "ERROR: x")
 
     def test_a_test_that_does_not_end_is_not_run(self) -> None:
-        with mock.patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("python", 1)):
+        process = mock.MagicMock(**{"wait.side_effect": subprocess.TimeoutExpired("python", 1), "poll.return_value": 0})
+        with mock.patch.object(runner, "start_family", return_value=(process, mock.MagicMock())):
             self.assertEqual(runner.run_test(Path("x"), "tests/test_a.py", Path("y")).outcome, NOT_RUN)
 
 

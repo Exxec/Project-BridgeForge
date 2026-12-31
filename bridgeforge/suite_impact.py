@@ -51,10 +51,11 @@ def _imports(folder: Path, name: str) -> set[str]:
 
 
 def taken_from(producer: Path, consumer: Path) -> tuple[str, ...]:
-    """The producer's files that the consumer's code and tests import."""
-    modules, own = _modules(producer), _modules(consumer)
-    tests = {path.relative_to(consumer).as_posix() for path in sorted((consumer / "tests").rglob("*.py"))}
-    return tuple(sorted({modules[dotted] for name in sorted({*own.values(), *tests}) for dotted in _imports(consumer, name) if dotted in modules}))
+    """The producer's files that any Python file of the consumer imports: its packages, its tests and the scripts beside them (106.3)."""
+    modules = _modules(producer)
+    names = [path.relative_to(consumer) for path in sorted(consumer.rglob("*.py"))]
+    files = [name.as_posix() for name in names if not any(part.startswith(".") for part in name.parts)]  # not .git or a .venv
+    return tuple(sorted({modules[dotted] for name in files for dotted in _imports(consumer, name) if dotted in modules}))
 
 
 def tests_that_use(producer: Path, consumer: Path, changed: list[str]) -> list[str]:

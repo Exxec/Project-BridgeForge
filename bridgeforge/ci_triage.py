@@ -164,6 +164,13 @@ print("ENDS " + json.dumps(Result.ends))
 """
 
 
+def _end_of(test: str, ends: dict[str, str]) -> str:
+    """How `test` ended. A class whose setUpClass failed, or a module, has no end of its own once it runs: the ones below it say it."""
+    holders = (f"({test})", f"({test.removeprefix('tests.')})")  # `setUpClass (tests.test_x.C)`: a class that fails again names no test below it
+    below = {ends[test]} if test in ends else {how for name, how in ends.items() if name.startswith(test + ".") or name.endswith(holders)}
+    return next((how for how in ("FAILS", "PASSES", "SKIPPED") if how in below), "UNKNOWN")
+
+
 def run_in(runner: Runner, checkout: Path, head: str, tests: list[str], python: str = sys.executable) -> dict:
     """Run the failing tests in a checkout: {"commit", "is_the_head", "changed", "results": {test: FAILS | PASSES | SKIPPED | UNKNOWN}}."""
     def git(*words: str) -> str:
@@ -177,7 +184,7 @@ def run_in(runner: Runner, checkout: Path, head: str, tests: list[str], python: 
     done = runner([python, "-B", "-c", _EACH_TEST, *tests], checkout)
     told = next((line[5:] for line in reversed(done.stdout.splitlines()) if line.startswith("ENDS ")), "{}")
     ends = {test_id(name): how for name, how in json.loads(told).items()}
-    results = {test: ends.get(test, "UNKNOWN") for test in tests}
+    results = {test: _end_of(test, ends) for test in tests}
     return {"checkout": str(checkout), "commit": commit, "is_the_head": commit == head and not changed, "changed": changed, "results": results,
             "said": [line for line in done.stderr.splitlines() if line.strip()][-LAST_LINES:] if "UNKNOWN" in results.values() else []}
 

@@ -92,6 +92,10 @@ def _java_home_info(java_token: str) -> tuple[int | None, str]:
     return major, home.name
 
 
+NO_JAVA = ("launcher-java-missing", "java-command-not-found")  # the launcher starts nothing
+_NOT_JAVA = ("REM", "ECHO", "::", "SET", "CD")  # commands whose words are not java's; what follows their `&&` is a command of its own
+
+
 def read_launch(bat: Path, vmparams: list[Path] | None = None) -> dict:
     """Tokens of the java command line in `bat` with every @argfile and extra vmparams file expanded in place."""
     bat = Path(bat).expanduser().resolve()  # a relative launcher path left %RT% argument files unresolved (found 2026-10-12)
@@ -106,8 +110,8 @@ def read_launch(bat: Path, vmparams: list[Path] | None = None) -> dict:
     started = 0
     for number, (line, known) in enumerate(lines):
         words = line_tokens(line.strip().lstrip("@"))  # a leading @ only keeps cmd from echoing the line
-        if not words or words[0].upper().startswith(("REM", "ECHO", "::", "SET", "CD")):
-            continue
+        while words and words[0].upper().startswith(_NOT_JAVA):
+            words = words[words.index("&&") + 1:] if "&&" in words and not words[0].upper().startswith(("REM", "::")) else []
         for index, word in enumerate(words):
             if word.lower().endswith("java.exe") or word.lower().endswith("\\java") or word.lower() == "java":
                 if not java_token:
@@ -221,7 +225,7 @@ def env_check(bat: Path, vmparams: list[Path] | None = None, mods_dir: Path | No
     prepatcher_at = [i for i, a in enumerate(agents) if PREPATCHER_MARKER in a]
     prepatcher_last = bool(prepatcher_at) and prepatcher_at[-1] == len(agents) - 1
     major, version = _java_home_info(launch["java"]) if launch["java"] else (None, "")
-    heaps = [m for t in tokens if (m := _HEAP.fullmatch(t))]
+    heaps = [m for t in jvm_tokens if (m := _HEAP.fullmatch(t))]
     heap = f"{heaps[-1].group(1)}{heaps[-1].group(2) or ''}" if heaps else None
     needers, unread = mods_needing_prepatcher(mods_dir) if mods_dir else ([], [])
     findings = []
@@ -262,7 +266,7 @@ def env_check(bat: Path, vmparams: list[Path] | None = None, mods_dir: Path | No
 
 def verify_rig_launchers(rig: Path, bats: list[str] | None = None) -> list[dict]:
     """Self-test of generated rig launchers (ROADMAP 70 H1.3): use the text, not just trust it. Per launcher: no -javaagent after the main
-    class, every @argfile exists, a `-prep` launcher has the Prepatcher agent last and a plain one has none; across launchers: a `-prep`
+    class, the java it starts exists, every @argfile exists, a `-prep` launcher has the Prepatcher agent last and a plain one has none; across launchers: a `-prep`
     and a plain one never share an argument file (one shared fr.filtered.vmparams made every Fast Rendering launcher load the agent).
     Returns {"bat", "id", "message"} per problem."""
     rig = Path(rig).expanduser().resolve()
@@ -276,7 +280,7 @@ def verify_rig_launchers(rig: Path, bats: list[str] | None = None) -> list[dict]
             continue
         result = env_check(bat)
         for finding in result["findings"]:
-            if finding["id"] in ("agent-after-main-class", "prepatcher-not-last-agent"):
+            if finding["id"] in ("agent-after-main-class", "prepatcher-not-last-agent", *NO_JAVA):
                 problems.append({"bat": name, "id": finding["id"], "message": finding["message"]})
         launch = read_launch(bat)
         for argfile in result["argfiles_missing"]:

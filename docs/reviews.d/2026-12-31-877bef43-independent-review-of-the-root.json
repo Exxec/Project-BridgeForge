@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "877bef43c5306b1d37db06586a0fd3fee94853f1",
+  "date": "2026-12-31",
+  "by": "independent review of the root files, fifth batch, 106.3",
+  "scope": [
+    "bridgeforge/boot_test.py",
+    "bridgeforge/translation_formats.py",
+    "bridgeforge/behavior_evaluation.py",
+    "bridgeforge/suite_impact.py",
+    "bridgeforge/roadmap_next.py",
+    "bridgeforge/env_check.py",
+    "bridgeforge/knowledge.py",
+    "bridgeforge/launch.py",
+    "bridgeforge/game_csv.py",
+    "bridgeforge/log_triage.py",
+    "bridgeforge/agent_command.py",
+    "bridgeforge/suite_impact_run.py",
+    "bridgeforge/window_watch.py",
+    "bridgeforge/forwarding_methods.py",
+    "bridgeforge/vendor_plan.py",
+    "bridgeforge/linkage.py",
+    "bridgeforge/ci_triage.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "no game was started",
+    "the reviewer did not finish test_knowledge and did not run the tests of roadmap_next, behavior, linkage and translation",
+    "the repairs had no second reader"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/boot_test.py",
+      "kind": "other",
+      "fault": "the running game of a rig is not found when its launcher starts the JDK of the rig beside it, and a rig whose name begins another's claims that one's",
+      "case": "_rig-0985a starts _rig/jdk-25.0.4.1+1; _rig and _rig-0985a",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_a_game_on_the_jdk_of_the_rig_beside_it_belongs_to_its_own_rig, test_the_java_file_decides_only_when_the_folder_is_not_told, test_a_process_started_as_the_launcher_starts_it_is_found_through_the_junction",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/launch.py",
+      "kind": "K1",
+      "fault": "a boot passes on the log an earlier run of the same name left",
+      "case": "the main-menu line is read before cmd.exe has opened the file anew",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_the_log_of_an_earlier_run_is_gone_before_the_game_starts, test_a_log_that_stays_is_no_boot_and_the_rig_gets_its_list_back",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/launch.py",
+      "kind": "other",
+      "fault": "a stop whose exit observation raises leaves the game running",
+      "case": "Ctrl+C while waiting for the exit; a full disk",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_the_game_is_stopped_whatever_the_exit_observation_does",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/boot_test.py",
+      "kind": "other",
+      "fault": "a start whose window watcher or hands cannot be set up leaves the game running, the rig owned and the launcher's settings changed",
+      "case": "watch_windows raises, in boot-test and in a live run",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_a_window_watcher_that_cannot_start_leaves_no_game_behind, test_a_live_run_whose_setup_fails_leaves_no_game_behind",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/boot_test.py",
+      "kind": "K8",
+      "fault": "the only copy of the rig's mod list is deleted although the list was not written back",
+      "case": "enabled_mods.json held open",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_the_copy_of_the_mod_list_stays_when_the_list_cannot_be_written_back",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/suite_impact_run.py",
+      "kind": "other",
+      "fault": "the time limit of a test does not hold while a program it started runs on",
+      "case": "a child that holds the pipe",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_the_limit_holds_when_the_test_left_something_running",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/suite_impact_run.py",
+      "kind": "K1",
+      "fault": "a crash after OK passes, and a failure that names no test is excused by any failure before the change",
+      "case": "exit code 0xC0000005 after OK",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_a_crash_after_ok_is_a_failure, test_another_failure_without_a_named_test_is_this_changes_doing",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/vendor_plan.py",
+      "kind": "K3",
+      "fault": "a copied row whose name starts with # is dropped by the game",
+      "case": "#Plain,d",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_a_copied_row_whose_name_starts_with_a_hash_is_kept_by_the_game",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/env_check.py",
+      "kind": "K1",
+      "fault": "the launcher self-test passes a launcher that starts nothing, java behind `cd ... &&` is not read, and a heap after the main class counts",
+      "case": "a JDK that is gone",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_a_launcher_that_starts_nothing_is_named, test_java_behind_a_change_of_folder_is_read_and_its_heap_is_the_jvms",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/suite_impact.py",
+      "kind": "K4",
+      "fault": "a script outside the packages and tests that imports ours is not seen",
+      "case": "tools/check.py",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_a_script_beside_the_packages_is_read_too",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/forwarding_methods.py",
+      "kind": "K4",
+      "fault": "a method under an annotation with an argument is reported as missing",
+      "case": "@SuppressWarnings(\"unchecked\") public int getId()",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_a_method_under_an_annotation_with_an_argument_is_seen",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/ci_triage.py",
+      "kind": "K1",
+      "fault": "a class whose setUpClass failed stays UNKNOWN after the fix",
+      "case": "ERROR: setUpClass (tests.test_x.C)",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_a_class_that_cannot_be_set_up_fails_and_passes_by_what_it_holds",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/behavior_evaluation.py",
+      "kind": "K7",
+      "fault": "a null list of links stops the check, and the decided summary misses an open high risk typed in lower case",
+      "case": "links.risk null; level high",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_e.py: test_a_link_list_that_is_null_is_told_not_raised, test_an_open_high_risk_counts_however_it_is_typed",
+      "settled": "2026-12-31"
+    }
+  ]
+}

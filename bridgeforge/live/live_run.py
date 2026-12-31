@@ -703,29 +703,30 @@ def running_game(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", 
         prefs.__exit__(None, None, None)
         launch.release_manifest(rig, test_id, bat)
         raise
-    watcher = launch.watch_windows(rig, test_id, process)
-    hands = real_hands(rig, process.pid)
-    if direct is not None:
-        from .direct_start import place_window
+    watcher = None
+    try:  # from the start on: whatever fails below, the game is stopped and the rig given back (106.3)
+        watcher = launch.watch_windows(rig, test_id, process)
+        hands = real_hands(rig, process.pid)
+        if direct is not None:
+            from .direct_start import place_window
 
-        def start_step(rig_path, proc):
-            return place_window(rig_path, proc, direct.client_top)
-    else:
-        start_step = launch.click_launcher
-    base_alive = hands.alive
-    clicked = {"done": False}
-    launched_at = time.monotonic()
-    java_seen: dict = {}
+            def start_step(rig_path, proc):
+                return place_window(rig_path, proc, direct.client_top)
+        else:
+            start_step = launch.click_launcher
+        base_alive = hands.alive
+        clicked = {"done": False}
+        launched_at = time.monotonic()
+        java_seen: dict = {}
 
-    def alive_and_click() -> bool:
-        if launch.watchdog_tripped(rig, process, launched_at, java_seen, test_id):
-            raise LaunchNoProcess(watchdog_message(rig, LAUNCH_WATCHDOG_SECONDS))
-        if not clicked["done"] and start_step(rig, process):
-            clicked["done"] = True
-        return base_alive() or process.poll() is None
+        def alive_and_click() -> bool:
+            if launch.watchdog_tripped(rig, process, launched_at, java_seen, test_id):
+                raise LaunchNoProcess(watchdog_message(rig, LAUNCH_WATCHDOG_SECONDS))
+            if not clicked["done"] and start_step(rig, process):
+                clicked["done"] = True
+            return base_alive() or process.poll() is None
 
-    hands.alive = alive_and_click
-    try:
+        hands.alive = alive_and_click
         core_list = rig / "starsector-core" / "data" / "missions" / "mission_list.csv"
         # 98.13: about once a second, who has the desktop (no screenshot, no window title), from the launch until the harness
         # starts stopping the game (a natural exit's wait and the graceful close come after, in stop_game).

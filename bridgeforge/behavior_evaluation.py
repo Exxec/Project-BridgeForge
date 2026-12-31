@@ -271,7 +271,7 @@ def check_expected_changes(expected_path: Path, *, linked_artifacts: Iterable[Pa
             if not any(links.get(kind) for kind in ("risk", "hyp", "test")):
                 errors.append({"code": "missing-modernization-breadcrumb", "id": change_id})
             for kind in ("risk", "hyp", "test"):
-                for linked in links.get(kind, []):
+                for linked in links.get(kind) or []:
                     if linked_ids and str(linked) not in linked_ids:
                         errors.append({"code": "unknown-link", "id": change_id, "kind": kind, "target": linked})
     return {"schema_version": SCHEMA_VERSION, "file": str(path), "status": "PASS" if not errors else "FAIL", "change_count": len(changes), "errors": errors, "warnings": warnings, "changes": changes}
@@ -529,7 +529,7 @@ def evaluate_behavior_release(diff_path: Path, *, risks_path: Path | None = None
         if risk_payload.get("schema_version") != SCHEMA_VERSION or not isinstance(risk_payload.get("risks"), list):
             raise DiscoveryError("risks file has an unsupported schema or no risks list")
         risks = risk_payload["risks"]
-        high_open = [str(item.get("id")) for item in with_status(risks, ("OPEN", "UNKNOWN", "PRESERVE UNTIL EXPLAINED")) if str(item.get("level")).upper() == "HIGH"]
+        high_open = [str(item.get("id")) for item in with_status(risks, OPEN_RISK_STATUSES) if str(item.get("level")).upper() == "HIGH"]
     preserved_unknowns: list[str] = []
     if unknowns_path:
         unknown_payload = _load_object(unknowns_path, "unknowns")
@@ -550,6 +550,7 @@ DECIDED_UNKNOWN_STATUSES = frozenset({"EXPLAINED", "LIKELY INTENTIONAL", "LIKELY
 
 
 DECIDED_RISK_STATUSES = frozenset({"MITIGATED", "ACCEPTED", "EXPLAINED"})
+OPEN_RISK_STATUSES = ("OPEN", "UNKNOWN", "PRESERVE UNTIL EXPLAINED")
 
 
 _DECISION_SELECTORS = frozenset({"ids", "lifecycle", "subsystem", "entry_point_prefix"})
@@ -618,7 +619,7 @@ def apply_behavior_decisions(discovery_dir: Path, decisions_path: Path) -> dict[
         if not matched:
             raise DiscoveryError(f"{where}: selects nothing (stale after regenerating the maps?)")
     open_unknowns = [u["id"] for u in items["unknowns"] if isinstance(u, dict) and u.get("status") not in DECIDED_UNKNOWN_STATUSES]
-    open_high = [r["id"] for r in items["risks"] if isinstance(r, dict) and r.get("level") == "HIGH" and r.get("status") in {"OPEN", "UNKNOWN", "PRESERVE UNTIL EXPLAINED"}]
+    open_high = [r["id"] for r in with_status(items["risks"], OPEN_RISK_STATUSES) if str(r.get("level")).upper() == "HIGH"]  # read as the gate reads them
     return {
         "risks": risks,
         "unknowns": unknowns,
