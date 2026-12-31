@@ -157,14 +157,14 @@ def main_menu_present(buttons: list[tuple[float, float]]) -> bool:
     return len(buttons) >= len(MAIN_MENU_ORDER)
 
 
-def nexerelin_fleet_select(bitmap: Bitmap, fx: float = 0.627) -> tuple[float, float] | None:
+def nexerelin_fleet_select(bitmap: Bitmap, fx: float = 0.627, fills: tuple[tuple[int, int, int], ...] = ()) -> tuple[float, float] | None:
     """The first starting fleet's Select button on Nexerelin's faction page, as client fractions, or None when the page is not up.
     The buttons are teal fills in a column right of the dialog (four rows at y 0.31-0.42 of the client, EXPLORE-NEWGAME-20261011); no
     other New Game page has fills there, so their presence is the test (DEBUG-NEXSELECT: Nexerelin showed one page fewer than the
-    run before, so a fixed number of key presses overshot the page)."""
+    run before, so a fixed number of key presses overshot the page). `fills`: the button colours of the enabled UI themes (104.12)."""
     x = int(bitmap.width * fx)
     top = int(bitmap.height * 0.25)
-    flags = [is_button_fill(*bitmap.pixel(x, y)) for y in range(top, int(bitmap.height * 0.55))]
+    flags = [is_button_fill(*bitmap.pixel(x, y), fills) for y in range(top, int(bitmap.height * 0.55))]
     found = bands(flags, max(4, bitmap.height // 240), 3)
     if len(found) < 2:
         return None

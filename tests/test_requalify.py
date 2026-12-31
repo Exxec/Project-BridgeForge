@@ -129,6 +129,8 @@ class RequalifyTests(unittest.TestCase):
     def test_the_comparison_of_the_archives(self) -> None:
         self.made.impact({"not_read": [{"mod": "Done/Odd"}]})
         self._is("archives", rq.NOT_DONE, "could not read 1: Done/Odd")
+        self.made.impact({"not_read": [{"mod": "In operation/Locked"}]})
+        self._is("archives", rq.PASSED, "target-impact:")
         self.made.impact({"new_core_build": RC9})
         self._is("archives", rq.OUTDATED, f"made against {RC9}")
         self._is("live", rq.NOT_DONE, "known only after target-impact")

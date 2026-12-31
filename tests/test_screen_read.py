@@ -46,6 +46,14 @@ class NexerelinSelectTests(unittest.TestCase):
         self.assertAlmostEqual(found[1], (rows[0][0] + rows[0][1]) / 2 / h, places=2)
         self.assertIsNone(nexerelin_fleet_select(Bitmap(_bmp(400, h, []))))
 
+    def test_a_ui_themes_button_colour_is_known_too(self) -> None:
+        from bridgeforge.screen_read import nexerelin_fleet_select
+
+        grey = (48, 48, 45)
+        page = _screen([(0.6, 0.65, y, y + 0.02) for y in (0.30, 0.335, 0.37, 0.405)], fill=grey)
+        self.assertIsNone(nexerelin_fleet_select(page))
+        self.assertIsNotNone(nexerelin_fleet_select(page, fills=(grey,)))
+
 
 def _screen(boxes: list[tuple[float, float, float, float]], fill: tuple[int, int, int] = TEAL, size: tuple[int, int] = (640, 480)) -> Bitmap:
     """A dark picture with filled boxes, each (x0, x1, y0, y1) in client fractions."""

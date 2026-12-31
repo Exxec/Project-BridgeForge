@@ -74,16 +74,24 @@ def _faction_inventory(root: Path) -> dict[str, Any]:
                     if isinstance(block, dict):
                         role_variant_count += sum(1 for key in block if key not in FACTION_SPECIAL_ROLE_KEYS)
 
-            def _known_count(key: str) -> int:
+            def _known_count(key: str, listed: str) -> int:
+                """A list in the old files; {"tags": [...], "hulls": [...]} in the game's own (RC10). Tags are given beside it, not counted."""
                 value = data.get(key)
+                value = value.get(listed) if isinstance(value, dict) else value
                 return len(value) if isinstance(value, list) else 0
+
+            def _tags(key: str) -> list[str]:
+                value = data.get(key)
+                tags = value.get("tags") if isinstance(value, dict) else None
+                return [str(tag) for tag in tags] if isinstance(tags, list) else []
 
             entries.append(
                 {
                     "id": faction_id,
-                    "known_ships": _known_count("knownShips"),
-                    "known_weapons": _known_count("knownWeapons"),
-                    "known_fighters": _known_count("knownFighters"),
+                    "known_ships": _known_count("knownShips", "hulls"),
+                    "known_weapons": _known_count("knownWeapons", "weapons"),
+                    "known_fighters": _known_count("knownFighters", "fighters"),
+                    "known_by_tag": {key: tags for key in ("knownShips", "knownWeapons", "knownFighters") if (tags := _tags(key))},
                     "ship_roles_variant_count": role_variant_count,
                 }
             )
@@ -290,7 +298,9 @@ def _performance_artifact(perf: Path | None, log: Path | None, mod_prefixes: lis
         }
     except SpwBridgeError as exc:
         result["spw_report_error"] = str(exc)
-    if log is not None:
+    if log is not None and not mod_prefixes:
+        result["log_spam_note"] = "repeated lines not counted: no mod prefix was given"
+    elif log is not None:
         try:
             result["log_spam"] = log_spam(log, mod_prefixes or [])
         except SpwBridgeError as exc:

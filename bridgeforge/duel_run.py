@@ -7,8 +7,7 @@ main menu with real clicks (live_run), and summarises the logs. Same rules as li
 """
 from __future__ import annotations
 
-from .safeio import safe_rmtree
-
+import contextlib
 import dataclasses
 import json
 import re
@@ -19,6 +18,8 @@ from pathlib import Path
 from bridgeforge.live import live_run as lr
 from bridgeforge.live.window_gone import stop_on_fatal
 from .paths import checkout_root
+from .rig_guard import RigRefused, enabled_mods, place_test_mod, writable_rig
+from .safeio import atomic_write_text
 
 DUEL_MOD_ID = "bf_duel"
 DUEL_MISSIONS = ("seeker", "baseline", "overwhelm", "ubique", "probestop")
@@ -37,26 +38,37 @@ class DuelMod:
 
 
 def install_duel_mod(rig: Path, source: Path = DUEL_SOURCE) -> Path:
-    """Copy the duel mod into the rig's mods folder and enable it beside what is already enabled."""
-    rig = Path(rig)
-    if not (rig / "starsector-core").exists():
-        raise lr.GameRefused(f"{rig} is not a rig")
-    target = rig / "mods" / "bf-duel"
-    if target.exists():
-        safe_rmtree(target, [rig / "mods"])
-    shutil.copytree(source, target)
+    """Copy the duel mod into the rig's mods folder and enable it beside what is already enabled. Refuses first whatever `running_game` would
+    refuse after: a real install, a paused machine and a rig in use were written into before the run was refused (106.3)."""
+    try:
+        rig = writable_rig(lr.refuse_start(rig), "installing the duel mod")
+        target = place_test_mod(rig, source, "bf-duel", DUEL_MOD_ID)
+    except RigRefused as exc:
+        raise lr.GameRefused(str(exc)) from exc
     # A mission's icon is read from its own folder. Vanilla's is copied in here, in the rig only, so no game file is ever committed.
     icon = rig / "starsector-core" / "data" / "missions" / "ambush" / "icon.jpg"
     for mission in sorted((target / "data" / "missions").iterdir()):
         if mission.is_dir() and icon.is_file():
             shutil.copy2(icon, mission / "icon.jpg")
-    enabled_path = rig / "mods" / "enabled_mods.json"
-    data = json.loads(enabled_path.read_text(encoding="utf-8")) if enabled_path.is_file() else {}
-    enabled = [m for m in data.get("enabledMods", []) if isinstance(m, str)]
-    if DUEL_MOD_ID not in enabled:
-        enabled.append(DUEL_MOD_ID)
-    enabled_path.write_text(json.dumps({"enabledMods": enabled}), encoding="utf-8")
     return target
+
+
+@contextlib.contextmanager
+def _installed(rig: Path, mod: DuelMod | None):
+    """The mod the duels run with; our own is taken out of the mod list again, so the next run plays without it."""
+    if mod is not None:
+        mod.install(rig)
+        yield mod
+        return
+    before = enabled_mods(rig)
+    try:
+        own = _own_mod()
+        own.install(rig)
+        yield own
+    finally:
+        now = enabled_mods(rig)
+        if DUEL_MOD_ID in now and DUEL_MOD_ID not in before:
+            atomic_write_text(Path(rig) / "mods" / "enabled_mods.json", json.dumps({"enabledMods": [one for one in now if one != DUEL_MOD_ID]}))
 
 
 def _own_mod() -> DuelMod:
@@ -95,9 +107,10 @@ def summarise(duels: dict[str, dict]) -> dict[str, dict]:
     for label, entry in duels.items():
         seconds = entry["seconds"]
         fight = entry.get("fight")
+        timed = [s for s in seconds if "avgMs" in s and s.get("frames", 1) > 0]  # the battle mod logs no frame time, and a second all paused reads 0.0 ms
         first = fight["gameSeconds"] if fight else min((d["t"] for d in entry["destroyed"]), default=None)
-        before = [s["avgMs"] for s in seconds if first is None or s["t"] < first]
-        after = [s["avgMs"] for s in seconds if first is not None and s["t"] >= first]
+        before = [s["avgMs"] for s in timed if first is None or s["t"] < first]
+        after = [s["avgMs"] for s in timed if first is not None and s["t"] >= first]
 
         end = entry["end"] or {}  # the plugin counts every frame; the lines above are one sample per second (106.3 area 8)
 
@@ -112,11 +125,11 @@ def summarise(duels: dict[str, dict]) -> dict[str, dict]:
             "first_destruction_t": first,
             "fight_game_seconds": fight["gameSeconds"] if fight else None,
             "fight_real_seconds": fight["realSeconds"] if fight else None,
-            "final_frame_ms": seconds[-1]["maxMs"] if seconds else None,
+            "final_frame_ms": timed[-1]["maxMs"] if timed else None,
             "seconds_since_kill_logged": max((s.get("sinceKill", 0) for s in seconds), default=0),
             "avg_ms_before": mean(before),
             "avg_ms_after": mean(after),
-            "worst_frame_ms": max((s["maxMs"] for s in seconds), default=None),
+            "worst_frame_ms": max([s["maxMs"] for s in timed] + ([end["worstMs"]] if "worstMs" in end else []), default=None),
             "worst_after_destruction_ms": max([c["worstFrameMs"] for c in entry["costs"]]
                                               + ([end["worstAfterKillMs"]] if "worstAfterKillMs" in end else []), default=None),
             "peak_hulks": peak("hulks", "peakHulks"),
@@ -173,7 +186,8 @@ def game_time_stalled(text: str, seconds: int = STALL_SECONDS) -> bool:
 
 
 def wait_for_end(log: Path, label: str, timeout: float, hands, rig: Path, test_id: str, since: int = 0) -> tuple[bool, list[str]]:
-    """Wait for the duel's END line; when the combat clock freezes for STALL_SECONDS capture evidence once, give it 30 s more, then give up."""
+    """Wait for the duel's END line; when the combat clock freezes for STALL_SECONDS capture evidence once, give it 30 s more, then give up.
+    A fight that goes on again within them is no stall: one hitch of 20 s ended a night of battles (106.3)."""
     import time
 
     marker = f"BF-DUEL|{label}|END"
@@ -192,10 +206,12 @@ def wait_for_end(log: Path, label: str, timeout: float, hands, rig: Path, test_i
         # Two ways combat stalls: the clock freezes while frames run (a pause), or the frames stop coming (the SEEKER sphere's
         # fragments, 67 hulks in a quarter second, took the game to seconds per frame, 2026-10-11).
         silent = last_count > 0 and time.monotonic() - last_change >= STALL_SECONDS
-        if not evidence and (silent or game_time_stalled(text)):
-            evidence = capture_stall(rig, test_id, hands, label)
+        if not (silent or game_time_stalled(text)):
+            gave_up_at = None
+        elif gave_up_at is None:  # not "no evidence yet": a hung window gives none, and the wait then never ended (106.3)
+            evidence = evidence or capture_stall(rig, test_id, hands, label)
             gave_up_at = time.monotonic() + 30
-        if gave_up_at and time.monotonic() > gave_up_at:
+        if gave_up_at is not None and time.monotonic() > gave_up_at:
             return False, evidence
         if not hands.alive():
             return False, evidence
@@ -277,15 +293,13 @@ def _play_duels(log: Path, hands, vanilla_rows: int, combat_timeout: float, only
 def run_duel(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", combat_timeout: float = 600, only: tuple[str, ...] | None = None,
              mod: DuelMod | None = None, direct=None) -> dict:
     """Install the duel mod, start the game, play each duel mission from the main menu, stop the game, return the summary."""
-    mod = mod or _own_mod()
-    mod.install(rig)
     played: list[str] = []
     problem: str | None = None
     from bridgeforge.live.input_recorder import summary as desktop_summary
     from bridgeforge.live.prepatcher_log import run_started, safe_summary
 
     since = run_started()  # 98.18: the duel launch carries Prepatcher's summary too
-    with lr.running_game(rig, test_id, bat_name, **({"direct": direct} if direct else {})) as (log, hands, vanilla_rows):
+    with _installed(rig, mod) as mod, lr.running_game(rig, test_id, bat_name, **({"direct": direct} if direct else {})) as (log, hands, vanilla_rows):
         hands = dataclasses.replace(hands, front=lr.checked_front(hands.front))  # stop when the game will not come to the front (98.12)
         # MENU_READY, not MENU_LOADED: the main menu writes "Reading save data from" only when `continue` names a save the
         # rig has, so twice the slot-fit runs were reported as never reaching a menu that was up (98.23 j). Live runs
