@@ -6861,7 +6861,8 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     read NEEDS_TRANSLATION, and the report did not say why. Project Go now flags `pack_for_other_text` per unit.
   **SpriteForge's part, 2026-12-30 (SpriteForge #7): `spriteforge gene-check`.** Judges the sprite and slots of every hull a gene put into a mod
   and writes evidence with this contract's header; what it cannot judge is UNKNOWN. Pilot P2's four amalgam hulls and two composed carriers PASS
-  with warnings. SpriteForge now pins the gene contract, and `contract-check` and `suite-impact` know it (tests/gene-contract).
+  with warnings. SpriteForge now pins the gene contract, and `contract-check` and `suite-impact` know it (tests/gene-contract). It is private, so
+  the GitHub job names it unchecked, as RevenantLib and Salvor; the check passes on this machine (2026-12-30).
   Status: DONE 2026-12-18 (#304) (BridgeForge's gene-scope part; Project Go's pack approval moves to G5's first host slice)
 - 94.G5 **Insertion**: carrier mod first, then integration on workspace copies (GD-5); collision checks; XStream aliases
   (`ModPlugin.configureXStream`, 0.98.5a API) proven with Salvor; VoidSmith variants and faction-knowledge proposals;
