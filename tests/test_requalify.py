@@ -35,6 +35,7 @@ class Proven:
         for name, mod_id in (("Mod-1.0", "m"), ("Other-2.0", "other")):
             _write(self.done / name / name / "mod_info.json", (self.queue / "Mod/working/mod_info.json").read_text(encoding="utf-8") if mod_id == "m"
                    else json.dumps({"id": mod_id, "version": "1", "gameVersion": RC9}))
+            _write(self.done / name / "ARCHIVE_NOTE.md", "ours")
         self.api({})
         self.impact({})
         self.audit({})
@@ -99,6 +100,12 @@ class RequalifyTests(unittest.TestCase):
         self.assertIn("1 other archive(s) use nothing the new build changed", rq.render(result))
         self.assertIn("Starsector -> Project-Salvor", rq.render(result))
         self.assertNotIn("next:", rq.render(result))
+
+    def test_a_copy_of_somebody_elses_mod_is_named_and_not_judged(self) -> None:
+        _write(self.made.done / "Theirs-3.0" / "mod_info.json", json.dumps({"id": "theirs", "version": "3"}))
+        result = self.made.judge()
+        self.assertEqual((result["verdict"], result["not_ours"]), (rq.READY, ["Theirs-3.0"]))
+        self.assertIn("Not judged, 1 folder(s) in Done/ that are not our archives (`set-aside` moves them out of the way): Theirs-3.0", rq.render(result))
 
     def test_the_core_is_gone_another_build_or_a_changed_copy(self) -> None:
         jar = self.made.core / "starfarer.api.jar"

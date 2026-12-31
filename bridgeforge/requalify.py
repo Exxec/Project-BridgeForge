@@ -34,6 +34,7 @@ from bridgeforge.file_hash import tree_state
 from bridgeforge.parallel import add_jobs_argument, jobs_of, side_by_side
 from bridgeforge.report_status import closed_archive_status
 from bridgeforge.safeio import atomic_write_json
+from bridgeforge.set_aside import is_ours, not_ours
 
 PASSED, FAILED, OUTDATED, NOT_DONE, UNAVAILABLE = "PASSED", "FAILED", "OUTDATED", "NOT_DONE", "UNAVAILABLE"
 WORST_FIRST = (FAILED, OUTDATED, NOT_DONE, UNAVAILABLE, PASSED)
@@ -92,11 +93,12 @@ def api_gate(folder: Path, entry: dict) -> list[Said]:
 
 
 def archives_of(done: Path) -> dict[str, list[str]]:
-    """{archive: the ids of its mods}, without `_` folders and what the owner closed."""
+    """{archive: the ids of its mods}: our own revivals, without `_` folders and what the owner closed. A plain copy of somebody else's mod
+    says nothing for or against a build (owner 2026-12-31); `requalify` only names those."""
     from bridgeforge.target_impact import _mod_folders, _mod_info
 
     return {folder.name: [str((_mod_info(mod) or {}).get("id") or "") for mod in _mod_folders(folder)]
-            for folder in sorted(done.iterdir()) if folder.is_dir() and not folder.name.startswith("_") and not closed_archive_status(folder)}
+            for folder in sorted(done.iterdir()) if folder.is_dir() and not folder.name.startswith("_") and is_ours(folder) and not closed_archive_status(folder)}
 
 
 def _impact(folder: Path, build: str) -> tuple[Any, Said | None]:
@@ -354,7 +356,7 @@ def requalify(state: Path, done: Path, queue: Path, build: str, *, excepted: dic
     open_ones = [gate for gate in gates if gate["state"] != PASSED and not gate.get("excepted")]
     verdict = READY if not open_ones else NOT_READY if any(gate["state"] == FAILED for gate in open_ones) else INCOMPLETE
     return {"schema_version": 1, "mode": "REQUALIFY", "build": build, "previous": entry.get("previous"), "status": entry.get("status"), "verdict": verdict, "gates": gates,
-            "mods": {name: {"state": one, "text": text} for name, (one, text) in mods.items()}, "last_known_good": known_good(state),
+            "mods": {name: {"state": one, "text": text} for name, (one, text) in mods.items()}, "not_ours": not_ours(done), "last_known_good": known_good(state),
             "consumers": suite_graph.affected(suite_graph.GAME)}
 
 
@@ -376,6 +378,8 @@ def render(result: dict) -> str:
         lines += [f"            {'' if one['state'] == gate['state'] else one['state'] + ': '}{one['text']}" for one in gate["said"]]
         if gate["next"]:
             lines.append(f"            next: {gate['next']}")
+    if result["not_ours"]:
+        lines += ["", f"Not judged, {len(result['not_ours'])} folder(s) in Done/ that are not our archives (`set-aside` moves them out of the way): {_named(result['not_ours'])}"]
     good = result["last_known_good"]
     lines += ["", f"To compare with and go back to (`suite-snapshot compare`): {good['file']} ({good['build'] or 'no game build recorded'})." if good
               else "No suite record is KNOWN_GOOD, so there is nothing to compare with or go back to (`suite-snapshot`)."]

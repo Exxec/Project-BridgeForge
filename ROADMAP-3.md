@@ -456,6 +456,8 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   projects that use the game's files. It runs none of these checks itself. QUALIFIED, until now set by hand, is set only by `--promote`; `--except GATE=REASON` lets go a gate without evidence, never one that
   failed, and stays in the build's entry. `target set` still makes a build the one we work on: that is needed before anything can be played on it.
   Tests: `test_requalify.py`. Real archive, 2026-12-30: 292 of 457 archives have to have been played on RC10 (264 of them were archived again after the comparison), 165 use nothing it changed.
+  2026-12-31 (owner: "Yes but i say ignore/move other copies to designated ignored folder"): only our own archives are judged (268 of 461); `set-aside` moves the other 193
+  folders of `Done/` to `Done/_not-ours/`, and the gene bank finds its four sources there. Tests: `test_set_aside.py`, `test_requalify.py`, `test_gene_bank.py` (#474).
   Status: DONE 2026-12-30 (#456)
 
 **116. Reuse verified failure knowledge.**
