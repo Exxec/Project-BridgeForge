@@ -19,6 +19,10 @@ _ENTITY = re.compile(r"\b(" + "|".join(ENTITY_TYPES) + r")\b")
 _STORE = re.compile(r"getMemory(?:WithoutUpdate)?\s*\(\s*\)\s*\.\s*set\s*\(|\bcustomData\s*\.\s*put\s*\(|getCustomData\s*\(\s*\)\s*\.\s*put\s*\(")
 _MEMORY_VAR_SET = re.compile(r"\b(\w+)\s*\.\s*set\s*\(")
 _REGISTER = re.compile(r"\.\s*(addListener|addScript|addEveryFrameScript)\s*\(")
+# `fleet.addScript(new Coward(fleet))`: the script is saved inside the very fleet it keeps, as the game's own
+# `fleet.addScript(new DisposableAggroAssignmentAI(fleet, ...))` does, so it ties nothing to the save that was not there.
+_OWN_FLEET_SCRIPT = re.compile(r"^\s*(\w+)\s*\.\s*addScript\s*\(\s*new\s+(\w+)\s*\(\s*\1\s*[,)]")
+_ON_OWN_FLEET = "registered with addScript on the fleet it keeps"
 _NEW = re.compile(r"\bnew\s+(\w+)\s*(?:<[^>]*>)?\s*\(")
 _DECL = re.compile(r"\b([A-Z]\w*)(?:<[^<>;=()]*>)?\s+(\w+)\s*(?:=|;|,|\))")
 _CLASS = re.compile(r"\b(?:class|interface)\s+(\w+)")
@@ -109,9 +113,16 @@ def stored_classes(text: str) -> dict[str, str]:
             owner = _enclosing(spans, position)
             if owner:
                 names.add(owner)
+        own = _OWN_FLEET_SCRIPT.match(statement[max(statement.rfind("{"), statement.rfind("}")) + 1:])
         for name in names:
-            found.setdefault(name, how)
+            _keep(found, name, _ON_OWN_FLEET if own and own.group(2) == name else how)
     return found
+
+
+def _keep(stored: dict[str, str], name: str, how: str) -> None:
+    """The first way of saving found stands, but one on the script's own fleet gives way to any other."""
+    if stored.get(name, _ON_OWN_FLEET) == _ON_OWN_FLEET:
+        stored[name] = how
 
 
 def saved_object_findings(sources: dict[str, str]) -> list[dict]:
@@ -119,13 +130,14 @@ def saved_object_findings(sources: dict[str, str]) -> list[dict]:
     stored: dict[str, str] = {}
     for text in sources.values():
         for name, how in stored_classes(text).items():
-            stored.setdefault(name, how)
+            _keep(stored, name, how)
     findings = []
     for path, text in sorted(sources.items()):
         for name, begin, end in class_spans(text):
             if name in stored:
                 fields = entity_fields(text, begin, end)
-                if fields:
+                own_fleet_only = stored[name] == _ON_OWN_FLEET and len(fields) == 1 and fields[0].startswith("CampaignFleetAPI ")
+                if fields and not own_fleet_only:
                     findings.append({"file": path, "class": name, "how": stored[name], "fields": fields})
     return findings
 

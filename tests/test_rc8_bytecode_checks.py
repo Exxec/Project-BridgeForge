@@ -514,6 +514,26 @@ class UndeclaredLibraryDependencyTests(unittest.TestCase):
         self.assertEqual([f.evidence for f in _findings(unused, "declared-library-unreferenced")], [["LazyLib"]])
         self.assertEqual(_findings(used, "declared-library-unreferenced"), [])
 
+    def _unreferenced(self, library: str, files: dict[str, str]) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _write(root / "mod_info.json", '{"id":"fixture","dependencies":[{"id":"%s","name":"%s"}]}' % (library, library))
+            for name, text in files.items():
+                _write(root / name, text)
+            return [f.evidence[0] for f in _findings(scan_mod(root), "declared-library-unreferenced")]
+
+    def test_a_file_the_library_reads_by_itself_is_a_use_of_it(self) -> None:
+        # New Galactic Order 1.4.0.1 (2026-12-31): its only use of MagicLib is the bounty file MagicLib loads for every mod.
+        bounties = "data/config/modFiles/magicBounty_data.json"
+        self.assertEqual(self._unreferenced("MagicLib", {bounties: '{"ngo_bounty": {"job_name": "x"}}'}), [])
+        self.assertEqual(self._unreferenced("MagicLib", {"data/config/magic_paintjobs.csv": "id,hullId\nred,onslaught\n"}), [])
+
+    def test_an_empty_file_or_another_librarys_file_is_no_use(self) -> None:
+        bounties = "data/config/modFiles/magicBounty_data.json"
+        self.assertEqual(self._unreferenced("MagicLib", {bounties: "{\n# none yet\n}"}), ["MagicLib"])
+        self.assertEqual(self._unreferenced("MagicLib", {"data/config/magic_paintjobs.csv": "id,hullId\n#red,onslaught\n,\n"}), ["MagicLib"])
+        self.assertEqual(self._unreferenced("LazyLib", {bounties: '{"ngo_bounty": {"job_name": "x"}}'}), ["LazyLib"])
+
 
 class VanillaPathShadowingJavaExtensionTests(unittest.TestCase):
     def test_loose_script_with_different_bytes_is_manual(self) -> None:

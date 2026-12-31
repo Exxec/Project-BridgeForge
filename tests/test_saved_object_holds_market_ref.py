@@ -57,6 +57,17 @@ def _findings(files: dict[str, str]):
         return [f for f in scan_mod(root).findings if f.id == "saved-object-holds-market-ref"]
 
 
+OWN_FLEET = """package data.scripts;
+public class Manager {
+    public static class Coward implements EveryFrameScript {
+        private final CampaignFleetAPI fleet;
+        Coward(CampaignFleetAPI fleet) { this.fleet = fleet; }
+    }
+    void spawn(CampaignFleetAPI fleet, CampaignFleetAPI other) { fleet.addScript(new Coward(fleet)); }
+}
+"""
+
+
 class FieldTests(unittest.TestCase):
     def test_only_non_transient_non_static_entity_fields_count(self) -> None:
         text = AUGMENT
@@ -89,6 +100,27 @@ class ScanTests(unittest.TestCase):
         commented = STORE_BY_NEW.replace("Global.getSector()", "// Global.getSector()")  # the whole statement is on that line
         hits = _findings({"Augment.java": AUGMENT, "Plugin.java": commented})
         self.assertEqual(hits, [])
+
+    def test_a_script_added_to_the_one_fleet_it_keeps_is_not_flagged(self) -> None:
+        self.assertEqual(_findings({"Manager.java": OWN_FLEET}), [])
+
+    def test_the_same_script_is_flagged_when_it_keeps_more_or_goes_elsewhere(self) -> None:
+        cases = {
+            "another fleet": OWN_FLEET.replace("new Coward(fleet)", "new Coward(other)"),
+            "a market too": OWN_FLEET.replace("private final CampaignFleetAPI fleet;", "private final CampaignFleetAPI fleet; private MarketAPI home;"),
+            "a list of fleets": OWN_FLEET.replace("private final CampaignFleetAPI fleet;", "private List<CampaignFleetAPI> fleet;"),
+            "the sector": OWN_FLEET.replace("fleet.addScript(", "Global.getSector().addScript("),
+            "both": OWN_FLEET.replace("fleet.addScript(new Coward(fleet));", "fleet.addScript(new Coward(fleet)); sector.addScript(new Coward(fleet));"),
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                self.assertEqual([h.file for h in _findings({"Manager.java": text})], ["data/scripts/Manager.java"])
+
+    def test_another_file_that_stores_the_script_elsewhere_counts_whatever_its_name(self) -> None:
+        other = "package data.scripts;\npublic class %s { void go() { sector.addScript(new Coward(null)); } }\n"
+        for name in ("Aaa", "Zzz"):
+            with self.subTest(name):
+                self.assertEqual(len(_findings({"Manager.java": OWN_FLEET, f"{name}.java": other % name})), 1)
 
     def test_pure_function_reports_how_the_class_is_saved(self) -> None:
         found = saved_object_findings({"A.java": AUGMENT, "P.java": STORE_BY_NEW})
