@@ -1,6 +1,6 @@
 """`maintenance`: the regular checks in one calendar, and what follows a session, a task, a pull request or a merge (ROADMAP-3 127.1, 127.2).
 
-`CALENDAR` is the whole list: every job is one `bridgeforge` command that looks and repairs nothing. Some keep their own result or fetch from GitHub: `writes` says what. **Nothing runs unless the
+`CALENDAR` is the whole list: every job is one `bridgeforge` command, or a measuring script of the checkout, that looks and repairs nothing. Some keep their own result or fetch from GitHub: `writes` says what. **Nothing runs unless the
 owner approved that job** (`maintenance approve ID --words "..."`, their own words), and an approval holds for the command, the rhythm and the way it was given for: when the calendar changes one of
 them, it has lapsed. No schedule is set up here either: `run` does what is due when it is called, by day or by night.
 
@@ -56,8 +56,12 @@ KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._#/-]*(?:@[A-Za-z0-9._:-]+)?")
 CLOCKS_DIFFER = timedelta(days=1)  # a record from further ahead is of a clock that was wrong
 CRASHED = 70
 # An error nobody caught ends Python with 1, the code of "something was found".
-STARTER = f"""import sys, traceback
+STARTER = f"""import runpy, sys, traceback
 try:
+    if sys.argv[1].endswith(".py"):
+        sys.argv = sys.argv[1:]
+        runpy.run_path(sys.argv[0], run_name="__main__")
+        sys.exit(0)
     from bridgeforge.cli import main
     sys.exit(main(sys.argv[1:]))
 except Exception:
@@ -69,12 +73,12 @@ except Exception:
 class Job:
     id: str
     when: str  # one of EVERY or EVENTS
-    command: tuple[str, ...]  # `{key}`: the event's key
+    command: tuple[str, ...]  # `{key}`: the event's key; `{data}`: the data root; `~/`: the user's folder. A first word ending in .py is a script of the checkout
     minutes: int
     why: str
     alone: bool = False  # it wants the machine for itself
     night: bool = False  # only in the free hours of live testing, or USUAL_NIGHT when none are set
-    needs: tuple[str, ...] = ()  # programs, or files below the data root
+    needs: tuple[str, ...] = ()  # programs, or files below the data root or, with `~/`, the user's folder
     writes: str = ""  # what it leaves behind besides its output here
     codes: dict[int, str] = field(default_factory=lambda: {0: CLEAN, 1: FOUND})  # any other code: it could not do its work
     found: str = ""  # in its output although it ended with 0: something was found
@@ -93,6 +97,8 @@ CALENDAR = (
     Job("evidence", "game-version", ("evidence-audit", "--quiet"), 30, "live results that contradict each other or belong to an older build", alone=True, needs=("In operation",), codes={0: READ_IT, 1: FOUND}),
     Job("archives", "game-version", ("done-audit", "--quiet", "--vanilla-core", "@target"), 90, "archived mods that no longer pass today's checks", alone=True, needs=("Done",),
         writes="Done/DONE_AUDIT.json and .md, in place of the last ones", codes={0: READ_IT, 3: READ_IT}),
+    Job("cost", "game-version", ("tests/run_cost.py", "--corpus", "~/BridgeForge-cost", "--log", "{data}/bridgeforge-state/run-cost.jsonl", "--note", "new game version"), 10, "long commands that became slower or need more memory",
+        alone=True, needs=("~/BridgeForge-cost/COST_CORPUS.txt",), writes="a row for each command in bridgeforge-state/run-cost.jsonl"),
     Job("recovery", "quarter", ("recovery-rehearsal", "--quiet"), 60, "whether the newest snapshot comes back and a cut-off queue goes on", alone=True, night=True, needs=("bridgeforge-state/snapshot.json",),
         writes="which mods were tried, in bridgeforge-state/recovery-rehearsal.json; the restored copies are taken away again", codes={0: CLEAN, 1: FOUND, 3: PARTLY}, later="nothing was rehearsed, ask again later"),
     Job("start", "session-start", ("suite-start",), 2, "where the last session stopped", needs=("git",), codes=SAYS),
@@ -188,7 +194,7 @@ def hindrance(book: Book, job: Job, now: datetime) -> str | None:
     """Why a job may not start now."""
     if book.paused is not None:
         return f"maintenance is paused: {book.paused}"
-    if missing := [need for need in job.needs if not (shutil.which(need) if re.fullmatch(r"[a-z]+", need) else (book.root / need).exists())]:
+    if missing := [need for need in job.needs if not (shutil.which(need) if re.fullmatch(r"[a-z]+", need) else (book.root / Path(need).expanduser()).exists())]:
         return f"not here: {', '.join(missing)}"
     if job.night and not inside_night(now):
         return "it runs at night only: {:%H:%M} to {:%H:%M}".format(*_night())
@@ -231,7 +237,7 @@ def plan(book: Book, now: datetime, days: int) -> dict[str, Any]:
     for job in CALENDAR:
         last = book.last(job, ENDED)
         due = due_at(book, job, now) if job.when in EVERY else None
-        jobs.append({"id": job.id, "when": job.when, "command": f"bridgeforge {' '.join(job.command)}", "minutes": job.minutes, "alone": job.alone, "why": job.why, "writes": job.writes, "approved": book.is_approved(job),
+        jobs.append({"id": job.id, "when": job.when, "command": _program(job.command), "minutes": job.minutes, "alone": job.alone, "why": job.why, "writes": job.writes, "approved": book.is_approved(job),
                      "last": last.isoformat() if last else None, "due": max(due, now).isoformat() if due else None, "due_now": bool(due and due <= now), "cut_off": book.cut_off(job), "now": hindrance(book, job, now)})
         while due is not None and book.is_approved(job):
             day = (max(due, now).date() - now.date()).days
@@ -270,11 +276,20 @@ def _words(job: Job, key: str | None) -> list[str]:
     return [word.replace("{key}", (key or "").partition("@")[0]) for word in job.command]
 
 
+def _spelled(command: list[str], root: Path) -> list[str]:
+    """The words with the folders of this machine in them."""
+    return [str(Path(word).expanduser()) if word.startswith("~/") else word.replace("{data}", root.as_posix()) for word in command]
+
+
+def _program(command: tuple[str, ...]) -> str:
+    return " ".join((command if command[0].endswith(".py") else ("bridgeforge", *command)))
+
+
 def _play(command: list[str], root: Path, log: Path, seconds: float) -> int | None:
     """The exit code of a `bridgeforge` command, its output in `log`; None when it was ended for taking too long."""
     env = {**os.environ, "BRIDGEFORGE_DATA_ROOT": str(root), "PYTHONPATH": str(Path(__file__).resolve().parent.parent), "PYTHONIOENCODING": "utf-8"}
     with append_child_output(log) as said:
-        process, family = start_family([sys.executable, "-c", STARTER, *command], cwd=checkout_root(), env=env, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
+        process, family = start_family([sys.executable, "-c", STARTER, *_spelled(command, root)], cwd=checkout_root(), env=env, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
         try:
             return process.wait(timeout=seconds)
         except subprocess.TimeoutExpired:
@@ -449,7 +464,7 @@ def run_cli(args: argparse.Namespace) -> int:
             given = {job.id: {**_asked(job), "words": args.words.strip(), "on": datetime.now().date().isoformat()}} if action == "approve" else {}
             book.folder.mkdir(parents=True, exist_ok=True)
             atomic_write_json(book.folder / APPROVED, {**others, **given})
-            print(f"{job.id}: {'may run `bridgeforge ' + ' '.join(job.command) + '`' + (f'; it writes {job.writes}' if job.writes else '') if given else 'does not run any more'}")
+            print(f"{job.id}: {'may run `' + _program(job.command) + '`' + (f'; it writes {job.writes}' if job.writes else '') if given else 'does not run any more'}")
         elif action == "pause":
             book.folder.mkdir(parents=True, exist_ok=True)
             atomic_write_json(book.folder / PAUSE, {"reason": args.reason})

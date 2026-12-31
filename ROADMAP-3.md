@@ -122,8 +122,9 @@ Keep private inputs and live runs on isolated local rigs. Publish only synthetic
   `done-audit`: 23.3 s from nothing, 14.4 s after a stop half-way, 325 MB. `finding-stats`: 25.4 s, 23.7 s, 366 MB (medians). No mod was done twice.
   The limits are a fifth above that (memory of `finding-stats`: a quarter). Tests of other work ran beside the first rounds, so the first limits may be a little wide.
   Resuming `finding-stats` saves almost nothing on so few mods.
-  Open: a weekly start on this machine, then the overnight rerun.
-  Status: OPEN (first part in #423, first history in #463; still open: the weekly start, the overnight rerun)
+  Not weekly but once for each new game version (owner 2026-12-30, "yes to all three"; earlier: "Not a lot of changes happen often unless a new version release?"): `maintenance`'s job `cost`, which starts the
+  script with this machine's copy of mods and history. A script that crashes there is not taken for one that found something. Tests: `test_maintenance.py`. Open: the overnight rerun.
+  Status: OPEN (first part in #423, first history in #463, on a new game version in PR #468; still open: the overnight rerun, which needs live testing)
 - 108.4 (S) **Make failures reproducible.** On failure retain the smallest replayable input, command, versions,
   hashes and relevant logs locally. Verify a replay produces the same failure and redact paths and private data
   before sharing a report.
@@ -242,7 +243,7 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   The allowance is measured and not booked: without `--jobs`, `parallel.default_jobs` takes no more workers than there are free processors and free memory (8 GB stay free), one while a live run has the machine, and one inside a worker.
   Scanners keep their limit of 16, measured in 95.9. `test_guard --jobs` keeps its own. Nothing was needed for the graphics card or the game: ComfyUI's server queues SpriteForge's requests itself, and `live run-queue` already lets one queue play at a time.
   Not measured: extractors, Java jobs and coding agents. Tests: `test_gene_bank.py`, `test_parallel.py`, `test_analysis_reuse.py`.
-  Status: PR #467
+  Status: DONE 2026-12-30 (#467)
 - 110.7 (L) **Coordinate overnight tests inside BridgeForge.** Extend rig planning and evidence tracking. Start
   with an archive sweep against a new build, then accept VoidSmith variants, Genome transplants
   and compatibility reports. Dry-run dependencies and budgets. Resume an interrupted mixed queue without duplicate
@@ -311,6 +312,13 @@ owning repository's implementation PRs when opened. Keep candidate changes subje
   Lance 5 of 17, Sleeper 12 of 17, Detonator 12 of 17. Compared inside each fleet, no mark's lead over the same fleets without one is beyond chance (+-0.38 of a fleet; vanilla +-0.27), and no modded lead differs from its vanilla
   one beyond chance (+-0.47). Both together, Detonator comes closest: +0.19 +-0.22. Three or four battles per mark and mod say nothing about one mod. Three more rounds are prepared; the queue goes on from there.
   Status: DONE 2026-12-30 (played; no difference shown, a small one is not ruled out)
+- 110.12 (M) **Judge balance with an AI beside VoidSmith, and a person deciding.** Owner, 2026-12-30: "I dont want Voidsmith to make judgements by itself just yet. Id like for it to eventually get a good degree at
+  determining balance but id prefer it still utilize AI similar to project Go", then: "Not the same exact pattern but i want it to 'learn' but not fully depend on AI". VoidSmith's estimate from played battles needs no AI; an AI of the
+  owner's choice may give an opinion through a file; only a person decides, and every decision is a lesson with what both had said. Nothing is sent and no estimate, target or number of a mod changes by itself.
+  Built 2026-12-30 in VoidSmith (`balance-review ask | compare | decide | learned`, tests `test_balance_review.py` there). The AI is not shown VoidSmith's estimate, so the two opinions are independent, and an answer that
+  names an unplayed value or a battle that does not exist is refused. On the real Haywire record (EXORENDER-12) it says that nobody can judge yet, since no battle was repeated.
+  Later, each on the owner's word: let the lessons correct the estimate; let VoidSmith decide clear cases by itself.
+  Status: NEEDS-LIVE (repeated battles, then a first decision on them; built in Project-VoidSmith's #26)
 
 **111. Map changes to affected projects.** Use the seven-project scope in 107.
 - 111.1 (M) **Build a dependency graph.** Record producers, consumers, pins, shared fixtures, game APIs and owning
@@ -1530,6 +1538,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   28 weapons, systems and ids), and one is new and real: Bingus Sustem declares IndEvo 4.1.b where the RC10 rig has 5.1.d, so the launcher would switch it off (RC8-23); its passing run did not show that, since runs start the game directly. A lookup the scan calls SAFE because the mod null-checks it no longer keeps an archive from CLEAN (17 of the owner's revivals).
   `campaign-spawn-registration-disabled` leaves out the commented-out pirate spawns the game's own `SectorGen.java` has (line 161 on RC10); Adjusted Sector starts from a copy of it. Tests: `test_queue_rig.py`, `test_scanner.py`, `test_done_audit.py`.
   Status: DONE 2026-12-30 (#462)
+- 104.72 **Optional libraries behind a check are accepted for every mod** (owner 2026-12-30: "yes to all three", to "accept safely checked optional libraries for all mods").
+  A mod that uses a known library only where it first checks that the library is installed runs with and without it, yet each such mod was a question. `standing_acceptances.json` now holds the rule, and an entry can be narrowed by the scan's
+  evidence: a use without a check, a mod that throws without the library and a jar class whose use shows no check still come to the owner. It covers the 20 findings in 16 of the owner's revivals of the 2026-12-30 audit.
+  Bingus Sustem, on the same answer, asks for Industrial Evolution 5.1.d (`+bf.2`, RC8-23); it is archived after its live run. Tests: `test_standing_acceptance.py`.
+  Status: NEEDS-LIVE (Bingus Sustem 0.6.9+bf.2; the rule itself is in PR #468)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

@@ -91,15 +91,15 @@ class BrokenClaudeTests(unittest.TestCase):
         # npm's claude.cmd starts node: the child, not the launcher, is what hangs, and it must not keep the check waiting.
         with resolved_temp_dir() as root:
             late, child = root / "late.txt", root / "child.py"
-            child.write_text(f"import time, pathlib\ntime.sleep(8)\npathlib.Path({str(late)!r}).write_text('x')\n", encoding="utf-8")
+            child.write_text(f"import time, pathlib\ntime.sleep(12)\npathlib.Path({str(late)!r}).write_text('x')\n", encoding="utf-8")
             program = _claude(root, 0)
             run = f'"{sys.executable}" "{child}"'
             program.write_text(f"@{run}\n" if os.name == "nt" else f"#!/bin/sh\n{run}\n", encoding="utf-8")
             began = time.monotonic()
             with mock.patch("bridgeforge.agent_command.START_CHECK_SECONDS", 2):
                 self.assertFalse(starts(str(program)))
-            self.assertLess(time.monotonic() - began, 7)
-            time.sleep(max(0.0, began + 10 - time.monotonic()))
+            self.assertLess(time.monotonic() - began, 11)  # the check gives up after 2; under a full suite it took 7.3
+            time.sleep(max(0.0, began + 14 - time.monotonic()))
             self.assertFalse(late.exists(), "the child outlived the check")
 
     def test_a_path_cmd_would_split_is_run_whole(self) -> None:
