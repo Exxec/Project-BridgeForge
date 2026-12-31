@@ -77,6 +77,13 @@ class SetAsideTests(unittest.TestCase):
         code, _out, said = self._command("--back", "Theirs-1.0")
         self.assertEqual((code, "is there already" in said), (2, True))
 
+    def test_a_locked_folder_is_not_put_back_and_that_is_said(self) -> None:
+        self._command("--apply")
+        with mock.patch.object(Path, "rename", side_effect=PermissionError("locked")):
+            code, _out, said = self._command("--back", "Theirs-1.0")
+        self.assertEqual((code, said), (2, "set-aside: locked\n"))
+        self.assertTrue((self.done / "_not-ours/Theirs-1.0").is_dir())
+
     def test_it_refuses_a_holder_that_is_a_link_a_missing_done_and_a_path_as_name(self) -> None:
         self.assertEqual(self._command("--back", "../Ours")[0], 2)
         self.assertEqual(self._command("--back", "Nobody")[0], 2)
