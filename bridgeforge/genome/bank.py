@@ -25,6 +25,8 @@ import re
 import zipfile
 from pathlib import Path
 
+from bridgeforge.set_aside import find_recorded, recorded_as
+
 BANK_DIR = "Genes"
 SOURCES = "sources.json"
 ENTRIES = "entries.json"
@@ -375,7 +377,7 @@ def source_entry(source_root: Path, folder: str, base: Path | None = None) -> di
         relative = Path(source_root).resolve().relative_to(Path(base or data_root()).resolve()).as_posix()
     except ValueError as exc:
         raise BankError(f"{source_root} is not under the data root, so a rebuild could not find it on another machine") from exc
-    return {"mod_id": info.get("id"), "mod_version": _version_text(info.get("version")), "folder": folder, "path": relative}
+    return {"mod_id": info.get("id"), "mod_version": _version_text(info.get("version")), "folder": folder, "path": recorded_as(relative)}
 
 
 def _source_root(source: Path, folder: str) -> Path:
@@ -480,7 +482,7 @@ def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False
     missing = []
     for entry in sources:
         try:
-            workspace_or_mod_root(Path(base or data_root()) / entry["path"])
+            workspace_or_mod_root(find_recorded(Path(base or data_root()), entry["path"]))
         except ModRootError:
             missing.append(entry["path"])
     if missing:
@@ -494,7 +496,7 @@ def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False
         pending: dict[str, tuple[dict, Path, str | None, Path]] = {}
         for entry in sources:
             key = "|".join(str(entry[k]) for k in _ENTRY_KEYS)
-            source = Path(base or data_root()) / entry["path"]
+            source = find_recorded(Path(base or data_root()), entry["path"])
             now = fingerprint(source)
             if (checkpoint.get(key) or {}).get("source") != now:
                 pending[key] = (entry, source, now, target.root / f"walk-{_sha(key.encode('utf-8'))[:16]}.partial.jsonl")

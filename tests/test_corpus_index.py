@@ -58,6 +58,16 @@ class CorpusIndexTests(unittest.TestCase):
         self.assertEqual([h["location"] for h in weapon["content_hits"]], ["Rebal.zip!Rebal/data/weapons/lightmg.wpn"])
         self.assertEqual([h["location"] for h in accent["content_hits"]], ["cp1252.csv"])
 
+    def test_a_zip_is_opened_on_the_disk_not_read_whole(self):
+        # Downloads holds zips of up to 26 GB (2026-12-31).
+        with resolved_temp_dir() as root:
+            downloads, whole = _archive(root), []
+            read = Path.read_bytes
+            with mock.patch.object(Path, "read_bytes", lambda path: whole.append(path.suffix) or read(path)):
+                build_index(downloads, root / "index.sqlite")
+            self.assertIn(".csv", whole)
+            self.assertNotIn(".zip", whole)
+
     def test_every_unsearched_file_is_reported(self):
         from unittest.mock import patch
 

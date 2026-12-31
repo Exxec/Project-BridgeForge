@@ -16,7 +16,6 @@ Read-only on the archive; writes only the index database.
 """
 from __future__ import annotations
 
-import io
 import sqlite3
 import sys
 import zipfile
@@ -39,12 +38,18 @@ UNINDEXED_ARCHIVES = frozenset({".7z", ".rar", ".tar", ".gz", ".bz2", ".xz"})
 ZIP_SUFFIXES = frozenset({".zip", ".jar"})
 
 
+CACHE_KIB = 512 * 1024  # SQLite's own 2 MB makes every pass over an index of gigabytes read the disk page by page
+
+
 class CorpusIndexError(ValueError):
     """Raised for a missing root/database, an unsupported SQLite build, or a too-short query."""
 
 
 def _connect(db: Path) -> sqlite3.Connection:
     connection = sqlite3.connect(str(db))
+    connection.execute(f"PRAGMA cache_size = -{CACHE_KIB}")
+    connection.execute("PRAGMA journal_mode = WAL")  # a commit for each file otherwise waits for the disk twice: 0.3 s a file, whatever its size
+    connection.execute("PRAGMA synchronous = NORMAL")
     try:
         connection.execute("CREATE VIRTUAL TABLE IF NOT EXISTS content USING fts5(location UNINDEXED, text, tokenize='trigram')")
     except sqlite3.OperationalError as exc:
@@ -115,8 +120,8 @@ def _add_text(connection, source: str, location: str, data: bytes, max_bytes: in
     connection.execute("INSERT OR REPLACE INTO files VALUES (?, ?, ?)", (location, source, len(data)))
 
 
-def _index_zip(connection, source: str, data: bytes, max_bytes: int) -> None:
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+def _index_zip(connection, source: str, path: Path, max_bytes: int) -> None:
+    with zipfile.ZipFile(path) as archive:  # from the disk: read whole, a zip of 26 GB in Downloads needed 26 GB of memory (2026-12-31)
         for info in archive.infolist():
             if info.is_dir():
                 continue
@@ -221,9 +226,10 @@ def _worth_retrying(connection: sqlite3.Connection, max_bytes: int) -> set[str]:
         if ((limit.isdigit() and int(limit) < max_bytes) or (seven_zip and reason.startswith(".7z archives are not read"))
                 or (reason.startswith("unreadable: ") and (readers.get(source, ("", ""))[0] != current or "[Errno" in reason))):  # [Errno 13]: in use, that time
             retry.add(source)
-    for suffix in sorted(TEXT_SUFFIXES - FIRST_TEXT_SUFFIXES):
-        named = connection.execute("SELECT DISTINCT source FROM files WHERE location LIKE ?", (f"%{suffix}",))
-        retry.update(row[0] for row in named if readers.get(row[0], ("", ""))[1] != today)
+    later = tuple(sorted(TEXT_SUFFIXES - FIRST_TEXT_SUFFIXES))
+    if later:  # one pass over the list, not one for each suffix: on the 6.5 GB index each took minutes (2026-12-31)
+        retry.update(source for source, location in connection.execute("SELECT source, location FROM files")
+                     if location.lower().endswith(later) and readers.get(source, ("", ""))[1] != today)
     return retry
 
 
@@ -251,7 +257,7 @@ def _index_source(connection: sqlite3.Connection, source: str, path: Path, size:
     suffix = path.suffix.lower()
     try:
         if suffix in ZIP_SUFFIXES:
-            _index_zip(connection, source, path.read_bytes(), max_bytes)
+            _index_zip(connection, source, path, max_bytes)
         elif suffix == ".7z":
             _index_7z(connection, source, path, max_bytes)
         elif suffix in UNINDEXED_ARCHIVES:

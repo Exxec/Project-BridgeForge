@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from bridgeforge.genome.bank import Bank, BankError, member_bytes, put, rebuild, run_bank_cli
+from bridgeforge.set_aside import set_aside
 from tests.bound_runs import write_core_build
 from tests.support import resolved_temp_dir, write_text as _write
 from tests.test_gene_shared_needs import _core as _styled_core
@@ -104,6 +105,16 @@ class BankTests(unittest.TestCase):
             (record,) = Bank(seeded).records().values()
         self.assertEqual((rebuilt["root"], rebuilt["problems"]), (first, []))
         self.assertEqual(record["needs_refused"], {GONE: f"{GONE}: <source> defines no such variant (<core>/data)"})
+
+    def test_a_source_set_aside_is_found_and_stays_the_same_source(self) -> None:
+        with resolved_temp_dir() as root:
+            base, working, core, _ = _base(root)
+            theirs = base / "Done" / "Demo-1.0"
+            shutil.copytree(working, theirs)
+            first = put(theirs, "hull:fx_ship", core, folder="original", bank=root / "Genes", base=base)["root"]
+            self.assertEqual(set_aside(base / "Done", apply=True)["moved"], ["Demo-1.0"])
+            rebuilt = rebuild(core, bank=_seed(root / "Genes", root / "elsewhere"), quiet=True, base=base)
+        self.assertEqual((rebuilt["root"], rebuilt["problems"]), (first, []))
 
     def test_history_is_kept_and_a_rebuild_in_place_matches_a_fresh_one(self) -> None:
         with resolved_temp_dir() as root:
