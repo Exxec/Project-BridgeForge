@@ -257,7 +257,7 @@ def env_check(bat: Path, vmparams: list[Path] | None = None, mods_dir: Path | No
         findings.append(_finding("prepatcher-java-unvalidated", "REVIEW", "MEDIUM", f"Java {major} is outside Prepatcher's documented validated set {PREPATCHER_VALIDATED_MAJORS}; support is not claimed without separate validation."))
     if not launch["java"]:
         findings.append(_finding("java-command-not-found", "UNKNOWN", "LOW", "No java command line was found in the launcher; the version, agents and heap are unknown."))
-    elif Path(launch["java"]).is_absolute() and not Path(launch["java"]).is_file():
+    elif (program := Path(launch["java"].replace("\\", "/"))).is_absolute() and not program.is_file():  # a batch file's `\`, read on any system
         findings.append(_finding("launcher-java-missing", "REVIEW", "HIGH", f"The launcher starts {launch['java']}, which does not exist: the game will not start. A rig moved without the JDK folder beside it does this."))
     return {"schema_version": 1, "launcher": str(bat), "files_read": launch["files"], "java": launch["java"] or None, "java_major": major, "java_version": version or None,
             "javaagents": agents, "prepatcher_present": bool(prepatcher_at), "prepatcher_last": prepatcher_last, "heap": heap,
