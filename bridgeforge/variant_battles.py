@@ -67,6 +67,8 @@ def read_fits(report: Path, hull: str | None) -> tuple[dict, list[dict]]:
 
 def _same_host(host: dict, folder: Path) -> None:
     """The fits are legal, and their scores worth something, only for the hulls and weapons they were made from."""
+    if not host["files"]:
+        raise ScenarioError(f"the report names no file of {host['mod_id']}, so whether the rig holds the mod the fits were made for cannot be told")
     other = sorted(path for path, digest in host["files"].items() if not (folder / path).is_file() or hashlib.sha256((folder / path).read_bytes()).hexdigest() != digest)
     if other:
         raise ScenarioError(f"the rig's {host['mod_id']} is not the one the fits were made for: {', '.join(other[:5])}{' ...' if len(other) > 5 else ''} differ; make them again from {folder}")
@@ -118,6 +120,21 @@ def _chosen(found: list[list[dict]], top: int) -> list[dict]:
     return list(chosen.values())
 
 
+def _named_apart(fits: list[dict]) -> list[dict]:
+    """Two different fits under one variantId, as before and after refining: the later one is played as <id>_2."""
+    taken: set[str] = set()
+    named = []
+    for fit in fits:
+        name = own = fit["variant"]["variantId"]
+        number = 1
+        while name.casefold() in taken or (number > 1 and any(name.casefold() == other["variant"]["variantId"].casefold() for other in fits)):
+            number += 1
+            name = f"{own}_{number}"
+        taken.add(name.casefold())
+        named.append(fit if name == own else {**fit, "variant": {**fit["variant"], "variantId": name}, "note": f"{fit['note']} (its own id is {own})"})
+    return named
+
+
 def build(reports: list[Path], rig: Path, *, benchmark: str = DEFAULT_BENCHMARK, top: int = 3, rounds: int = 6, hull: str | None = None) -> dict:
     if top < 1 or rounds < 1:
         raise ScenarioError("--top and --rounds must be at least 1")
@@ -127,6 +144,7 @@ def build(reports: list[Path], rig: Path, *, benchmark: str = DEFAULT_BENCHMARK,
     if len(hosts) != 1:
         raise ScenarioError(f"these reports are about different mods: {', '.join(sorted(hosts))}")
     fits = _chosen([one for _host, one in found], top)
+    fits = _named_apart(fits)
     variants = [fit["variant"] for fit in fits]
     if not variants:
         raise ScenarioError("the reports hold no legal variant" + (f" of {hull}" if hull else ""))

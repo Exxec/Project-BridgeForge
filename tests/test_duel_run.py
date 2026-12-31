@@ -4,10 +4,11 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge import duel_run
 from bridgeforge.live.live_run import GameRefused
-from tests.support import main_menu_rows, resolved_temp_dir
+from tests.support import link_dir, main_menu_rows, resolved_temp_dir
 
 LOG = "\n".join([
     "1 [Thread-9] INFO  data.scripts.bfduel.BfDuelPlugin  - BF-DUEL|seeker|START|label=seeker",
@@ -37,10 +38,12 @@ class InstallTests(unittest.TestCase):
     def test_installs_the_mod_and_enables_it_beside_the_others(self) -> None:
         with resolved_temp_dir() as base:
             rig = base / "rig"
-            (rig / "starsector-core").mkdir(parents=True)
-            (rig / "mods").mkdir()
+            (base / "core").mkdir()
+            (rig / "mods").mkdir(parents=True)
+            link_dir(base / "core", rig / "starsector-core")
             (rig / "mods" / "enabled_mods.json").write_text(json.dumps({"enabledMods": ["SEEKER"]}), encoding="utf-8")
-            target = duel_run.install_duel_mod(rig)
+            with mock.patch("bridgeforge.live.pause.refusal", return_value=None), mock.patch("bridgeforge.boot_test._running_java_under", return_value=[]):
+                target = duel_run.install_duel_mod(rig)
             enabled = json.loads((rig / "mods" / "enabled_mods.json").read_text(encoding="utf-8"))["enabledMods"]
             self.assertTrue((target / "mod_info.json").is_file())
             self.assertTrue((target / "data" / "scripts" / "bfduel" / "BfDuelPlugin.java").is_file())
@@ -48,13 +51,12 @@ class InstallTests(unittest.TestCase):
 
     def test_a_folder_that_is_not_a_rig_is_refused(self) -> None:
         with resolved_temp_dir() as base:
-            with self.assertRaises(GameRefused):
+            with mock.patch("bridgeforge.live.pause.refusal", return_value=None), self.assertRaises(GameRefused):
                 duel_run.install_duel_mod(base / "nope")
 
     def test_a_misread_main_menu_plays_no_duel(self) -> None:
         # 98.11: the Missions click is refused on a menu that reads as eleven buttons; no duel is played and the run says why.
         import contextlib
-        from unittest import mock
 
         from bridgeforge.live import live_run, main_menu
 
@@ -83,7 +85,6 @@ class InstallTests(unittest.TestCase):
         # 98.23 (j): with `continue` naming no save the rig has, the menu never logs "Reading save data from"; twice the
         # slot-fit runs were reported as never reaching a menu that was up. The music line must be enough.
         import contextlib
-        from unittest import mock
 
         from bridgeforge.live import live_run
 
@@ -107,7 +108,6 @@ class InstallTests(unittest.TestCase):
 
     def test_another_screen_after_the_click_on_missions_plays_no_duel(self) -> None:
         # 98.11: the duel's row and Play clicks would go into whatever screen is up.
-        from unittest import mock
 
         from bridgeforge.live import live_run
 
@@ -121,7 +121,6 @@ class InstallTests(unittest.TestCase):
 
     def _play_two(self, base: Path, lost_continues: int = 0, lost_plays: int = 0, list_seen=None) -> tuple:
         """Two duels against a small stand-in for the game: Play starts a battle only from the mission list, Continue leaves the results."""
-        from unittest import mock
 
         from bridgeforge.live import live_run
 
@@ -180,7 +179,6 @@ class InstallTests(unittest.TestCase):
     def test_a_game_not_in_front_plays_no_duel(self) -> None:
         # 98.12: a game that does not come to the front, also on a second try, gets no click, and the run says why.
         import contextlib
-        from unittest import mock
 
         from bridgeforge.live import live_run, main_menu
 
@@ -206,7 +204,6 @@ class InstallTests(unittest.TestCase):
 
     def test_a_window_that_is_gone_is_the_duels_problem_not_a_traceback(self) -> None:
         import contextlib
-        from unittest import mock
 
         from bridgeforge.live import live_run
 

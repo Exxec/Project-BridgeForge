@@ -21,6 +21,7 @@ from typing import Callable
 from bridgeforge.log_triage import MAIN_MENU_RE
 from bridgeforge.launch import EXIT_POLL_SECONDS, GameRefused, LaunchNoProcess, settle_exit  # noqa: F401  (re-exported: callers and tests import them from here)
 from bridgeforge.live.deploy_retry import deploy_again
+from bridgeforge.live.pause import refuse_start
 from bridgeforge.live.window_gone import (GameNotInFront, GameWindowGone, checked_front,  # noqa: F401  (re-exported: 93.50, 98.12)
                                           detail as window_gone_detail, stop_on_fatal)
 from bridgeforge.live.rig_config import battle_extra, probe_saves_after_checks  # noqa: F401  (re-exported: tests)
@@ -244,7 +245,7 @@ def nexerelin_new_game(hands: Hands, max_pages: int = 12) -> None:
     for _ in range(max_pages):
         hands.front()
         bitmap = _screen(hands)
-        select = nexerelin_fleet_select(bitmap) if bitmap is not None else None
+        select = nexerelin_fleet_select(bitmap, fills=hands.button_fills) if bitmap is not None else None
         if select:
             break
         hands.key(KEY_1)
@@ -666,18 +667,10 @@ def running_game(rig: Path, test_id: str, bat_name: str = "run-j25-direct.bat", 
     Without it, `graceful_exit` (the default) closes a finished game by itself once the probe has written its done marker for this
     manifest (see graceful_exit.py) and records NATURAL with the code, or KILLED when it had to be stopped."""
     from bridgeforge import launch
-    from bridgeforge.boot_test import LAUNCH_WATCHDOG_SECONDS, _is_link, _running_java_under, watchdog_message
-    from bridgeforge.live.pause import refusal
+    from bridgeforge.boot_test import LAUNCH_WATCHDOG_SECONDS, watchdog_message
     from bridgeforge.run_manifest import ManifestError, read_staging_state
 
-    paused = refusal()  # before anything is written or started (98.16)
-    if paused:
-        raise GameRefused(paused)
-    rig = Path(rig).expanduser().resolve()
-    if not _is_link(rig / "starsector-core"):
-        raise GameRefused(f"{rig / 'starsector-core'} is not a junction/symlink; refusing to run in a shared install")
-    if _running_java_under(rig):
-        raise GameRefused("java is already running under the rig; close it first")
+    rig = refuse_start(rig)
     bat = rig / bat_name
     if not bat.is_file():
         raise GameRefused(f"launcher not found: {bat}")

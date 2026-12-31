@@ -167,6 +167,8 @@ def _render_performance_line(data: dict[str, Any]) -> str:
     log_spam = data.get("log_spam")
     if log_spam:
         parts.append(f"{log_spam.get('total_spam_lines', 0)} spam line(s)")
+    elif data.get("log_spam_note"):
+        parts.append(data["log_spam_note"])
     return "performance: " + ("; ".join(parts) if parts else "(no data)")
 
 

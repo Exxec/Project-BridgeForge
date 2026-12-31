@@ -12,8 +12,8 @@ from bridgeforge.probe.probe_config import build_probe_config
 
 A scenario bundles: which mods to enable (optionally plus a named compat set from `compat_sets.py`),
 `probe-config --setup` specs to apply once in-game, an optional `save-snapshot` tag, and expected
-results -- probe-log assertions (check/status/subject-pattern counts against `log-triage`'s own
-BF-PROBE line grammar) plus optional save-inspect assertions.
+results -- probe-log assertions (check/status/subject-pattern/detail-pattern counts against `log-triage`'s own
+BF-PROBE line grammar) plus optional save-inspect assertions. What nobody looked at is NOT_CHECKED, never PASS.
 
 `scenario_plan` is pure and read-only: it never writes into a rig, a save, or a mod directory. It
 only computes what a human/CI run *would* do (the exact `probe-config` argv, the resolved mod list,
@@ -171,6 +171,7 @@ def _evaluate_probe_assertion(assertion: dict[str, Any], entries: list[dict[str,
     check_pattern = str(assertion.get("check", "*"))
     status_pattern = str(assertion.get("status", "*"))
     subject_pattern = str(assertion.get("subject_pattern", "*"))
+    detail_pattern = str(assertion.get("detail_pattern", "*"))
 
     matches = [
         entry
@@ -178,6 +179,7 @@ def _evaluate_probe_assertion(assertion: dict[str, Any], entries: list[dict[str,
         if _field_matches(check_pattern, entry["check"])
         and (status_pattern == "*" or entry["status"] == status_pattern)
         and _field_matches(subject_pattern, entry["subject"])
+        and _field_matches(detail_pattern, entry["detail"])
     ]
     count = len(matches)
     min_count = assertion.get("min_count")
@@ -200,40 +202,33 @@ def _evaluate_probe_assertion(assertion: dict[str, Any], entries: list[dict[str,
     }
 
 
+def _in_order(low: object, high: object) -> bool:
+    """Of two numbers; a yes/no is none, although Python counts with it."""
+    return all(isinstance(one, (int, float)) and not isinstance(one, bool) for one in (low, high)) and low <= high  # type: ignore[operator]
+
+
 def _condition_holds(value: object, condition: object) -> bool:
     if isinstance(condition, dict):
         if "equals" in condition and value != condition["equals"]:
             return False
-        if "min" in condition and (value is None or value < condition["min"]):
+        if "min" in condition and not _in_order(condition["min"], value):
             return False
-        if "max" in condition and (value is None or value > condition["max"]):
+        if "max" in condition and not _in_order(value, condition["max"]):
             return False
         return True
     return value == condition
 
 
 def _evaluate_save_assertion(assertion: dict[str, Any], inspection: dict[str, Any]) -> dict[str, Any]:
-    """Best-effort evaluation of a {class, field, condition} assertion against save-inspect's output.
-
-    save-inspect's exact return shape is owned by another in-flight roadmap slice
-    (bridgeforge.save.save_inspect.inspect_save, P3b-A); this only assumes the inspection dict has a
-    top-level section per class name, holding a {field: value} mapping. Anything that doesn't match
-    that shape (a missing section/field, or an inspection dict shaped differently than expected) is
-    reported as FAIL with a stated reason rather than raising, since the module this leans on may
-    still be evolving.
-    """
-    try:
-        class_name = assertion.get("class")
-        field = assertion.get("field")
-        condition = assertion.get("condition")
-        bucket = inspection.get(str(class_name)) if isinstance(inspection, dict) else None
-        if not isinstance(bucket, dict):
-            return {"assertion": assertion, "status": "FAIL", "reason": f"No '{class_name}' section in save-inspect output"}
-        value = bucket.get(field)
-        ok = _condition_holds(value, condition)
-        return {"assertion": assertion, "status": "PASS" if ok else "FAIL", "value": value}
-    except Exception as exc:  # defensive: an assertion evaluation must never crash scenario_check
-        return {"assertion": assertion, "status": "FAIL", "reason": f"{type(exc).__name__}: {exc}"}
+    """A {class, field, condition} assertion against what `inspect_save` tracked: every object of the class must have the field and hold
+    the condition, and there must be one."""
+    class_name, field = assertion.get("class"), str(assertion.get("field"))
+    objects = [one for one in inspection["tracked_objects"] if one["class"] == class_name]
+    if not objects:
+        return {"assertion": assertion, "status": "FAIL", "reason": f"the save holds no {class_name}"}
+    values = [one["fields"].get(field) for one in objects]
+    holds = all(value is not None and _condition_holds(value, assertion.get("condition")) for value in values)
+    return {"assertion": assertion, "status": "PASS" if holds else "FAIL", "values": values[:5]}
 
 
 def scenario_check(name: str, log_path: Path, save_path: Path | None = None, *,
@@ -251,22 +246,20 @@ def scenario_check(name: str, log_path: Path, save_path: Path | None = None, *,
     save_results: list[dict[str, Any]] = []
     save_note: str | None = None
     if save_assertions:
-        try:
-            from bridgeforge.save.save_inspect import inspect_save  # lazy: bridgeforge.save.save_inspect is owned/written by another in-flight agent
-        except ImportError:
-            save_note = "save assertions skipped: module unavailable"
+        if save_path is None:
+            save_note = "save assertions not checked: no save_path given"
         else:
-            if save_path is None:
-                save_note = "save assertions skipped: no save_path given"
-            else:
-                try:
-                    inspection = inspect_save(Path(save_path))
-                except (ValueError, OSError) as exc:
-                    raise ScenarioError(f"save cannot be read: {exc}") from exc
-                save_results = [_evaluate_save_assertion(assertion, inspection) for assertion in save_assertions]
+            from bridgeforge.save.save_inspect import inspect_save
+
+            try:
+                inspection = inspect_save(Path(save_path), track_classes=sorted({str(assertion.get("class")) for assertion in save_assertions}))
+            except (ValueError, OSError) as exc:
+                raise ScenarioError(f"save cannot be read: {exc}") from exc
+            save_results = [_evaluate_save_assertion(assertion, inspection) for assertion in save_assertions]
 
     all_results = probe_results + save_results
-    overall = "PASS" if all(result["status"] == "PASS" for result in all_results) else "FAIL"
+    unlooked = save_note is not None or not all_results or bool(probe_results and not entries)
+    overall = "FAIL" if any(result["status"] == "FAIL" for result in all_results) else "NOT_CHECKED" if unlooked else "PASS"
 
     return {
         "schema_version": 1,
@@ -277,5 +270,6 @@ def scenario_check(name: str, log_path: Path, save_path: Path | None = None, *,
         "probe_assertions": probe_results,
         "save_assertions": save_results,
         "save_note": save_note,
+        "probe_lines": len(entries),
         "status": overall,
     }

@@ -146,7 +146,7 @@ def _asked_again(done: Path, archives: dict[str, list[str]], impact: Any) -> fro
 def _compared(impact: Any, missing: Said | None) -> Said:
     if missing:
         return missing
-    unread = [str(row.get("mod")) for row in impact.get("not_read") or []]
+    unread = [name for row in impact.get("not_read") or [] if (name := str(row.get("mod"))).startswith("Done/")]  # a locked workspace is no archive
     if unread:
         return NOT_DONE, f"target-impact could not read {len(unread)}: {_named(unread)}"
     return PASSED, "target-impact: " + ", ".join(f"{count} {verdict}" for verdict, count in impact["verdicts"].items())

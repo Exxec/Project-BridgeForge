@@ -103,7 +103,7 @@ def observe_behavior_scenario(store: CaseStore, case_id: str, candidate_id: str,
             or engine_identity() != plan['engine_id']):
         raise ValueError('Behavior observation inputs or artifacts changed during evaluation')
     state = ('ASSERTIONS_OBSERVED' if checked and checked['status'] == 'PASS' else
-             'REGRESSION_DETECTED' if checked else 'REFUSED' if live['status'] == 'FAIL' else 'INCOMPLETE')
+             'REGRESSION_DETECTED' if checked and checked['status'] == 'FAIL' else 'REFUSED' if live['status'] == 'FAIL' else 'INCOMPLETE')
     content = {'schema': 'bridgeforge.behavior-observation', 'schema_version': 1,
                'case_id': case_id, 'candidate_id': candidate_id, 'context_id': plan['context_id'],
                'plan_id': plan['plan_id'], 'engine_id': plan['engine_id'],

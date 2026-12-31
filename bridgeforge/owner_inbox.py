@@ -282,6 +282,15 @@ def add_parser(subcommands) -> None:
     parked.add_argument("words")
 
 
+def _workspace_name(queue: Path, asked: str) -> str:
+    """The folder's own spelling: Windows finds `UAF` for `uaf`, the list of what is parked did not (106.3)."""
+    names = [folder.name for folder in sorted(queue.iterdir()) if folder.is_dir()]
+    same = [asked] if asked in names else [name for name in names if name.casefold() == asked.casefold()]
+    if len(same) != 1:
+        raise InboxError(f"no workspace {asked}: the name must be its folder's")
+    return same[0]
+
+
 def run_cli(args: argparse.Namespace) -> int:
     state = state_dir()
     try:
@@ -290,9 +299,7 @@ def run_cli(args: argparse.Namespace) -> int:
         elif args.inbox_action == "answer":
             answer(state, args.name, args.words, depends_on=args.depends_on)
         elif args.inbox_action == "park":
-            if not ((args.queue or ops_dir()) / args.mod).is_dir():
-                raise InboxError(f"no workspace {args.mod}: the name must be its folder's")
-            park(state, args.mod, args.words)
+            park(state, _workspace_name(args.queue or ops_dir(), args.mod), args.words)
         else:
             result = collect(state, args.queue or ops_dir(), args.roadmap, args.draft)
             print(json.dumps(result, indent=2) if args.json else render(result), end="\n" if args.json else "")

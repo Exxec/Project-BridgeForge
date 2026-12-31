@@ -118,6 +118,7 @@ SHARED_CODE = {
     "bridgeforge/release.py": "records a licence after a run",
     "bridgeforge/report_status.py": "decides whether a mod is ready to run",
     "bridgeforge/revenantlib_contract.py": "checks RevenantLib",
+    "bridgeforge/rig_guard.py": "refuses to write into a rig; puts a test mod of ours in it",
     "bridgeforge/safeio.py": "writes and deletes files",
     "bridgeforge/scan/scan_class_references.py": "lists the classes a mod's data names",
     "bridgeforge/scan/scan_classfile.py": "reads class files",

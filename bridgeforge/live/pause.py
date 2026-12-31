@@ -181,3 +181,20 @@ def run_cli(args: argparse.Namespace) -> int:
         # `is not None`: a flag holding `{}` still pauses (refusal() refuses it), so status must say so too (review)
         print(f"PAUSED since {held.get('paused_at')}: {held.get('reason')}" if held is not None else "not paused")
     return 0
+
+
+def refuse_start(rig: Path | str) -> Path:
+    """The rig's resolved path; GameRefused when live testing is paused, this is no rig, or its game is open. Asked before anything is
+    written into the rig, also by a run that installs a test mod first (106.3)."""
+    from bridgeforge.boot_test import _is_link, _running_java_under
+    from bridgeforge.launch import GameRefused
+
+    paused = refusal()  # before anything is written or started (98.16)
+    if paused:
+        raise GameRefused(paused)
+    rig = Path(rig).expanduser().resolve()
+    if not _is_link(rig / "starsector-core"):
+        raise GameRefused(f"{rig / 'starsector-core'} is not a junction/symlink; refusing to run in a shared install")
+    if _running_java_under(rig):
+        raise GameRefused("java is already running under the rig; close it first")
+    return rig

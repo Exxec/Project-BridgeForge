@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "b054f6e74cb25dbb691b96229294b762fa332391",
+  "date": "2026-12-31",
+  "by": "independent review of the root files, third batch, 106.3",
+  "scope": [
+    "bridgeforge/portfolio.py",
+    "bridgeforge/suite_bisect.py",
+    "bridgeforge/spw_bridge.py",
+    "bridgeforge/screen_read.py",
+    "bridgeforge/dossier_sections.py",
+    "bridgeforge/library_builds.py",
+    "bridgeforge/duel_run.py",
+    "bridgeforge/owner_inbox.py",
+    "bridgeforge/scenarios.py",
+    "bridgeforge/variant_battles.py",
+    "bridgeforge/kit_resources/__init__.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "no game, no live window, no real run log",
+    "the tests of portfolio and suite_bisect were not run by the reviewer",
+    "whether VoidSmith ever writes a report without host files, or keeps an id through refining, was not checked",
+    "the repairs had no second reader"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/duel_run.py",
+      "kind": "K5",
+      "fault": "every played battle scenario ends in a KeyError after its last battle",
+      "case": "the battle mod's SECOND line has no avgMs",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_c.py: test_a_run_of_the_battle_mod_is_summarised",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/duel_run.py",
+      "kind": "K6",
+      "fault": "the duel mod is written into a real install, a paused machine or a rig in use before the run is refused, and stays enabled afterwards",
+      "case": "a starsector-core that is no link",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_c.py: test_nothing_is_written_when_the_run_would_be_refused, test_the_duel_mod_is_enabled_for_the_run_only",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/duel_run.py",
+      "kind": "other",
+      "fault": "a stall without evidence is never given up, and a fight that goes on after a hitch is ended",
+      "case": "capture_stall gives []: 36000 s; frames back after 25 s",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_c.py: test_a_stall_without_evidence_is_given_up_as_one_with_it, test_a_fight_that_goes_on_after_a_hitch_is_played_to_its_end",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/scenarios.py",
+      "kind": "K1",
+      "fault": "two shipped scenarios cannot fail on the fault they were written for",
+      "case": "hull=skr_betelgeuse on a ship of another name; a healthy Tasserus has no line",
+      "status": "FIXED",
+      "evidence": "tests/test_scenarios.py: test_betelgeuse_damaged_fails_on_personality_warn, test_nex_corvus_fails_on_a_tasserus_planet_without_a_spec; a Tasserus generated twice is no longer claimed to be checked",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/scenarios.py",
+      "kind": "K4",
+      "fault": "assertions nobody looked at read PASS, and one about a save never could",
+      "case": "no --save; a log without a probe line",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_c.py: test_what_nobody_looked_at_is_not_a_pass, test_a_save_is_asked_for_the_class_and_its_values",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/library_builds.py",
+      "kind": "K1",
+      "fault": "a mod changed since library-users ran is still fine",
+      "case": "its jar replaced by one that calls what is broken",
+      "status": "FIXED",
+      "evidence": "tests/test_library_builds.py: test_a_mod_changed_since_the_list_was_made_is_not_fine",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/dossier_sections.py",
+      "kind": "K7",
+      "fault": "every faction of today's format knows 0 ships, weapons and fighters",
+      "case": "hegemony.faction of RC10: 37, 49 and 6",
+      "status": "FIXED",
+      "evidence": "tests/test_dossier.py: test_a_faction_knows_what_its_tables_list",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/duel_run.py",
+      "kind": "K6",
+      "fault": "a paused second lowers the mean frame time, and a hitch in the last part-second is lost",
+      "case": "16, 0, 16 ms; END worstMs=900",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_c.py: test_a_paused_second_is_no_frame_time_and_the_last_part_second_counts",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/spw_bridge.py",
+      "kind": "K2",
+      "fault": "a repeated line is counted once for each prefix, and by a piece of a word",
+      "case": "loa in reloading",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_c.py: test_a_line_with_two_prefixes_is_one_line_and_a_prefix_starts_a_word",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/dossier_sections.py",
+      "kind": "K4",
+      "fault": "the dossier says 0 spam lines when none was counted",
+      "case": "no --perf-mod-prefix",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_c.py: test_the_dossier_does_not_say_zero_when_nothing_was_counted",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/owner_inbox.py",
+      "kind": "other",
+      "fault": "a mod parked in another spelling says kept and stays in the list",
+      "case": "park uaf for UAF",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_c.py: test_a_mod_is_parked_under_its_folders_own_name",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/variant_battles.py",
+      "kind": "K4",
+      "fault": "a report that names no file of its mod passes as made for the rig's mod; a fit that keeps its id through refining cannot be compared",
+      "case": "no role: host under inputs",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_c.py: test_a_report_that_names_no_file_of_its_mod_is_refused, test_two_fits_under_one_id_are_told_apart",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/screen_read.py",
+      "kind": "K6",
+      "fault": "Nexerelin's Select button is not found under a UI theme",
+      "case": "a page in (48, 48, 45); not seen in the game",
+      "status": "FIXED",
+      "evidence": "tests/test_screen_read.py: test_a_ui_themes_button_colour_is_known_too",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/requalify.py",
+      "kind": "other",
+      "fault": "a locked workspace keeps the archives of a build from being judged",
+      "case": "In operation/Wide-Horizons-1.5.1b (found by running it, not by the reviewer)",
+      "status": "FIXED",
+      "evidence": "tests/test_requalify.py: test_the_comparison_of_the_archives",
+      "settled": "2026-12-31"
+    }
+  ]
+}

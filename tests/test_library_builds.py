@@ -184,6 +184,16 @@ class LibraryBuildsTests(unittest.TestCase):
         chained = {**rows[good], "classes": {"bf.Fine": ["x"]}, "members": {"bf.Drones.go(Ship)": ["a loose script"]}}
         self.assertEqual(self.run_it(self.root / "new", "--users", self.users(users=[chained]))[1]["builds"][0]["consumers"][good]["state"], lb.BROKEN)
 
+    def test_a_mod_changed_since_the_list_was_made_is_not_fine(self) -> None:
+        file = self.users()
+        whole = json.loads(file.read_text(encoding="utf-8"))
+        good = next(row for row in whole["users"] if row["mod"].endswith("/Good"))
+        _write(file, json.dumps(whole | {"users": [good]}))
+        self.assertEqual(self.run_it(self.root / "old", "--users", file)[0], 0)
+        (Path(good["folder"]) / "jars/m.jar").write_bytes(b"another jar")
+        code, result = self.run_it(self.root / "old", "--users", file)
+        self.assertEqual((code, result["builds"][0]["consumers"][good["mod"]]["state"]), (3, lb.NOT_CHECKED))
+
     def test_a_list_for_another_library_or_a_damaged_one_is_refused(self) -> None:
         file = self.users()
         whole = file.read_text(encoding="utf-8")

@@ -8,7 +8,7 @@
   "probe_setups": [],
   "track_entities": ["exipirated_avesta"],
   "snapshot_tag": null,
-  "notes": "Exigency + Nexerelin + the 'libs' compat set (LazyLib/MagicLib/LunaLib/GraphicsLib), a fresh day-1 sector: confirm the campaign probe actually completes and Exigency's Tasserus system/entity was not procedurally generated twice (the RingBand-crash-adjacent new-game worldgen class from docs/REVIVAL_ASSURANCE_PLAN.md P4).",
+  "notes": "Exigency + Nexerelin + the 'libs' compat set (LazyLib/MagicLib/LunaLib/GraphicsLib), a fresh day-1 sector: confirm the campaign probe actually completes and that every planet, Exigency's Tasserus included, has a planet type the game knows. That Tasserus was not generated twice (docs/REVIVAL_ASSURANCE_PLAN.md P4) is not checked: the probe writes no line for a healthy planet.",
   "expect": {
     "probe": [
       {
@@ -18,10 +18,16 @@
         "min_count": 2
       },
       {
-        "check": "*",
-        "status": "*",
+        "check": "planet-specs",
+        "status": "OK",
+        "subject_pattern": "^all-systems$",
+        "min_count": 1
+      },
+      {
+        "check": "planet-specs",
+        "status": "FAIL",
         "subject_pattern": "Tasserus",
-        "max_count": 1
+        "max_count": 0
       }
     ],
     "save": []

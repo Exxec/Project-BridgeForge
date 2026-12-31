@@ -373,7 +373,7 @@ def library_users(library: Path, roots: list[Path], against: Path | None = None,
     if not mods:
         raise LibraryUsersError(f"no mod found in {', '.join(str(root) for root in roots)}")
     header = {"schema": SCHEMA_VERSION, "checks": scanner_identity(), "library": sha256_file(jar), "against": sha256_file(new) if new else None}
-    stamps = {label: _stamp(folder) for label, folder in mods} if checkpoint else {}
+    stamps = {label: _stamp(folder) for label, folder in mods}
     records: dict[str, dict[str, Any]] = {}
     with Checkpoint(checkpoint, header) as saved:
         pending = []
@@ -387,16 +387,16 @@ def library_users(library: Path, roots: list[Path], against: Path | None = None,
                 progress(len(records), len(mods), label, records[label], None)
         folders = dict(mods)
         for label, record, seconds in side_by_side(uses_of, pending, jobs):
-            saved.add(str(folders[label]), {"stamp": stamps.get(label), "record": record})
+            saved.add(str(folders[label]), {"stamp": stamps[label], "record": record})
             records[label] = record
             if progress:
                 progress(len(records), len(mods), label, record, seconds)
-    return _result(jar, new, changes, mods, records, sorted(own), [reason for _, reason in passed_over], len(provided.classes))
+    return _result(jar, new, changes, mods, records, stamps, sorted(own), [reason for _, reason in passed_over], len(provided.classes))
 
 
 def _result(jar: Path, new: Path | None, changes: list[str] | None, mods: list[tuple[str, Path]], records: dict[str, dict[str, Any]],
-            own: list[str], passed_over: list[cov.Reason], classes: int) -> dict[str, Any]:
-    users = [{"mod": label, "folder": str(folder.resolve()), **records[label]} for label, folder in mods if any(records[label][table] for table in ("classes", "members", "extends", "missing"))]
+            stamps: dict[str, str], own: list[str], passed_over: list[cov.Reason], classes: int) -> dict[str, Any]:
+    users = [{"mod": label, "folder": str(folder.resolve()), "stamp": stamps[label], **records[label]} for label, folder in mods if any(records[label][table] for table in ("classes", "members", "extends", "missing"))]
     by_member: dict[str, list[str]] = {}
     broken: dict[str, list[str]] = {}
     for mod in users:

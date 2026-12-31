@@ -131,7 +131,7 @@ class ScenarioCheckTests(unittest.TestCase):
                     "BF-PROBE|0.1.0|setup|OK|spawn-fleet:pirates:120|faction=pirates requestedFP=120.0 actualFP=120.0 members=3",
                     "BF-PROBE|0.1.0|probe|INFO|combat|START",
                     "BF-PROBE|0.1.0|probe|INFO|combat|END",
-                    "BF-PROBE|0.1.0|combat-captain-personality|WARN|Betelgeuse Prime|hull=skr_betelgeuse captain has a null personality",
+                    "BF-PROBE|0.1.0|combat-captain-personality|WARN|ISS Dauntless|hull=skr_betelgeuse captain has a null personality",
                 ],
             )
             result = scenario_check("betelgeuse-damaged", log)
@@ -165,28 +165,28 @@ class ScenarioCheckTests(unittest.TestCase):
             result = scenario_check("betelgeuse-damaged", log)
             self.assertEqual(result["status"], "PASS", result)
 
-    def test_nex_corvus_fails_on_duplicate_tasserus(self) -> None:
+    def test_nex_corvus_fails_on_a_tasserus_planet_without_a_spec(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             log = self._write_log(
                 Path(directory),
                 [
                     "BF-PROBE|0.1.0|probe|INFO|campaign|START",
                     "BF-PROBE|0.1.0|probe|INFO|campaign|END",
-                    "BF-PROBE|0.1.0|planet-specs|OK|Tasserus/tasserus_1|type=exigency_planet",
-                    "BF-PROBE|0.1.0|planet-specs|OK|Tasserus/tasserus_1_dup|type=exigency_planet",
+                    "BF-PROBE|0.1.0|planet-specs|FAIL|Tasserus/tasserus_1|planet type [exigency_planet] has no planet spec (getSpec()=null)",
+                    "BF-PROBE|0.1.0|planet-specs|FAIL|all-systems|planets checked=9 unresolved=1 known types=40",
                 ],
             )
             result = scenario_check("nex-corvus-day1", log)
             self.assertEqual(result["status"], "FAIL")
 
-    def test_nex_corvus_passes_with_single_tasserus(self) -> None:
+    def test_nex_corvus_passes_when_every_planet_has_a_spec(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             log = self._write_log(
                 Path(directory),
                 [
                     "BF-PROBE|0.1.0|probe|INFO|campaign|START",
                     "BF-PROBE|0.1.0|probe|INFO|campaign|END",
-                    "BF-PROBE|0.1.0|planet-specs|OK|Tasserus/tasserus_1|type=exigency_planet",
+                    "BF-PROBE|0.1.0|planet-specs|OK|all-systems|planets checked=9 unresolved=0 known types=40",
                 ],
             )
             result = scenario_check("nex-corvus-day1", log)

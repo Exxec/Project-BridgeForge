@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from bridgeforge.dossier import DossierError, build_dossier, write_dossier
+from bridgeforge.dossier_sections import _faction_inventory
 from tests.support import write_text as _write
 
 
@@ -179,6 +180,14 @@ class DossierTests(unittest.TestCase):
             self.assertTrue(entries)
             for entry in entries:
                 self.assertIsNotNone(entry["file"])
+
+    def test_a_faction_knows_what_its_tables_list(self) -> None:
+        with tempfile.TemporaryDirectory() as mod_dir:
+            root = Path(mod_dir)
+            _fixture_mod(root)
+            _write(root / "data/world/factions/a.faction", json.dumps({"id": "a", "knownShips": {"tags": ["base_bp"], "hulls": ["x", "y"]}, "knownWeapons": {"weapons": ["w"]}, "knownFighters": ["f"]}))
+            (row,) = _faction_inventory(root)["factions"]
+        self.assertEqual((row["known_ships"], row["known_weapons"], row["known_fighters"], row["known_by_tag"]), (2, 1, 1, {"knownShips": ["base_bp"]}))
 
     def test_discovery_artifacts_are_presented_as_dedicated_sections(self) -> None:
         with tempfile.TemporaryDirectory() as mod_dir, tempfile.TemporaryDirectory() as discovery_dir:

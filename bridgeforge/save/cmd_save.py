@@ -399,10 +399,12 @@ def _run_scenario(args: argparse.Namespace) -> int:
         for entry in result["probe_assertions"] + result["save_assertions"]:
             reasons = entry.get("reasons") or ([entry["reason"]] if entry.get("reason") else [])
             print(f"  {entry['status']} {json.dumps(entry['assertion'], sort_keys=True)}" + (f" - {'; '.join(reasons)}" if reasons else ""))
+        if not result["probe_lines"]:
+            print("  note: the log holds no BF-PROBE line")
         if result.get("save_note"):
             print(f"  note: {result['save_note']}")
     if args.scenario_command == "check":
-        return 0 if result["status"] == "PASS" else 1
+        return {"PASS": 0, "NOT_CHECKED": 3}.get(result["status"], 1)
     return 0
 
 

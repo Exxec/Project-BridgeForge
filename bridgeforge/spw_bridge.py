@@ -175,13 +175,14 @@ def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -
 
     Real motivation (`docs/REVIVAL_ASSURANCE_PLAN.md` P6): Arkgneisis's
     `loa_awacs_order_manager ... advance called with null engine` logs every frame. A line whose
-    logger or message contains one of `mod_prefixes` and repeats at least `min_repeats` times is
-    reported as spam, grouped by that prefix and sorted by count, descending.
+    logger or message has one of `mod_prefixes` at the start of a word and repeats at least `min_repeats` times is
+    reported as spam, grouped by that prefix and sorted by count, descending. The total counts a line once, however many prefixes it has.
     """
     path = Path(log_path).expanduser().resolve()
     if not path.is_file():
         raise SpwBridgeError(f"{path} is not an existing file.")
     prefixes = list(mod_prefixes or [])
+    starts = {prefix: re.compile(rf"(?<![A-Za-z0-9_$]){re.escape(prefix)}") for prefix in prefixes}
     counts: dict[str, dict[str, dict[str, Any]]] = {prefix: {} for prefix in prefixes}
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     for line_no, raw in enumerate(lines, start=1):
@@ -190,15 +191,16 @@ def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -
         logger = match.group("logger") if match else ""
         haystack = f"{logger} {message}"
         for prefix in prefixes:
-            if prefix not in haystack:
+            if not starts[prefix].search(haystack):
                 continue
             key = _normalize_message(message)
-            bucket = counts[prefix].setdefault(key, {"count": 0, "first_line": line_no})
+            bucket = counts[prefix].setdefault(key, {"count": 0, "first_line": line_no, "lines": []})
             bucket["count"] += 1
             bucket["last_line"] = line_no
+            bucket["lines"].append(line_no)
 
     by_prefix: dict[str, list[dict[str, Any]]] = {}
-    total_spam_lines = 0
+    spam_lines: set[int] = set()
     for prefix, messages in counts.items():
         entries = [
             {"message": message, "count": info["count"], "first_line": info["first_line"], "last_line": info.get("last_line", info["first_line"])}
@@ -207,7 +209,7 @@ def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -
         ]
         entries.sort(key=lambda e: e["count"], reverse=True)
         by_prefix[prefix] = entries
-        total_spam_lines += sum(e["count"] for e in entries)
+        spam_lines.update(line_no for info in messages.values() if info["count"] >= min_repeats for line_no in info["lines"])
 
     return {
         "schema_version": 1,
@@ -217,7 +219,7 @@ def log_spam(log_path: Path, mod_prefixes: list[str], *, min_repeats: int = 5) -
         "min_repeats": min_repeats,
         "lines_read": len(lines),
         "by_prefix": by_prefix,
-        "total_spam_lines": total_spam_lines,
+        "total_spam_lines": len(spam_lines),
     }
 
 
