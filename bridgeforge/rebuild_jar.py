@@ -43,6 +43,7 @@ from bridgeforge.zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
 
 SCHEMA_VERSION = 1
 
+_ACC_PUBLIC = 0x0001
 _ACC_SYNCHRONIZED = 0x0020
 _ACC_SYNTHETIC = 0x1000
 _LOMBOK_LOCK_FIELD_NAMES = {"$lock", "$LOCK"}
@@ -302,12 +303,17 @@ def _diff_members(kind: str, old: dict[tuple[str, str], _Member], new: dict[tupl
 
 def _closed_to_others(old: _ParsedClass, new: _ParsedClass) -> tuple[str, bool] | None:
     """(how the class's kind changed, whether that breaks another class), or None. `new A()` of a class made abstract throws, a subclass of one
-    made final does not load, and a class made an interface is called another way (106.3, second review). Losing final harms nobody."""
+    made final does not load, and a class made an interface is called another way (106.3, second review); one no longer public cannot be
+    created by the game (`newInstance` throws IllegalAccessException). Losing final, or becoming public, harms nobody."""
+    closed = bool(old.access_flags & ~new.access_flags & _ACC_PUBLIC)
+
     def words(flags: int) -> str:
-        return " ".join([word for bit, word in ((0x0400, "abstract"), (0x0010, "final")) if flags & bit] + ["interface" if flags & 0x0200 else "class"])
+        return " ".join((["public"] if closed and flags & _ACC_PUBLIC else []) + [word for bit, word in ((0x0400, "abstract"), (0x0010, "final")) if flags & bit] + ["interface" if flags & 0x0200 else "class"])
 
     was, now = old.access_flags & 0x0610, new.access_flags & 0x0610
-    return (f"{words(was)} -> {words(now)}", bool(now & ~was or (was ^ now) & 0x0200)) if was != now else None
+    if was == now and not closed:
+        return None
+    return f"{words(old.access_flags)} -> {words(new.access_flags)}", closed or bool(now & ~was or (was ^ now) & 0x0200)
 
 
 def _header_changes(old: _ParsedClass, new: _ParsedClass, allowed: set[str]) -> list[str]:
@@ -474,12 +480,16 @@ def _package_jar(original_jar: Path, classes_dir: Path, output_jar: Path) -> lis
     return sorted(contents)
 
 
-def _changed_in_target(target: Path, original_jar: Path, kept: list[str]) -> list[str]:
-    """The kept classes that the jar about to be replaced holds with other bytes: installing the original's would undo a patch."""
-    if not kept or not target.is_file():
-        return []
-    current, original = _classes_from_jar(target.read_bytes()), _classes_from_jar(original_jar.read_bytes())
-    return [name for name in kept if name in current and current[name] != original[name]]
+def _lost_from_target(target: Path, new_jar: Path, built: set[str]) -> list[str]:
+    """What the jar about to be replaced holds that this build did not make and the new jar lacks or holds with other bytes: a patched class
+    or data file, or a class added since the original. Installing would undo it. The manifest and signatures are written anew by every tool."""
+    if not target.is_file() or not zipfile.is_zipfile(target):
+        return []  # nothing in it can be used, so nothing is lost
+    with zipfile.ZipFile(target) as current, zipfile.ZipFile(new_jar) as new:
+        there = {info.filename: info for info in new.infolist()}
+        return sorted(info.filename for info in current.infolist()
+                      if not info.is_dir() and info.filename not in built and not is_signature_file(info.filename) and info.filename.upper() != "META-INF/MANIFEST.MF"
+                      and (info.filename not in there or read_limited(current, info) != read_limited(new, there[info.filename])))
 
 
 # --- orchestration --------------------------------------------------------------------------
@@ -560,9 +570,9 @@ def rebuild_jar(
                                       "name the jar as mod_info.json does (--jar jars/x.jar)")
             return result
         target = resolve_inside(working, relative_jar)
-        patched = _changed_in_target(target, original_jar, comparison["classes_kept_on_request"])
+        patched = _lost_from_target(target, new_jar_path, built)
         if patched:
-            result["install_note"] = (f"refused: working/{relative_jar} holds other bytes than the original for {len(patched)} class(es) --keep-class takes from the original "
+            result["install_note"] = (f"refused: working/{relative_jar} holds {len(patched)} file(s) the new jar lacks or takes from the original with other bytes "
                                       f"(a patch?): {', '.join(patched[:5])}. Rebuild from the jar in place: --jar working/{relative_jar}")
             return result
         scratch = workspace / "scratch"

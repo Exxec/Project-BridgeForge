@@ -87,7 +87,8 @@ class ClassFitTests(_Cores):
                Fix="public class Fix { public final int f = 1; public static final int s = 2; public int kept; }",
                Kept="public abstract class Kept { protected Kept() {} }")
     MOD = _mod(Call="public class Call { void go() { Shut.all(); } }", Is="public class Is { boolean go(Object o) { return o instanceof Shut; } }",
-               Lit="public class Lit { Object go() { return Shut[].class; } Object make() { return new Shut[1]; } }",
+               Lit="public class Lit { Object go() { return Shut.class; } }", LitArray="public class LitArray { Object go() { return Shut[].class; } }",
+               One="public class One { Object go() { return new Shut[1]; } }", Two="public class Two { Object go() { return new Shut[2][3]; } }",
                ExtShut="public class ExtShut extends Shut { }", ExtFace="public class ExtFace extends Face { }", Impl="public class Impl implements Wide { }",
                ExtLast="public class ExtLast extends Last { }", Make="public class Make { Object go() { return new Part(); } }",
                ExtPart="public class ExtPart extends Part { }", Over="public class Over extends Meth { public void end() {} public void open() {} }",
@@ -106,7 +107,7 @@ class ClassFitTests(_Cores):
         shut = "[a class open only to its own package in the game]"
         self.assertEqual(before, {})
         self.assertEqual({name.removeprefix("mod/"): found for name, found in after.items()}, {
-            "Call": [f"method {api}Shut.all {shut}"], "Is": [f"class {api}Shut {shut}"], "Lit": [f"class {api}Shut {shut}"],
+            "Call": [f"method {api}Shut.all {shut}"], "Is": [f"class {api}Shut {shut}"], **{name: [f"class {api}Shut {shut}"] for name in ("Lit", "LitArray", "One", "Two")},
             "ExtShut": [f"method {api}Shut.<init> {shut}", f"supertype {api}Shut {shut}"],
             "ExtFace": [f"method {api}Face.<init>", f"supertype {api}Face [an interface in the game, extended as a class here]"],
             "Impl": [f"supertype {api}Wide [a class in the game, implemented as an interface here]"],

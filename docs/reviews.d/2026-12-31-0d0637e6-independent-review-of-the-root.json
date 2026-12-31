@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "0d0637e6f0b6d1c67dcc906508281301a9b5abcf",
+  "date": "2026-12-31",
+  "by": "independent review of the root files, fourth batch, 106.3",
+  "scope": [
+    "bridgeforge/morning_report.py",
+    "bridgeforge/lookup.py",
+    "bridgeforge/suite_session.py",
+    "bridgeforge/decision.py",
+    "bridgeforge/recovery_rehearsal.py",
+    "bridgeforge/maintenance.py",
+    "bridgeforge/failure_index.py",
+    "bridgeforge/rebuild_jar.py",
+    "bridgeforge/roadmap_board.py",
+    "bridgeforge/revive_batch_sheet.py",
+    "bridgeforge/linkage_fit.py",
+    "bridgeforge/version_order.py",
+    "bridgeforge/balance_verdict.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "no game, no GitHub, no real rehearsal, no real mod data",
+    "that the game fails on a class no longer public follows from the JVM; it was not seen in the game",
+    "the reviewer did not run the tests of recovery_rehearsal and revive_batch_sheet, and did not finish those of suite_session",
+    "the repairs had no second reader"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/rebuild_jar.py",
+      "kind": "K4",
+      "fault": "a class that stops being public passes and is installed",
+      "case": "public class Foo -> class Foo, its constructor still public",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_a_class_that_is_no_longer_public_is_not_a_pass",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/rebuild_jar.py",
+      "kind": "K8",
+      "fault": "installing a rebuild from original/ silently drops what the working jar gained",
+      "case": "a patched data/x.txt; a class added since",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_what_the_working_jar_gained_is_not_dropped",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/morning_report.py",
+      "kind": "K1",
+      "fault": "a FAIL recorded now is left out when its run's files are older than the window or in another rig",
+      "case": "run files 15 h old, window 14 h",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_a_failure_recorded_now_is_told_although_its_run_is_not_in_the_page",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/lookup.py",
+      "kind": "K6",
+      "fault": "lookup and novelty take a saved graph for current although files were added",
+      "case": "Newer.java added after the graph",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_an_added_file_makes_the_saved_graph_stale_for_lookup_and_novelty",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/linkage_fit.py",
+      "kind": "K4",
+      "fault": "a class literal, an array literal and a new array of more dimensions of a class closed in the game are not reported",
+      "case": "ldc, multianewarray; IllegalAccessError on JDK 25 for each",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_verdicts_round2.py: test_each_break_is_named_and_the_legal_uses_are_not",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/decision.py",
+      "kind": "other",
+      "fault": "a draft that stops half-way leaves its first actions done and says so nowhere",
+      "case": "a gate, then a schedule with a bad anchor",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_an_action_that_cannot_run_stops_the_draft_before_the_first_write, test_a_write_that_fails_leaves_word_of_what_was_done",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/decision.py",
+      "kind": "other",
+      "fault": "of two boxes with one text the last decides",
+      "case": "Gate ticked, gate not",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_two_boxes_of_one_text_are_refused",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/decision.py",
+      "kind": "K2",
+      "fault": "a scheduled line and its anchor are matched as pieces of text",
+      "case": "C4 in C40; Recreate texts in a dropped entry",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_a_line_and_its_anchor_are_whole_words",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/suite_session.py",
+      "kind": "K1",
+      "fault": "suite-start --github hides the repositories it could not read and exits 0",
+      "case": "HTTP 401",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_what_github_did_not_answer_is_named",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/maintenance.py",
+      "kind": "K1",
+      "fault": "a job that asked to be run later is reported as cut off",
+      "case": "STARTED and PASSED OVER at one time",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_a_job_that_asked_for_later_was_not_cut_off",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/lookup.py",
+      "kind": "K2",
+      "fault": "a class is given the findings of a class with a longer name",
+      "case": "Ship in ShipSystemAPI.gone()",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_a_class_is_not_given_the_findings_of_a_longer_name",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/lookup.py",
+      "kind": "K1",
+      "fault": "a baseline that holds a list stops the command, and a damaged one is left out without a word",
+      "case": "[1]; { cut",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_d.py: test_a_baseline_that_is_no_object_is_named_and_the_rest_is_read",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/archive.py",
+      "kind": "K6",
+      "fault": "an archive written again leaves the old zip directly in Done/",
+      "case": "Erexeus 1.3.0 (found by using it, not by the reviewer)",
+      "status": "FIXED",
+      "evidence": "tests/test_archive_preserves.py: test_a_refresh_renews_the_loose_copy_and_keeps_the_old_one",
+      "settled": "2026-12-31"
+    }
+  ]
+}

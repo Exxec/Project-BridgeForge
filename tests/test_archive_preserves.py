@@ -31,6 +31,18 @@ def _setup(root: Path) -> tuple[Path, Path, Path]:
 
 
 class RefreshPreservesTests(unittest.TestCase):
+    def test_a_refresh_renews_the_loose_copy_and_keeps_the_old_one(self) -> None:
+        """`record --archive` leaves a copy of the zip directly in Done/; written again under one version, it went stale."""
+        with resolved_temp_dir() as root:
+            ws, done, policy = _setup(root)
+            first = Path(archive_mod(ws, done, policy_path=policy, today="2026-10-18", refresh=True)["zip"])
+            loose = done / first.name
+            self.assertFalse(loose.exists())  # none is made where there was none
+            loose.write_bytes(b"the old zip")
+            archive_mod(ws, done, policy_path=policy, today="2026-10-19", refresh=True)
+            self.assertEqual(loose.read_bytes(), first.read_bytes())
+            self.assertEqual((done / "_replaced-2026-10-19" / first.name).read_bytes(), b"the old zip")
+
     def test_old_bytes_survive_a_successful_refresh(self) -> None:
         with resolved_temp_dir() as root:
             ws, done, policy = _setup(root)

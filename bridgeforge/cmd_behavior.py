@@ -139,6 +139,8 @@ def run_cli(args: argparse.Namespace) -> int:
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0 if result.get("status") != "NOT_FOUND" else 1
         print(f"Graph: {result['graph']}; behavior map: {'yes' if result['behavior_map'] else 'no'}; baselines: {result['baselines']}")
+        for line in result["baselines_not_read"]:
+            print(f"Baseline not read: {line}")
         if args.thing:
             if not result["matches"]:
                 print(f"No match for {args.thing!r}.")

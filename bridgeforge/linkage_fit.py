@@ -32,7 +32,8 @@ _STATIC_OPS = {"method": (0xB8,), "field": (0xB2, 0xB3)}  # invokestatic; getsta
 _OBJECT_OPS = {"method": (0xB6, 0xB7, 0xB9), "field": (0xB4, 0xB5)}  # invokevirtual, special, interface; getfield, putfield
 _WRITE_OPS = (0xB3, 0xB5)
 _NEW = 0xBB
-_CLASS_OPS = (_NEW, 0xBD, 0xC0, 0xC1, 0x13)  # new, anewarray, checkcast, instanceof, ldc_w (a class literal)
+_LDC = 0x12  # its pool index is one byte, not two
+_CLASS_OPS = (_NEW, 0xBD, 0xC0, 0xC1, 0x13, _LDC, 0xC5)  # new, anewarray, checkcast, instanceof, a class literal (ldc_w, ldc), multianewarray
 _PACKAGE_CLASS = "a class open only to its own package in the game"
 # A method handle's kind (JVMS 4.4.8) as the instruction it stands for.
 _HANDLE_OPS = {1: 0xB4, 2: 0xB2, 3: 0xB5, 4: 0xB3, 5: 0xB6, 6: 0xB8, 7: 0xB7, 8: 0xB7, 9: 0xB9}
@@ -109,6 +110,8 @@ def _used_opcodes(info: ClassInfo) -> dict[int, set[int]] | None:
             for pc, op, operand in instructions(code):
                 if operand is not None and 0xB2 <= op <= 0xB9:
                     used.setdefault(operand, set()).add(op)
+                elif op == _LDC and operand is not None:
+                    used.setdefault(operand, set()).add(op)
                 elif op in _CLASS_OPS:
                     used.setdefault(struct.unpack_from(">H", code, pc + 1)[0], set()).add(op)
     except (ClassFormatError, IndexError, ValueError, struct.error):  # None tells the caller that nothing is known of this code
@@ -130,7 +133,8 @@ class Fit:
     def _used(self, indexes: list[int], ops: tuple[int, ...]) -> bool:
         handled = {index for _kind, index in self.info.handles}
         data = self.info.data or b""
-        if not any(index in handled or bytes((op, index >> 8, index & 0xFF)) in data for index in indexes for op in ops):
+        if not any(index in handled or (bytes((op, index)) if op == _LDC else bytes((op, index >> 8, index & 0xFF))) in data
+                   for index in indexes for op in ops if op != _LDC or index < 256):
             return False
         if not self._read:
             self._opcodes, self._read = _used_opcodes(self.info), True
@@ -182,7 +186,11 @@ class Fit:
             why = self._supertype_problem(name, extended) if name else None
             if name and why:
                 found.append((("supertype", name, "", ""), why))
-        for name, indexes in sorted(self.info.pool_classes.items()):
+        classes: dict[str, list[int]] = {}
+        for name, indexes in self.info.pool_classes.items():  # `Shut[].class` and `new Shut[2][3]` name [Lapi/Shut; and fail as Shut does
+            element = name.lstrip("[")
+            classes.setdefault(element[1:-1] if element != name and element.endswith(";") else name, []).extend(indexes)
+        for name, indexes in sorted(classes.items()):
             if self._closed_class(name) and self._used(indexes, _CLASS_OPS):
                 found.append((("class", name, "", ""), _PACKAGE_CLASS))
             elif name in self.core and self.core[name].access & (ACC_ABSTRACT | ACC_INTERFACE) and self._used(indexes, (_NEW,)):

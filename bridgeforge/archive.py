@@ -145,6 +145,17 @@ def _live_line(workspace: Path) -> str:
     return "Not live-tested: no passing run is recorded for this mod."
 
 
+def _renew_loose_copy(zip_path: Path, done: Path, day: str) -> None:
+    """`record --archive` and `revise` put a copy of a mod's zip directly in Done/. An archive written again under the same version
+    left that copy with the old files (Erexeus 1.3.0, 2026-12-31: the old zip still held its jar twice). The old copy moves to
+    Done/_replaced-<day>/; where there is no loose copy, none is made."""
+    loose = done / zip_path.name
+    if not loose.is_file() or _digest(loose) == _digest(zip_path):
+        return
+    _move_aside(loose, done, day)
+    shutil.copy2(zip_path, loose)
+
+
 def _move_aside(target: Path, done_dir: Path, today: str, prefix: str = "_replaced") -> Path:
     """Move an existing Done/<Mod> to Done/_replaced-<date>/<Mod>[-N]; nothing is deleted. Refuses a holder that is a link."""
     from .boot_test import _is_link
@@ -357,6 +368,7 @@ def _archive_mod(workspace: Path, done_dir: Path, *, policy_path: Path | None, t
     if gates["problems"]:
         note += override_section(reason or "", gates["problems"])
     atomic_write_text(target / "ARCHIVE_NOTE.md", note)
+    _renew_loose_copy(zip_path, done_resolved, day)
     # The mods' own changelog, beside Done/ (the repo root in use; a temp folder in tests).
     from .mod_changelog import add_entry, archived_text
     add_entry(name, archived_text(build, status), version=version,
