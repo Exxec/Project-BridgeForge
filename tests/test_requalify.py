@@ -11,6 +11,8 @@ from unittest import mock
 
 from bridgeforge import requalify as rq, target_impact
 from bridgeforge.cli import main
+from bridgeforge.file_hash import tree_state
+from bridgeforge.target_impact_inputs import mod_inputs
 from bridgeforge.targets import core_identity, load_build, record_build, registry, set_target
 from tests.support import resolved_temp_dir
 from tests.support import write_text as _write
@@ -31,7 +33,8 @@ class Proven:
         played.queue.rename(self.queue)
         self.runs = self.queue / "Mod" / "reports" / "live_runs.jsonl"
         for name, mod_id in (("Mod-1.0", "m"), ("Other-2.0", "other")):
-            _write(self.done / name / name / "mod_info.json", json.dumps({"id": mod_id, "version": "1"}))
+            _write(self.done / name / name / "mod_info.json", (self.queue / "Mod/working/mod_info.json").read_text(encoding="utf-8") if mod_id == "m"
+                   else json.dumps({"id": mod_id, "version": "1", "gameVersion": RC9}))
         self.api({})
         self.impact({})
         self.audit({})
@@ -47,10 +50,15 @@ class Proven:
     def impact(self, change: dict, touched: str = "CLEAN", members: tuple[str, ...] = ("a.B.c",)) -> None:
         records = [{"mod": "Done/Mod-1.0", "verdict": touched, "touches": {"members": list(members)}}, {"mod": "Done/Other-2.0", "verdict": "CLEAN", "touches": {"members": []}},
                    {"mod": "In operation/Mod", "verdict": "BREAKS"}]
-        self.put(self.folder / "impact" / "TARGET_IMPACT.json", {"new_core_build": RC10, "verdicts": {"CLEAN": 2}, "records": records, **change})
+        for record in records[:2]:
+            folder = self.done / record["mod"].partition("/")[2]
+            folder = folder / folder.name
+            record.update(path=str(folder), mod_files=mod_inputs(folder, []))
+        self.put(self.folder / "impact" / "TARGET_IMPACT.json", {"old_core_build": RC9, "new_core_build": RC10, "verdicts": {"CLEAN": 2}, "records": records, **change})
 
     def audit(self, change: dict, status: str = "CLEAN") -> None:
-        self.put(self.done / "DONE_AUDIT.json", {"core": core_identity(self.core), "mods": [{"mod": "Mod-1.0", "status": status}, {"mod": "Other-2.0", "status": "CLEAN"}], **change})
+        self.put(self.done / "DONE_AUDIT.json", {"core": core_identity(self.core), "mods": [{"mod": name, "status": one, "archive_state": tree_state(self.done / name)}
+                                                                                                         for name, one in (("Mod-1.0", status), ("Other-2.0", "CLEAN"))], **change})
 
     def saves(self, change: dict) -> None:
         case = {"case": "industry", "state": "REHEARSED", "target_core": self.entry["core_fingerprint"], **change}
@@ -130,13 +138,14 @@ class RequalifyTests(unittest.TestCase):
                 self._is("archives", rq.OUTDATED, words)
 
     def test_an_archive_the_scan_did_not_see(self) -> None:
-        later = (self.made.done / "DONE_AUDIT.json").stat().st_mtime + 60
-        os.utime(self.made.done / "Mod-1.0", (later, later))
-        self._is("archives", rq.OUTDATED, "1 archive(s) are newer than the audit: Mod-1.0")
-        self.made.audit({"mods": []})
-        self._is("archives", rq.OUTDATED, "2 archive(s) are newer")
+        folder = self.made.done / "Mod-1.0"
+        before = folder.stat()
+        _write(folder / "Mod-1.0" / "data" / "new.csv", "id\n")
+        os.utime(folder, ns=(before.st_atime_ns, before.st_mtime_ns))  # a change further down leaves the folder's own time alone
+        self._is("archives", rq.OUTDATED, "1 archive(s) are not the files the audit scanned: Mod-1.0")
+        self.made.audit({"mods": [{"mod": "Mod-1.0", "status": "CLEAN"}]})  # an audit of before 2026-12-30 does not say what it scanned
+        self._is("archives", rq.OUTDATED, "2 archive(s) are not the files")
         self.made.audit({})
-        os.utime(self.made.done / "Mod-1.0", (1, 1))
         _write(self.made.done / "DONE_AUDIT.partial.jsonl", "{}\n")
         self._is("archives", rq.OUTDATED, "interrupted")
 
@@ -152,10 +161,41 @@ class RequalifyTests(unittest.TestCase):
                    {"mod": "Done/Pack/p", "verdict": "CLEAN"}, {"mod": "Done/Pack/q", "verdict": "CLEAN", "touches": {"members": ["a.B.c"]}}, {"mod": "In operation/Later", "verdict": "CLEAN"}]
         self.assertEqual(rq.must_be_played(archives, {"records": records}), (["Mod-1.0", "Pack", "Later"], 1))
 
-    def test_an_archive_made_again_after_the_comparison_has_to_be_played(self) -> None:
-        later = (self.made.folder / "impact" / "TARGET_IMPACT.json").stat().st_mtime + 60
-        os.utime(self.made.done / "Other-2.0", (later, later))  # its record in the comparison speaks of the files before it
-        self.assertEqual(self.made.judge()["mods"]["Other-2.0"]["state"], rq.NOT_DONE)
+    def _other(self) -> str | None:
+        return self.made.judge()["mods"].get("Other-2.0", {}).get("state")
+
+    def test_an_archive_that_is_not_the_one_compared_has_to_be_played(self) -> None:
+        self.assertIsNone(self._other())
+        info = self.made.done / "Other-2.0" / "Other-2.0" / "mod_info.json"
+        text = info.read_text(encoding="utf-8")
+        _write(info.parent / "data" / "new.csv", "id\n")
+        self.assertEqual(self._other(), rq.NOT_DONE)
+        self.made.impact({})
+        self.assertIsNone(self._other())
+        _write(info.parents[1] / "Second" / "mod_info.json", '{"id": "second", "version": "1"}')  # the archive became a pack of two
+        self.assertEqual(self._other(), rq.NOT_DONE)
+        (info.parents[1] / "Second" / "mod_info.json").unlink()
+        for declared, expected in (("0.98a-RC8", rq.NOT_DONE), (RC9, None), (RC10, None)):
+            with self.subTest(declared):
+                _write(info, text.replace(RC9, declared))
+                self.made.impact({})
+                self.assertEqual(self._other(), expected)
+
+    def test_a_comparison_that_cannot_show_a_change(self) -> None:
+        self.made.impact({"old_core_build": RC10})
+        self._is("archives", rq.OUTDATED, "with itself")
+        self.made.impact({})
+        path = self.made.folder / "impact" / "TARGET_IMPACT.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["records"][1]["mod_files"]
+        self.made.put(path, data)
+        self._is("archives", rq.OUTDATED, "does not say which files it compared")
+
+    def test_a_run_counts_only_for_an_archive_with_the_files_that_were_played(self) -> None:
+        _write(self.made.done / "Mod-1.0" / "Mod-1.0" / "data" / "only_in_archive.csv", "id\n")
+        self.made.impact({})
+        self._is("live", rq.OUTDATED, "Mod-1.0")
+        self.assertIn("RUN-1 played other files than the archive's (workspace Mod)", self.made.judge()["mods"]["Mod-1.0"]["text"])
 
     def test_the_run_of_a_touched_mod(self) -> None:
         self.made.line(game_build=RC9)
@@ -197,7 +237,7 @@ class RequalifyTests(unittest.TestCase):
                 self.assertEqual(rq._played(row(verdict, evidence)), expected)
 
     def test_the_best_workspace_counts_and_the_worst_mod_of_a_pack(self) -> None:
-        rows = {"old": (rq.FAILED, "f"), "new": (rq.PASSED, "p"), "q": (rq.OUTDATED, "o")}
+        rows = {("old", "m"): (rq.FAILED, "f"), ("new", "m"): (rq.PASSED, "p"), ("q", "q"): (rq.OUTDATED, "o")}
         by_id = {"m": ["old", "new"], "q": ["q"]}
         self.assertEqual(rq._of_archive(["m"], by_id, rows), (rq.PASSED, "p"))
         self.assertEqual(rq._of_archive(["m", "q"], by_id, rows), (rq.OUTDATED, "o"))

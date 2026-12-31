@@ -11,7 +11,7 @@ NEWER_NOT_COMPARED (newer for 0.98, but its ships, weapons and hull mods could n
 NEWER_DIFFERENT (newer, but keeps under half our ships, weapons and hull mods: a person decides), SAME_RELEASE (the same version already
 targets 0.98 there: nothing newer, but a working copy exists), UNCLEAR (the mod versions and the game versions put the two in
 different orders, or name none: a person decides, and nothing is closed on it), NEWER_ELSEWHERE (a newer copy exists but targets an
-older game), NOT_SUPERSEDED (a reference copy exists but is older), NO_MATCH, OURS_NOT_READ (our own mod_info.json gives no id). Both mod names are recorded: a
+older game), NOT_SUPERSEDED (a reference copy exists but is older), NO_MATCH, OURS_NOT_READ (our own files cannot be read, or give no id). Both mod names are recorded: a
 shared id with a different name (Cryosleeper 2 in AoTD - Dreams of Past) needs a look.
 
 The order is `version_order.compare_releases`: game version first (106.3; ten mods read NOT_SUPERSEDED by number alone although the
@@ -39,6 +39,7 @@ from bridgeforge.scan.scan_registry import scanner_identity
 
 SCHEMA_VERSION = 2  # 2: UNCLEAR, coverage and not_read (106.3)
 RESULT_FILE = "SUPERSESSION.json"
+PREVIOUS_FILE = "SUPERSESSION.previous.json"
 CHECKPOINT_FILE = "SUPERSESSION.partial.jsonl"
 ARCHIVES_CHECKPOINT_FILE = "SUPERSESSION.archives.partial.jsonl"
 _BF_SUFFIX = re.compile(r"\+bf[.\w]*$", re.IGNORECASE)
@@ -369,15 +370,27 @@ def _inputs_digest(workspace: Path) -> str:
     return digest.hexdigest()
 
 
+def _judge_one(workspace: Path, found: References, checkpoint: Checkpoint) -> tuple[dict, bool]:
+    """The record of one workspace, and whether it was resumed. A folder Windows will not open gets a record of its own and is tried
+    again next time: a locked one (Wide-Horizons-1.5.1b, 2026-12-30) ended the run at 350 of 382 with no result at all."""
+    try:
+        inputs = _inputs_digest(workspace)
+        saved = checkpoint.get(workspace.name)
+        if saved is not None and saved["inputs"] == inputs:
+            return saved["record"], True
+        record = judge(workspace, found.index, len(found.not_read))
+    except OSError as exc:
+        return {"workspace": workspace.name, "mod_id": "", "name": "", "version": "", "game_version": "", "verdict": "OURS_NOT_READ",
+                "reference": None, "note": f"our files could not be read ({exc}): compared with nothing"}, False
+    checkpoint.add(workspace.name, {"inputs": inputs, "record": record})
+    return record, False
+
+
 def _judge_queue(workspaces: list[Path], found: References, checkpoint: Checkpoint, quiet: bool) -> list[dict]:
     records = []
     for number, workspace in enumerate(workspaces, 1):
-        started, inputs = time.perf_counter(), _inputs_digest(workspace)
-        saved = checkpoint.get(workspace.name)
-        resumed = saved is not None and saved["inputs"] == inputs
-        record = saved["record"] if saved is not None and resumed else judge(workspace, found.index, len(found.not_read))
-        if not resumed:
-            checkpoint.add(workspace.name, {"inputs": inputs, "record": record})
+        started = time.perf_counter()
+        record, resumed = _judge_one(workspace, found, checkpoint)
         records.append(record)
         if not quiet:
             report(number, len(workspaces), workspace.name, record["verdict"], None if resumed else time.perf_counter() - started)
@@ -412,6 +425,9 @@ def _judged(queue: Path, workspaces: list[Path], found: References, header: dict
                   "corpus_index": header["corpus_index"], "counts": counts, "coverage": found.coverage(),
                   "not_read": [{"path": path, "reason": reason.text, "detail": detail} for path, reason, detail in found.not_read],
                   "mods": records, "result_path": str(queue / RESULT_FILE)}
+        # The same command on the other PC compares with other mods: 335 of 350 matched nothing here, where the kept result had 4.
+        if (queue / RESULT_FILE).is_file():
+            (queue / RESULT_FILE).replace(queue / PREVIOUS_FILE)
         atomic_write_json(queue / RESULT_FILE, result)
         checkpoint.finish()
     return result
