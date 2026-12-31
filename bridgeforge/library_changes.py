@@ -91,15 +91,23 @@ class Library:
                 waiting += self.parents(current) if current in self.classes else []
         return found
 
+    def _interface_rank(self, name: str) -> int:
+        """0 for a class; for interfaces, the lower the more specific: one that extends another has more above it."""
+        return len(self.classes) + 1 - len(self.ancestors(name)) if self.classes[name].access_flags & ACC_INTERFACE else 0
+
     def members(self, name: str) -> dict[Key, tuple[str, int]]:
         """{member: (the class that declares it, its access flags)} of all a user of the class finds in the library. A class's own
-        method comes before an interface's. Private members are left out, and a parent's constructors."""
+        method comes before an interface's, and an interface's before that of one it extends, whose method it may fill in. Private
+        members are left out, with what they hide: the search ends at one, and it is closed (106.3). So are a parent's constructors."""
         if name not in self._members:
             found: dict[Key, tuple[str, int]] = {}
-            for ancestor in sorted((a for a in self.ancestors(name) if a in self.classes), key=lambda a: bool(self.classes[a].access_flags & ACC_INTERFACE)):
+            hidden: set[Key] = set()
+            for ancestor in sorted((a for a in self.ancestors(name) if a in self.classes), key=self._interface_rank):
                 info = self.classes[ancestor]
                 for key, member in [*info.methods.items(), *info.fields.items()]:
-                    if member.access_flags & _PRIVATE or key[0] == "<clinit>" or (key[0] == "<init>" and ancestor != name):
+                    if member.access_flags & _PRIVATE and key not in found:
+                        hidden.add(key)
+                    if key in hidden or member.access_flags & _PRIVATE or key[0] == "<clinit>" or (key[0] == "<init>" and ancestor != name):
                         continue
                     if key not in found:
                         found[key] = (ancestor, member.access_flags)
@@ -127,7 +135,8 @@ def _member_changes(name: str, old: Library, new: Library) -> list[Change]:
     for key, (owner, was) in sorted(before.items()):
         text = member_text(owner, key)
         if key not in after:
-            rows.append(Change(name, MEMBER, key, f"{text} is gone"))
+            outside = [dotted(parent) for parent in new.ancestors(name) if parent not in new]
+            rows.append(Change(name, MEMBER, key, f"{text} is gone" + (f", unless {' or '.join(outside)}, outside the library, has it" if outside else "")))
             continue
         now = after[key][1]
         if (was ^ now) & _STATIC:

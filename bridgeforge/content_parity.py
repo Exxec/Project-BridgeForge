@@ -34,8 +34,9 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Iterator
 
 from .archive_intake import _normalized_member_name, inspect_zip_archive
-from .file_drops import NEVER_LOADED_GLOBS
+from .file_drops import NEVER_LOADED_GLOBS, _java_class_path
 from .file_hash import tree_state
+from .mod_files import jar_entries
 from .progress import Checkpoint, report
 from .removals import RemovalsError, covers, explain_classes_by_files, load_removals, split_explained
 from .safeio import atomic_write_json, atomic_write_text, safe_rmtree
@@ -171,29 +172,37 @@ def _digest(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()
 
 
-def mod_id_of(data: bytes) -> str:
-    """The `id` of a mod_info.json, as `dropped_sweep.mod_id` reads it from a file. The first `"id"` in the text may be a dependency's (106.3)."""
+def _info_of(data: bytes) -> object:
+    """A mod_info.json's content, read as the game does; None when it cannot be."""
     from bridgeforge.scan.scan_json import _parse_json
 
-    text = data.decode("utf-8-sig", "replace")
     try:
-        info = _parse_json(text)[0]
-    except ValueError:
-        info = None  # the text is searched below
+        return _parse_json(data.decode("utf-8-sig", "replace"))[0]
+    except ValueError:  # the caller searches the text for what it needs, or takes every jar
+        return None
+
+
+def mod_id_of(data: bytes) -> str:
+    """The `id` of a mod_info.json, as `dropped_sweep.mod_id` reads it from a file. The first `"id"` in the text may be a dependency's (106.3)."""
+    info = _info_of(data)
     if isinstance(info, dict):
         return str(info.get("id") or "")
-    found = _ID.search(text)
+    found = _ID.search(data.decode("utf-8-sig", "replace"))
     return found.group(1) if found else ""
 
 
 def _jar_classes(shipped: Tree) -> set[str]:
+    """The top-level classes (`pkg/Name.class`) in the jars the game loads: those mod_info.json names, or all when it names none that
+    ships. By its bare name, or in a jar nothing loads, another mod's `Util` stood in for a script that was lost (106.3)."""
     names: set[str] = set()
-    for member, size in shipped.sizes.items():
-        if not member.lower().endswith(".jar") or size > JAR_LIMIT:
+    jars = [member for member in shipped.sizes if member.lower().endswith(".jar")]
+    named = {entry.replace("\\", "/").casefold() for entry in jar_entries(_info_of(shipped.read("mod_info.json")))} if shipped.has("mod_info.json") else set()
+    for member in [jar for jar in jars if jar.casefold() in named] or jars:
+        if shipped.sizes[member] > JAR_LIMIT:
             continue
         try:
             with zipfile.ZipFile(io.BytesIO(shipped.read(member))) as jar:
-                names.update(PurePosixPath(n).stem.split("$")[0] for n in jar.namelist() if n.endswith(".class"))
+                names.update(n.removesuffix(".class").split("$")[0] + ".class" for n in jar.namelist() if n.endswith(".class"))
         except (zipfile.BadZipFile, OSError):
             continue
     return names
@@ -227,7 +236,7 @@ def classify_missing(old: Path, shipped: Tree, vanilla_core: Path | None = None,
             jar_classes = _jar_classes(shipped)
         if (assets and low.endswith(_ASSET_LITTER)) or (not (assets and low.endswith(_MEDIA_SUFFIXES)) and (is_junk(relative) or _is_work_file(relative))):
             result["JUNK"].append(relative)
-        elif low.endswith(".java") and path.stem in (jar_classes or ()):
+        elif low.endswith(".java") and jar_classes and not jar_classes.isdisjoint((_java_class_path(path), relative[: -len(".java")] + ".class")):
             result["SOURCE_OMITTED"].append(relative)
         elif _vanilla_has(vanilla_core, relative) and not low.endswith(".csv"):
             result["SHADOW_REMOVAL"].append(relative)

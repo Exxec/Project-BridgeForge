@@ -9,7 +9,8 @@ A port's old tree may hold only the files the port replaced. Each file it lacks 
 there, a sweep that finds nothing is UNDETERMINED, as is one in which a jar could not be read. A class counts as kept when a jar the game
 loads or a script below `data/` holds it: one left in `src/` or in an unlisted jar is lost, and the row says where it still lies (106.3).
 
-Verdicts: DROPS_UNEXPLAINED, UNDETERMINED, REVIEW (only files the game also has are gone, `sounds.json` or a faction file), EXPLAINED,
+Verdicts: DROPS_UNEXPLAINED, UNDETERMINED, REVIEW (only files the game also has are gone, `sounds.json` or a faction file, or only
+rows of a table that is still there), EXPLAINED,
 CLEAN (listed in that order, worst first).
 """
 from __future__ import annotations
@@ -34,6 +35,7 @@ from bridgeforge.scan.scan_port import class_drops, dropped_features, load_port_
 VERDICTS = ("DROPS_UNEXPLAINED", "UNDETERMINED", "REVIEW", "EXPLAINED", "CLEAN")
 CATEGORY_FILES = {"events.json": "data/campaign/events.json", "reports.csv": "data/campaign/reports.csv", "rules.csv": "data/campaign/rules.csv",
                   "settings": "data/config/settings.json"}
+ROWS = "rows"
 SEARCH_DEPTH = 4
 CHECKPOINT_NAME = "DROPPED_FEATURES.partial.jsonl"
 SHOWN_PER_CATEGORY = 12
@@ -126,7 +128,7 @@ def _compare(old: Path, working: Path, core: Path | None, gap: Gap | None = None
         def within(category: str, item: str) -> bool:
             if category == "classes":
                 return any(file.lower() in gap.files for file in classes.places[item])
-            return CATEGORY_FILES.get(category, item.lower()) in gap.files
+            return CATEGORY_FILES.get(category, item.partition(": ")[0].lower() if category == ROWS else item.lower()) in gap.files
 
         dropped = {category: kept for category, items in dropped.items() if (kept := [item for item in items if within(category, item)])}
         junk, overlays = ([file for file in found if file.lower() in gap.files] for found in (junk, overlays))
@@ -150,11 +152,12 @@ def _merged(parts: list[dict]) -> dict:
 
 
 def _verdict(row: dict) -> str:
-    if row["unexplained"]:
+    rows = len(row["dropped"].get(ROWS, {}).get("unexplained", ()))
+    if row["unexplained"] > rows:
         return "DROPS_UNEXPLAINED"
     if row["reason"]:
         return "UNDETERMINED"
-    if row["overlays"]["unexplained"]:
+    if rows or row["overlays"]["unexplained"]:
         return "REVIEW"
     return "EXPLAINED" if row["total"] else "CLEAN"
 

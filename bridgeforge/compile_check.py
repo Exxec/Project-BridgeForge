@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from .safeio import atomic_write_bytes
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
 from bridgeforge.loose_script_names import asked_by_place, declared_name, is_misplaced, place_name
 from bridgeforge.scan.scan_javatext import _blank_java_comments
@@ -242,10 +243,13 @@ def janino_compile(jdk_javac: Path, vanilla_core: Path | None, root: Path, sourc
         # -noverify as the game runs (RC8 vmparams and the rig's run-java25.bat, read 2026-09-27): without it
         # the JVM verifier rejects Janino bytecode the game loads fine (DNEEP, Osiris-Alliance VerifyError).
         str(java), "-noverify", "-cp", os.pathsep.join([janino_cp, str(harness_dir)]), "JaninoCheck",
-        os.pathsep.join([str(root), str(vanilla_core)]), ",".join(by_class), classpath,
     ]
     try:
-        completed = subprocess.run(command, capture_output=True, text=True, check=False, timeout=timeout)
+        # In a file: a mod with a few hundred scripts passed the 32,767 characters of a Windows command line, and was never checked (106.3).
+        with tempfile.TemporaryDirectory(prefix="bf-janino-") as folder:
+            words = Path(folder) / "arguments.txt"
+            atomic_write_bytes(words, "\n".join([os.pathsep.join([str(root), str(vanilla_core)]), ",".join(by_class), classpath]).encode("utf-8"))
+            completed = subprocess.run([*command, f"@{words}"], capture_output=True, text=True, check=False, timeout=timeout)
     except (subprocess.TimeoutExpired, OSError) as exc:  # the check did not happen; it is no fault of the mod (106.3 area 7)
         why = f"Janino did not finish within {timeout} s" if isinstance(exc, subprocess.TimeoutExpired) else f"Janino could not be started: {exc}"
         return {"status": "UNAVAILABLE", "reason": why, "failures": {}, "checked": 0}

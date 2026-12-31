@@ -50,10 +50,21 @@ public final class BridgeforgeBytecode {
         } else try (InputStream stream = Files.newInputStream(input)) { classes.add(read(input.toString(), stream)); }
     }
 
-    private static Map<String, Object> read(String input, InputStream stream) throws Exception {
+    /** The class as it stands, with each method's digest taken from a second look without debug data: a label stands before every
+     * source line, so the digest of a method changed when its source was only laid out anew, or was compiled without -g (106.3). */
+    @SuppressWarnings("unchecked") private static Map<String, Object> read(String input, InputStream stream) throws Exception {
+        ClassReader reader = new ClassReader(stream);
+        Map<String, Object> result = read(input, reader, ClassReader.SKIP_FRAMES);
+        List<Object> details = (List<Object>) result.get("method_details");
+        List<Object> plain = (List<Object>) read(input, reader, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG).get("method_details");
+        for (int i = 0; i < details.size(); i++) ((Map<String, Object>) details.get(i)).put("body_digest", ((Map<String, Object>) plain.get(i)).get("body_digest"));
+        return result;
+    }
+
+    private static Map<String, Object> read(String input, ClassReader reader, int flags) {
         Map<String, Object> result = new LinkedHashMap<>(); result.put("input", input);
         List<Object> methods = new ArrayList<>(), details = new ArrayList<>(), fields = new ArrayList<>(), refs = new ArrayList<>(), annotations = new ArrayList<>(), inner = new ArrayList<>(), strings = new ArrayList<>();
-        new ClassReader(stream).accept(new ClassVisitor(Opcodes.ASM9) {
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
             @Override public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
                 result.put("class_name", name); result.put("class_file_version", version); result.put("super_name", superName); result.put("interfaces", List.of(interfaces)); result.put("access", access);
             }
@@ -89,7 +100,7 @@ public final class BridgeforgeBytecode {
                     @Override public void visitEnd() { detail.put("lines", new ArrayList<>(lines)); detail.put("body_digest", digest(body.toString())); }
                 };
             }
-        }, ClassReader.SKIP_FRAMES);
+        }, flags);
         result.put("fields", fields); result.put("methods", methods); result.put("method_details", details); result.put("references", refs); result.put("annotations", annotations); result.put("inner_classes", inner); result.put("string_constants", strings);
         return result;
     }

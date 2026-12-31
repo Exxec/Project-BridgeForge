@@ -29,8 +29,10 @@ UNREAD_VERDICT = "UNREADABLE"  # target_impact's: a jar could not be read, so no
 
 
 def _mod_key(record: dict) -> str:
-    """The name finding-stats uses: the workspace or archive folder (`Done/X/X` and `In operation/X/working` -> X)."""
-    return Path(record["path"]).parent.name
+    """The name finding-stats uses: the workspace or archive folder (`Done/X/X`, `In operation/X/working` and one mod of a pack,
+    `In operation/X/working/A` -> X)."""
+    holder = Path(record["path"]).parent
+    return holder.parent.name if holder.name == "working" else holder.name
 
 
 def catalogue(impact: dict, stats: dict | None = None) -> list[dict]:
@@ -194,6 +196,10 @@ def retarget_plan(impact: dict, build: str) -> list[dict]:
     rows = []
     for record in impact["records"]:
         folder = Path(record["path"])
+        if folder.parent.name == "working":  # it was called an archive (106.3)
+            rows.append({"mod": record["mod"], "action": "skip", "why": "one mod of a pack in a workspace: retarget takes a workspace with one mod, "
+                         "so set its gameVersion by hand", "reason": PACK_MEMBER})
+            continue
         if folder.name != "working":
             rows.append({"mod": record["mod"], "action": "skip", "why": "not a workspace (archives move with `archive --refresh`)",
                          "reason": NOT_WORKSPACE})
@@ -223,6 +229,7 @@ def retarget_plan(impact: dict, build: str) -> list[dict]:
 
 # retarget's own skips (ROADMAP-3 104.1): each is by rule except a retarget that failed.
 NOT_WORKSPACE = cov.Reason("an archive, not a workspace (archives move with archive --refresh)", cov.BY_RULE)
+PACK_MEMBER = cov.Reason("one mod of a pack in a workspace (its gameVersion is set by hand)", cov.BY_RULE)
 NOT_CLEAN = cov.Reason("not CLEAN on the new build (fix first)", cov.BY_RULE)
 CHANGED_SINCE = cov.Reason("changed since target-impact checked it", cov.BY_RULE)
 OTHER_START = cov.Reason("on another build than the one the impact compared from", cov.BY_RULE)

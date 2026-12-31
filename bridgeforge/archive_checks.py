@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 
 from .content_parity import LOSS_CATEGORIES, audit_shipped
-from .dropped_sweep import check_workspace
+from .dropped_sweep import ROWS, check_workspace
 
 ALLOW_MIN_CHARS = 20
 SHOWN_ITEMS = 12
@@ -60,6 +60,8 @@ def pre_archive_checks(workspace: Path) -> dict:
         # What ships, and only when an old class may be gone with it; the old tree's own damage is no reason to refuse.
         damaged = sweep["undecided_classes"] and any(jar.startswith("working/") for jar in sweep["unread_jars"])
         (problems if damaged else warnings).append(f"dropped-feature sweep undetermined: {sweep['reason']}")
+    if rows := sweep["dropped"].get(ROWS, {}).get("unexplained"):  # a row may be gone on purpose: said, not refused
+        warnings.append(f"table rows the original has and this mod lacks: {_listed(rows)}")
     parity = audit_shipped(workspace / "working", workspace / "original", name=workspace.name, removals_dirs=[workspace / "working"])
     if parity["verdict"] == "LOSS_SUSPECTED":
         problems.append("content parity against original/: " + "; ".join(_parity_findings(parity)))

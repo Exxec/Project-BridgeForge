@@ -34,11 +34,12 @@ class Java_astTests(unittest.TestCase):
             self.assertEqual(diff_bytecode([root / "Fixture.class"], [root / "Fixture.class"])["changed_classes"], [])
             rules = root / "bytecode-rules.json"
             evidence = {"provenance": "fixture", "before_fixture": "fixture", "after_fixture": "fixture", "semantic_diff_validation": "fixture", "idempotence": "fixture", "conflict_review": "fixture", "save_risk_assessment": "fixture"}
-            rules.write_text(json.dumps({"schema_version": 1, "kind": "bridgeforge-bytecode-rules", "rules": [{"id": "fixture-type", "action": "remap-class-reference", "classification": "REVIEW", "description": "fixture", "owner": "java/lang/String", "replacement_owner": "example/String", "opcode": 187, "expected_matches": 1, "evidence": evidence}]}), encoding="utf-8")
+            constructor = {"id": "fixture-constructor", "action": "remap-method-reference", "classification": "REVIEW", "description": "fixture", "owner": "java/lang/String", "name": "<init>", "descriptor": "(Ljava/lang/String;)V", "opcode": 183, "replacement_owner": "example/String", "replacement_name": "<init>", "replacement_descriptor": "(Ljava/lang/String;)V", "expected_matches": 1, "evidence": evidence}
+            rules.write_text(json.dumps({"schema_version": 1, "kind": "bridgeforge-bytecode-rules", "rules": [{"id": "fixture-type", "action": "remap-class-reference", "classification": "REVIEW", "description": "fixture", "owner": "java/lang/String", "replacement_owner": "example/String", "opcode": 187, "expected_matches": 1, "evidence": evidence}, constructor]}), encoding="utf-8")
             plan = plan_bytecode([root / "Fixture.class"], rules)
-            self.assertEqual(len(plan["planned"]), 1)
+            self.assertEqual(len(plan["planned"]), 2)
             self.assertEqual(plan["planned"][0]["constraints"]["application"], "REVIEW_GATED_OUTPUT_COPY")
-            type_applied = apply_bytecode_class(root / "Fixture.class", root / "Fixture.type-output.class", rules, {"fixture-type"})
+            type_applied = apply_bytecode_class(root / "Fixture.class", root / "Fixture.type-output.class", rules, {"fixture-type", "fixture-constructor"})  # the `new` alone would be refused
             self.assertEqual(type_applied["mode"], "REVIEW_APPLIED_TO_OUTPUT_COPY")
             self.assertTrue(any(reference.get("owner") == "example/String" for reference in inspect_bytecode([root / "Fixture.type-output.class"])["classes"][0]["references"]))
             method_rules = root / "method-rules.json"

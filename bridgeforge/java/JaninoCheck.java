@@ -4,6 +4,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 import org.codehaus.janino.JavaSourceClassLoader;
 
@@ -16,7 +18,7 @@ import org.codehaus.janino.JavaSourceClassLoader;
  * mod loose script (ROADMAP P15 item 22.1).
  *
  * args: <source roots> <class names, comma-separated> <classpath>
- *       roots and classpath are File.pathSeparator-separated.
+ *       roots and classpath are File.pathSeparator-separated. Or one argument, @FILE: those three, one on each line, in UTF-8.
  * Prints one line per class: JANINO_OK <class> when it compiled and loaded; JANINO_FAIL <class> :: <message> when Janino refused
  * it; JANINO_LOAD <class> :: <exception> when it could not be loaded for a reason that is not Janino's (a class it needs is on no
  * jar given here), which says nothing about the script. Exits 3 when any class failed, 4 when some were only not loaded.
@@ -60,6 +62,9 @@ public class JaninoCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 1 && args[0].startsWith("@")) {
+            args = new String(Files.readAllBytes(new File(args[0].substring(1)).toPath()), StandardCharsets.UTF_8).split("\n", -1);
+        }
         String[] parts = args[2].split(File.pathSeparator);
         URL[] urls = new URL[parts.length];
         for (int i = 0; i < parts.length; i++) {

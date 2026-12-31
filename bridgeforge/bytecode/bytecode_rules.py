@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from ..safeio import atomic_write_bytes
 from bridgeforge.bytecode.bytecode import inspect_bytecode, rewrite_class
 from bridgeforge.bytecode.bytecode_diff import diff_bytecode
 from bridgeforge.zipsafe import is_signature_file, read_limited
@@ -86,6 +87,18 @@ def plan_bytecode(inputs: list[Path], rules_path: Path) -> dict[str, Any]:
     return {"schema_version": 1, "mode": "PLAN_ONLY", "rules": [asdict(rule) for rule in rules], "planned": planned, "rejected": rejected}
 
 
+NEW = 187  # the opcode of `new`
+
+
+def _constructs(data: bytes, owner: str) -> bool:
+    """Whether an instruction of the class calls a constructor of `owner`: its constant pool may still name one that nothing calls."""
+    with tempfile.TemporaryDirectory() as directory:
+        written = Path(directory) / "rewritten.class"
+        atomic_write_bytes(written, data)
+        references = [reference for item in inspect_bytecode([written])["classes"] for reference in item["references"]]
+    return any(reference.get("kind") == "method" and (reference.get("owner"), reference.get("name")) == (owner, "<init>") for reference in references)
+
+
 def _refuse_leftovers(data: bytes, rules: list[BytecodeRule], where: str) -> None:
     """A rule rewrites invoke and field instructions. A method reference (`O::r`) names the member through a method handle, which
     stayed on the old owner while the result said every reference was moved (106.3 G12)."""
@@ -93,6 +106,9 @@ def _refuse_leftovers(data: bytes, rules: list[BytecodeRule], where: str) -> Non
 
     found = handles(data)
     for rule in rules:
+        if rule.action == "remap-class-reference" and rule.opcode == NEW and _constructs(data, rule.owner):
+            raise ValueError(f"{where} still calls the constructor of {rule.owner} after rule {rule.id} made its `new` another class's; the game would refuse "
+                             "the class. Add a remap-method-reference rule for <init>; output was discarded.")
         if rule.action in ("remap-method-reference", "remap-field-reference") and (rule.owner, rule.name, rule.descriptor) in found:
             raise ValueError(f"{where} still names {rule.owner}.{rule.name}{rule.descriptor} after rule {rule.id}, through a method reference "
                              f"({rule.owner.rsplit('/', 1)[-1]}::{rule.name}) that no rule rewrites; output was discarded.")
