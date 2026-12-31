@@ -153,7 +153,7 @@ class ModClassIndex:
 
     `broken_aliases` maps a name the plugin registers to the class it stands for when this build lacks that class; whether that is
     a fault depends on the package (`owns_package`): a plugin may alias a library's class. `unpaired_aliases` are registered names
-    whose class is not known."""
+    whose class is not known; `twice_registered` ones the plugin registers for two classes."""
 
     def __init__(self, source: Path):
         self.source = Path(source).expanduser().resolve()
@@ -166,6 +166,7 @@ class ModClassIndex:
         self.broken_aliases: dict[str, str] = {}
         self.explicit_aliases: dict[str, str] = {}
         self.unpaired_aliases: set[str] = set()
+        self.twice_registered: set[str] = set()
         if self.root.is_dir():
             # Loose .java scripts the game compiles at load are classes too: Emergent Threats' data/scripts/vice/listeners
             # read as CLASS_UNRESOLVED in the owner's RC8 save, its jar holding only patches (2026-11-17).
@@ -183,6 +184,7 @@ class ModClassIndex:
             self._add_registered(*_registered_aliases(self.root, self.entries))
 
     def _add_registered(self, plugin: str, aliases: PluginAliases) -> None:
+        self.twice_registered |= aliases.twice
         for alias, target in aliases.paired.items():
             self.explicit_aliases[alias] = target
             if target in self.canonical:

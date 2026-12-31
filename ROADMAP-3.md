@@ -6859,6 +6859,10 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     LOCAL_ONLY workspace. Nothing is approved, and nothing is written into a mod.
   - **The run it made possible:** given with the translated build's export, the pack's entries do not apply. Every one
     read NEEDS_TRANSLATION, and the report did not say why. Project Go now flags `pack_for_other_text` per unit.
+  **SpriteForge's part, 2026-12-30 (SpriteForge #7): `spriteforge gene-check`.** Judges the sprite and slots of every hull a gene put into a mod
+  and writes evidence with this contract's header; what it cannot judge is UNKNOWN. Pilot P2's four amalgam hulls and two composed carriers PASS
+  with warnings. SpriteForge now pins the gene contract, and `contract-check` and `suite-impact` know it (tests/gene-contract). It is private, so
+  the GitHub job names it unchecked, as RevenantLib and Salvor; the check passes on this machine (2026-12-30).
   Status: DONE 2026-12-18 (#304) (BridgeForge's gene-scope part; Project Go's pack approval moves to G5's first host slice)
 - 94.G5 **Insertion**: carrier mod first, then integration on workspace copies (GD-5); collision checks; XStream aliases
   (`ModPlugin.configureXStream`, 0.98.5a API) proven with Salvor; VoidSmith variants and faction-knowledge proposals;
@@ -7155,6 +7159,12 @@ history as the closure benchmark, a cross-repository trace check, an early Java 
     submarket, an intel entry, a campaign script) were renamed. All nine of the mod's classes in the save are still found. The
     game's own XStream 1.4.10 resolves the three old names to the renamed classes, a nested anonymous one included, and writes the old names; without the
     generated plugin it throws CannotResolveClassException.
+  - *Salvor's part, 2026-12-30:* `salvor gene-check --phase renamed --rename RECEIPT` reads what the enabled mods really register and judges a
+    save made before the rename. It needed one fix here: a name registered with `Class.forName("...")`, as the generated plugin does, was
+    known as registered but not for which class. A class name that is not a plain text there stays unknown, and a name registered for two
+    classes is marked (`twice_registered`); both came from an independent review (#469). Tried on a rig save holding one LunaLib class: PASS against the renamed copy, FAIL against
+    the original. *Limit found:* a mod whose plugin class is final (every plain Kotlin class, LunaLib's too) is refused, since the generated
+    plugin extends it; the trial's scratch copy had it opened by hand. Pilot P3's save after a forced rename still needs a load in the game.
   - *Tests:* `tests/test_gene_rename.py`, 32 cases, with jars compiled there; one runs the generated plugin.
   - *P2 and P3 on RC10:* both re-proved 2026-12-23, static halves PASS (P3's set: 79 genes carried, none refused). Boots
     P2B-RC10-20261223 and P3B-RC10-20261223 PASSED (BOOTED: LIVE_DONE through menu, campaign and one battle, no Fatal, no mod

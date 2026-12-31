@@ -237,9 +237,9 @@ class ContractJobTests(unittest.TestCase):
         self.assertEqual(self._run(*private, Project_Go="NOT_RUN")[0], 0)  # it pins the contract before this change: it cannot do otherwise yet
         self.assertEqual(self._run(*private, SPW="BROKEN")[0], 1)
 
-    def test_the_job_names_the_two_private_projects(self) -> None:
+    def test_the_job_names_the_private_projects(self) -> None:
         text = (ROOT / ".github" / "workflows" / "contracts.yml").read_text(encoding="utf-8")
-        self.assertEqual(re.findall(r"--allow-unchecked (\S+)", text), ["Exxec/RevenantLib", "Exxec/Project-Salvor"])
+        self.assertEqual(re.findall(r"--allow-unchecked (\S+)", text), ["Exxec/RevenantLib", "Exxec/Project-Salvor", "Exxec/SpriteForge"])
 
 
 class CiTests(unittest.TestCase):

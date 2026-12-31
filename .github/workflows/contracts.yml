@@ -27,4 +27,4 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-bridgeforge
-      - run: python -m bridgeforge contract-check --allow-unchecked Exxec/RevenantLib --allow-unchecked Exxec/Project-Salvor
+      - run: python -m bridgeforge contract-check --allow-unchecked Exxec/RevenantLib --allow-unchecked Exxec/Project-Salvor --allow-unchecked Exxec/SpriteForge

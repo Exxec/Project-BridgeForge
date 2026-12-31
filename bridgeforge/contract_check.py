@@ -43,6 +43,7 @@ GENE_CONSUMERS = (
     GeneConsumer("Exxec/SPW", "tests/fixtures/gene-contract", ("-m", "unittest", "tests.test_gene_contract")),
     GeneConsumer("Exxec/RevenantLib", "fixtures/gene-contract", ("-m", "unittest", "tests.test_gene_contract")),
     GeneConsumer("Exxec/Project-VoidSmith", "tests/fixtures/gene-contract", ("-m", "unittest", "tests.test_gene_contract")),
+    GeneConsumer("Exxec/SpriteForge", "tests/gene-contract", ("-m", "unittest", "tests.test_gene_contract")),
     GeneConsumer("Exxec/Project-Go", "fixtures/gene-contract", ()),
     GeneConsumer("Exxec/Project-Salvor", None, ()),
 )

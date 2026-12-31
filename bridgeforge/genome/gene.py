@@ -489,6 +489,8 @@ def _member_problem(member: object) -> str | None:
         return f"member kind {member.get('what')!r} is not one of {', '.join(MEMBER_KINDS)}"
     if not isinstance(member.get("path"), str) or not member["path"]:
         return "a member's path is a non-empty string"
+    if any("\ud800" <= char <= "\udfff" for char in member["path"]):  # half a character has no UTF-8 form, so no identity
+        return f"a member's path holds half a character: {member['path']!a}"
     if member["what"] == "json-entry":
         problem = _json_entry_problem(member["path"])
         if problem:
