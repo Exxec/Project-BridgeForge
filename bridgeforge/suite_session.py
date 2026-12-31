@@ -295,10 +295,14 @@ def _machine_lines(repo: Path, home: Path, unread: list[str]) -> list[str]:
             *(f"  {part}: {text}" for part, texts in found.items() for text in texts)]
 
 
-def _github_lines(repo: Path) -> list[str]:
+def _github_lines(repo: Path, unread: list[str]) -> list[str]:
     from .morning_report import _ask_github, _health_line
 
-    return [_health_line(_ask_github(repo / DEFAULT_ACTIVE))]
+    checks = _ask_github(repo / DEFAULT_ACTIVE)
+    other = [(one["state"], _one_line(f"GitHub: {one['repo']}: {one['state']}" + (f" ({one['why']})" if one.get("why") else ""))) for one in checks["repos"] if one["state"] != "HEALTHY"]
+    unread += [line for state, line in other if state == "UNREADABLE"]
+    unread += [_one_line(f"GitHub: {what}: {said}") for what, said in (("the roadmap", checks["roadmap"].get("error")), ("the target", checks.get("target_problem"))) if said]
+    return [f"GitHub: {_health_line(checks)}", *(line for state, line in other if state != "UNREADABLE"), *(_one_line(f"GitHub: roadmap: {said}") for said in checks["roadmap"]["disagree"])]
 
 
 def _maintenance_lines(home: Path) -> list[str]:
@@ -320,7 +324,7 @@ def start(repo: Path, home: Path, github: bool = False) -> tuple[list[str], list
         ("the handoff", lambda: _handoff_lines(repo, home / STATE_DIR_NAME, unread)), ("the roadmap", lambda: _roadmap_lines(repo, unread)), ("the owner's questions", lambda: _owner_lines(repo, home)),
         ("the live runs", lambda: _live_lines()), ("the clones", lambda: _clone_lines(unread)), ("the machine", lambda: _machine_lines(repo, home, unread)), ("the maintenance calendar", lambda: _maintenance_lines(home))]
     if github:
-        parts.append(("GitHub", lambda: _github_lines(repo)))
+        parts.append(("GitHub", lambda: _github_lines(repo, unread)))
     for name, read in parts:
         try:
             lines += read()

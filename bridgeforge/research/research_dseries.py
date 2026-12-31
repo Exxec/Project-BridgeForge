@@ -11,9 +11,9 @@ import json
 import tempfile
 from pathlib import Path
 
-from ..behavior_discovery import DISCOVERY_SUFFIXES, DiscoveryError, build_archaeology, build_behavior_model
-from ..lookup import _sha256, default_discovery_dir
-from .research_reconcile import Concept, is_tool_output
+from ..behavior_discovery import DiscoveryError, build_archaeology, build_behavior_model
+from ..lookup import default_discovery_dir, saved_graph
+from .research_reconcile import Concept
 from ..safeio import atomic_write_json
 from .research_terms import FILE_EXTENSIONS, STATIC, Matcher, concept_key
 
@@ -21,29 +21,12 @@ MAX_ITEMS = 40
 ARTIFACTS = {"behavior.json": "behaviors", "hypotheses.json": "hypotheses", "unknowns.json": "unknowns", "risks.json": "risks"}
 
 
-def _saved_graph(tree: Path, discovery: Path | None) -> dict | None:
-    """The saved graph while it describes this tree: every file as it was read, and no file added since (106.3 B12). The tree's own `reports/`
-    is what our tools write after a graph; a new file there is not mod content."""
-    saved = discovery / "archaeology" / "architecture.json" if discovery else None
-    if not saved or not saved.is_file():
-        return None
-    try:
-        graph = json.loads(saved.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    files = {str(n["path"]): n["sha256"] for n in graph.get("nodes", []) if n.get("path") and n.get("sha256")}
-    now = {p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file() and p.suffix.lower() in DISCOVERY_SUFFIXES}
-    if not files or any(name not in files and not is_tool_output(name) for name in now):
-        return None
-    return graph if all(_sha256(tree / name) == digest for name, digest in files.items()) else None
-
-
 def load_graph(tree: Path, build: bool) -> tuple[dict | None, dict]:
     """(graph or None, input record). A fresh saved graph is used; otherwise it is built in memory when `build`."""
     discovery = default_discovery_dir(tree)
     command = f'python -m bridgeforge archaeology "{tree}" --output <discovery>/archaeology'
     record = {"name": "archaeology", "tree": tree.name, "command": command}
-    graph = _saved_graph(tree, discovery)
+    graph = saved_graph(tree, discovery)
     if graph is not None and discovery is not None:
         return graph, {**record, "status": "PRESENT", "path": str(discovery / "archaeology" / "architecture.json"), "note": "saved graph, file list and hashes match"}
     if not build:

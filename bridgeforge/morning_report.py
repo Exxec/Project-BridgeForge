@@ -113,6 +113,20 @@ def _broken_records(queue: Path, since: float) -> list[str]:
     return broken
 
 
+def _failed_elsewhere(queue: Path, since: float, shown: set[str]) -> list[str]:
+    """What was recorded after `since` and did not pass, of runs this page does not list: their files are older, or in another rig."""
+    return [f"{row['test_id']}: {row['mod']} {row['verdict']} (recorded; the run itself is not in this page)" for row in read_runs(queue)
+            if row["verdict"] != "PASS" and str(row["test_id"]) not in shown and _epoch(row["at"]) >= since]
+
+
+def _epoch(stamp: object) -> float:
+    """A record's time; one that cannot be read counts as new, so its failure is told."""
+    try:
+        return datetime.fromisoformat(str(stamp)).timestamp()
+    except ValueError:
+        return float("inf")
+
+
 def _verdicts(queue: Path) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for row in read_runs(queue):
@@ -185,6 +199,7 @@ def build(rig: Path, queue: Path, done: Path, state: Path, since: float, *, name
     look += _broken_records(queue, since)
     look += [f"{row['run']}: {row['end']}: {row['why']}" for row in runs if row["end"] not in _QUIET]
     look += [f"{row['run']}: {verdict}" for row in runs for verdict in row["verdict"] if not verdict.endswith(" PASS")]
+    look += _failed_elsewhere(queue, since, {row["run"] for row in runs})
     look += [f"{Path(row['queue']).name}: {text}" for row in queues for text in row["look"]]
     look += machine() if machine else []
     owner: list[str] = []

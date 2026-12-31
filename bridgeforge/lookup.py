@@ -16,17 +16,18 @@ source/bytecode divergence, persistence, runtime registration, no known caller, 
 references, scanner findings and missing runtime coverage, and every point carries its reason.
 `--top N` ranks the mod's classes that way.
 
-The graph is read from <discovery>/archaeology/architecture.json while its file hashes still match the
-mod; otherwise it is rebuilt in memory with the same builder (build_archaeology).
+The graph is read from <discovery>/archaeology/architecture.json while its files are the mod's files,
+by name and hash; otherwise it is rebuilt in memory with the same builder (build_archaeology).
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
-from .behavior_discovery import build_archaeology
+from .behavior_discovery import DISCOVERY_SUFFIXES, build_archaeology
 from .file_hash import sha256_file
 
 SCHEMA_VERSION = 1
@@ -56,15 +57,33 @@ def _sha256(path: Path) -> str | None:
         return None
 
 
+def saved_graph(tree: Path, discovery: Path | None) -> dict | None:
+    """The saved graph while it describes this tree: every file as it was read, and no file added since (106.3 B12). The tree's own `reports/`
+    is what our tools write after a graph; a new file there is not mod content."""
+    from .research.research_reconcile import is_tool_output
+
+    saved = discovery / "archaeology" / "architecture.json" if discovery else None
+    if not saved or not saved.is_file():
+        return None
+    try:
+        graph = json.loads(saved.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    files = {str(n["path"]): n["sha256"] for n in graph.get("nodes", []) if n.get("path") and n.get("sha256")}
+    now = {p.relative_to(tree).as_posix() for p in tree.rglob("*") if p.is_file() and p.suffix.lower() in DISCOVERY_SUFFIXES}
+    if not files or any(name not in files and not is_tool_output(name) for name in now):
+        return None
+    return graph if all(_sha256(tree / name) == digest for name, digest in files.items()) else None
+
+
 def load_graph(mod_dir: Path, discovery_dir: Path | None = None, *, vanilla_core: Path | None = None) -> tuple[dict, str]:
-    """(architecture graph, where it came from). A saved graph whose file hashes changed is rebuilt."""
+    """(architecture graph, where it came from). A saved graph of other files, or of files that changed, is rebuilt."""
     mod_dir = Path(mod_dir).expanduser().resolve()
     discovery = Path(discovery_dir).expanduser().resolve() if discovery_dir else default_discovery_dir(mod_dir)
     saved = discovery / "archaeology" / "architecture.json" if discovery else None
     if saved and saved.is_file():
-        graph = json.loads(saved.read_text(encoding="utf-8"))
-        files = [node for node in graph.get("nodes", []) if node.get("path") and node.get("sha256")]
-        if files and all(_sha256(mod_dir / node["path"]) == node["sha256"] for node in files):
+        graph = saved_graph(mod_dir, discovery)
+        if graph is not None:
             return graph, str(saved)
         source = f"rebuilt in memory ({saved} is stale)"
     else:
@@ -72,13 +91,19 @@ def load_graph(mod_dir: Path, discovery_dir: Path | None = None, *, vanilla_core
     return build_archaeology(mod_dir, vanilla_core=vanilla_core), source
 
 
-def _load_json_list(folder: Path | None, pattern: str) -> list[dict]:
+def _load_json_list(folder: Path | None, pattern: str, not_read: list[str]) -> list[dict]:
+    """The JSON objects of a folder; a file that is none, or cannot be read, is named in `not_read`."""
     items = []
     for path in sorted(folder.glob(pattern)) if folder and folder.is_dir() else []:
         try:
-            items.append({"file": path.name, **json.loads(path.read_text(encoding="utf-8"))})
-        except (OSError, json.JSONDecodeError):
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            not_read.append(f"{path.name}: {error}")
             continue
+        if isinstance(data, dict):
+            items.append({"file": path.name, **data})
+        else:
+            not_read.append(f"{path.name}: it holds no JSON object")
     return items
 
 
@@ -109,7 +134,9 @@ class Index:
         discovery = Path(discovery_dir) if discovery_dir else None
         behavior_path = discovery / "behavior.json" if discovery else None
         self.behaviors = json.loads(behavior_path.read_text(encoding="utf-8")).get("behaviors", []) if behavior_path and behavior_path.is_file() else None
-        self.baselines = _load_json_list(discovery.parent / "baselines" if discovery else None, "*.json") + _load_json_list(discovery, "*baseline*.json")
+        self.not_read: list[str] = []
+        self.baselines = (_load_json_list(discovery.parent / "baselines" if discovery else None, "*.json", self.not_read)
+                          + _load_json_list(discovery, "*baseline*.json", self.not_read))
 
     @staticmethod
     def display(node: dict) -> str:
@@ -151,7 +178,8 @@ class Index:
     def _mentions(self, text: str, node: dict) -> bool:
         name = self.display(node)
         simple = name.rsplit(".", 1)[-1]
-        return name in text or (node.get("kind") == "class" and len(simple) > 3 and simple in text)
+        wanted = [name] + ([simple] if node.get("kind") == "class" and len(simple) > 3 else [])
+        return any(re.search(rf"(?<!\w){re.escape(one)}(?!\w)", text) for one in wanted if one)  # a whole name: Ship is not in ShipSystemAPI
 
     def facts(self, node: dict) -> dict:
         node_id, name, kind = node["id"], self.display(node), node.get("kind")
@@ -246,7 +274,7 @@ def lookup(mod_dir: Path, query: str | None = None, *, discovery_dir: Path | Non
     discovery = Path(discovery_dir).expanduser().resolve() if discovery_dir else default_discovery_dir(mod_dir)
     graph, source = load_graph(mod_dir, discovery, vanilla_core=vanilla_core)
     index = Index(graph, discovery)
-    result: dict = {"schema_version": SCHEMA_VERSION, "mode": "LOOKUP", "mod": str(mod_dir), "graph": source, "behavior_map": bool(index.behaviors), "baselines": len(index.baselines)}
+    result: dict = {"schema_version": SCHEMA_VERSION, "mode": "LOOKUP", "mod": str(mod_dir), "graph": source, "behavior_map": bool(index.behaviors), "baselines": len(index.baselines), "baselines_not_read": index.not_read}
     if query:
         matches = index.match(query)
         result["query"] = query

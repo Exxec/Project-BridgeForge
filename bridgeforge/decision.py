@@ -11,7 +11,7 @@ A decision draft is a Markdown file with checkboxes (`- [x] Accept the core find
     ```
 
 `when` is the text of the checkbox the action depends on (case and spacing ignored). Only actions whose box is ticked run. A `when` that
-matches no checkbox refuses the whole draft before anything changes. Relative paths resolve against the draft's folder. Every action is
+matches no checkbox, or more than one, refuses the whole draft before anything changes, and so does an action that could not run. Relative paths resolve against the draft's folder. Every action is
 idempotent: a second run changes nothing and appends nothing. A run that changed something appends an "Applied <date>" section.
 
 `gates.json` in `gates_repo` is `{"schema": 1, "gates": [...]}` (a bare list is also read); `rig_step` adds the gate unless an entry
@@ -25,7 +25,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from .removals import validate_entry, add_removals, load_removals
 from .safeio import atomic_write_json, atomic_write_text
@@ -39,6 +39,7 @@ ACTION_FIELDS: dict[str, tuple[str, ...]] = {
 GATES_FILE = "gates.json"
 TEMPLATE_KINDS = ("port-dropped-feature",)
 _BLOCK = re.compile(r"^```bf-decision[ \t]*\r?\n(.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
+_ENTRY = re.compile(r"^\s*[-*]\s+(?:\d{4}-\d\d-\d\d:\s+)?")  # what stands before a scheduled line
 _BOX = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+(.*?)\s*$")
 
 
@@ -58,6 +59,12 @@ def parse_checkboxes(text: str) -> dict[str, bool]:
         if match:
             boxes[_norm(match.group(2))] = match.group(1) in "xX"
     return boxes
+
+
+def repeated_boxes(text: str) -> set[str]:
+    """The labels that stand on more than one box: the tick of one would answer for the other."""
+    labels = [_norm(match.group(2)) for line in text.splitlines() if (match := _BOX.match(line))]
+    return {label for label in labels if labels.count(label) > 1}
 
 
 def parse_actions(text: str) -> list[dict]:
@@ -89,21 +96,17 @@ def _path(base: Path, value: str) -> Path:
     return path if path.is_absolute() else (base / path).resolve()
 
 
-def _accept(action: dict, base: Path, today: str, dry_run: bool, scan: Callable | None) -> tuple[bool, str]:
+def _accept(action: dict, base: Path, today: str, dry_run: bool, scan: Callable) -> tuple[bool, str]:
     from .baseline_accept_finding import accept_selected
 
     workspace = _path(base, action["workspace"])
-    if scan is None:
-        from bridgeforge.scan.scanner import scan_mod
-
-        scan = lambda working: scan_mod(working).findings  # noqa: E731
     result = accept_selected(workspace, list(action["selectors"]), action["reason"], scan(workspace / "working"), today, dry_run)
     if not result["added"]:
         return False, f"{len(result['selected'])} finding key(s) already accepted"
     return True, f"{len(result['added'])} finding key(s) {'would be ' if dry_run else ''}accepted into {result['baseline']}"
 
 
-def _removals(action: dict, base: Path, today: str, dry_run: bool, scan: Callable | None) -> tuple[bool, str]:
+def _removals(action: dict, base: Path, today: str, dry_run: bool, scan: Callable) -> tuple[bool, str]:
     working = _path(base, action["workspace"]) / "working"
     entries = [validate_entry({"date": today, **entry}, f"entries[{i}]") for i, entry in enumerate(action["entries"])]
     existing = load_removals(working)
@@ -116,15 +119,16 @@ def _removals(action: dict, base: Path, today: str, dry_run: bool, scan: Callabl
     return True, f"{len(new)} removal(s) {'would be ' if dry_run else ''}recorded in {working / 'reports' / 'REMOVALS.json'}"
 
 
-def _schedule(action: dict, base: Path, today: str, dry_run: bool, scan: Callable | None) -> tuple[bool, str]:
+def _schedule(action: dict, base: Path, today: str, dry_run: bool, scan: Callable) -> tuple[bool, str]:
     path = _path(base, action["file"])
     if not path.is_file():
         raise DecisionError(f"schedule: {path} does not exist")
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     text = action["line"].strip()
-    if any(text in line for line in lines):
+    if any(_ENTRY.sub("", line).strip() == text for line in lines):
         return False, f"line already present in {path}"
-    hits = [i for i, line in enumerate(lines) if action["anchor"] in line]
+    anchor = re.compile(rf"(?<!\w){re.escape(action['anchor'].strip())}(?!\w)")  # whole words: C4 is not C40
+    hits = [i for i, line in enumerate(lines) if anchor.search(line)]
     if len(hits) != 1:
         raise DecisionError(f"schedule: anchor {action['anchor']!r} matches {len(hits)} line(s) in {path}, need exactly 1")
     newline = "\r\n" if lines[hits[0]].endswith("\r\n") else "\n"
@@ -137,7 +141,7 @@ def _schedule(action: dict, base: Path, today: str, dry_run: bool, scan: Callabl
     return True, f"line {'would be ' if dry_run else ''}added after the anchor in {path}"
 
 
-def _rig_step(action: dict, base: Path, today: str, dry_run: bool, scan: Callable | None) -> tuple[bool, str]:
+def _rig_step(action: dict, base: Path, today: str, dry_run: bool, scan: Callable) -> tuple[bool, str]:
     path = _path(base, action["gates_repo"]) / GATES_FILE
     gate = action["gate"]
     if not isinstance(gate, dict) or not gate.get("id"):
@@ -164,8 +168,39 @@ def _applied_section(today: str, results: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _scan_once(scan: Callable | None) -> Callable:
+    """The scan of a working copy, kept: an action is tried before it is run, and a scan takes a while."""
+    kept: dict[Path, Any] = {}
+
+    def look(working: Path) -> Any:
+        if working not in kept:
+            if scan is None:
+                from bridgeforge.scan.scanner import scan_mod
+
+                kept[working] = scan_mod(working).findings
+            else:
+                kept[working] = scan(working)
+        return kept[working]
+    return look
+
+
+def _run_actions(actions: list[dict], boxes: dict[str, bool], base: Path, today: str, dry_run: bool, scan: Callable, results: list[dict]) -> None:
+    """Fills `results` as it goes, so a stop on the way still says what was done."""
+    for action in actions:
+        item = {"when": action["when"], "type": action["type"]}
+        if not boxes[_norm(action["when"])]:
+            results.append({**item, "status": "skipped", "detail": "box not ticked"})
+            continue
+        try:
+            changed, detail = HANDLERS[action["type"]](action, base, today, dry_run, scan)
+        except (OSError, ValueError) as exc:
+            raise DecisionError(f"{action['type']} for {action['when']!r}: {exc}") from exc
+        results.append({**item, "status": "changed" if changed else "unchanged", "detail": detail})
+
+
 def apply_draft(draft: Path, dry_run: bool = False, today: str | None = None, scan: Callable | None = None) -> dict:
-    """Run the actions whose boxes are ticked. Refuses (DecisionError, nothing changed) on a missing box or a malformed block."""
+    """Run the actions whose boxes are ticked. Refuses (DecisionError, nothing changed) on a missing or repeated box, a malformed block, or a
+    ticked action that cannot run: each is tried first. A write that fails all the same leaves an "Applied" section with what was done."""
     today = today or date.today().isoformat()
     draft = Path(draft).resolve()
     text = draft.read_text(encoding="utf-8")
@@ -174,17 +209,20 @@ def apply_draft(draft: Path, dry_run: bool = False, today: str | None = None, sc
     absent = [a["when"] for a in actions if _norm(a["when"]) not in boxes]
     if absent:
         raise DecisionError("no checkbox matches: " + "; ".join(repr(w) for w in absent))
-    results = []
-    for action in actions:
-        item = {"when": action["when"], "type": action["type"]}
-        if not boxes[_norm(action["when"])]:
-            results.append({**item, "status": "skipped", "detail": "box not ticked"})
-            continue
+    twice = repeated_boxes(text)
+    unclear = [a["when"] for a in actions if _norm(a["when"]) in twice]
+    if unclear:
+        raise DecisionError("more than one checkbox reads: " + "; ".join(repr(w) for w in unclear) + "; give each its own text")
+    look, results = _scan_once(scan), list[dict]()
+    _run_actions(actions, boxes, draft.parent, today, True, look, results)
+    if not dry_run:
+        results = []
         try:
-            changed, detail = HANDLERS[action["type"]](action, draft.parent, today, dry_run, scan)
-        except (OSError, ValueError) as exc:
-            raise DecisionError(f"{action['type']} for {action['when']!r}: {exc}") from exc
-        results.append({**item, "status": "changed" if changed else "unchanged", "detail": detail})
+            _run_actions(actions, boxes, draft.parent, today, False, look, results)
+        except DecisionError as exc:
+            if any(r["status"] == "changed" for r in results):
+                atomic_write_text(draft, text.rstrip() + "\n\n" + _applied_section(today, results) + f"- STOPPED: {exc}\n")
+            raise
     changed_any = any(r["status"] == "changed" for r in results)
     if changed_any and not dry_run:
         atomic_write_text(draft, text.rstrip() + "\n\n" + _applied_section(today, results))

@@ -169,8 +169,14 @@ class Book:
         return max((datetime.fromisoformat(row["at"]) for row in self.of(job) if row.get("result") in results), default=None)
 
     def newest(self, job: Job, key: str | None = None) -> dict | None:
-        """Its newest run; one that was passed over is none."""
-        return next((row for row in reversed(self.of(job, key)) if row["result"] != SKIPPED), None)
+        """Its newest run; one that was passed over is none, also when it was begun and said itself "ask again later"."""
+        passed_over: set[str] = set()
+        for row in reversed(self.of(job, key)):
+            if row["result"] == SKIPPED:
+                passed_over.add(row["at"])
+            elif row["result"] != STARTED or row["at"] not in passed_over:
+                return row
+        return None
 
     def cut_off(self, job: Job) -> str | None:
         """The start of its newest run, when no end was ever written for it."""
