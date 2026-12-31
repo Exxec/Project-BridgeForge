@@ -12,9 +12,13 @@ STAMP_FINDING = "mod-info-game-version-inexact"
 
 
 def _declared_game_version(workspace: Path) -> str | None:
-    """mod_info gameVersion as the author shipped it: original/ first (working/ may already be bumped), then working/."""
+    """mod_info gameVersion as the author shipped it: original/ first (working/ may already be bumped), then working/. A pack's
+    member is found by the working copy's id: the first folder in original/ may be another mod, made for another build (106.3)."""
+    from .live.live_trust import original_root
+
+    own = original_root(workspace)
     originals = sorted((workspace / "original").glob("*/mod_info.json")) + sorted((workspace / "original").glob("*/*/mod_info.json"))
-    for folder in [*(path.parent for path in originals), workspace / "working"]:
+    for folder in [*([own] if own else []), *(path.parent for path in originals), workspace / "working"]:
         if isinstance(version := (read_mod_info(folder) or {}).get("gameVersion"), str):
             return version
     return None
@@ -40,7 +44,7 @@ def _rc_number(version: str) -> int:
     return int(match.group(1)) if match else 0
 
 
-_WILDCARD_TARGET = re.compile(r"(?:^|\.)[xX*](?:\.|$)")
+_EXACT_TARGET = re.compile(r"\d+(?:\.\d+)*a?(?:-RC\d+)?", re.I)  # 0.98x and 0.98.5a-RCx are wildcards too
 
 
 def wildcard_target_refusal(finding_id: str, target: str | None) -> str | None:
@@ -49,9 +53,9 @@ def wildcard_target_refusal(finding_id: str, target: str | None) -> str | None:
     `revive --target 0.98.x` wrote the literal "0.98.x" into mod_info gameVersion: the check raises the finding against
     another series (it normalises the wildcard to 0.98a for its own comparison only) and revive handed the fixer the raw
     target. A wildcard names no build, so the declared version stays as the author wrote it and the finding stays open."""
-    if finding_id != STAMP_FINDING or not target or not _WILDCARD_TARGET.search(target.strip()):
+    if finding_id != STAMP_FINDING or not target or _EXACT_TARGET.fullmatch(target.strip()):
         return None
-    return (f"target '{target}' is a wildcard, not a game version: gameVersion is left as declared. Rerun with an exact "
+    return (f"target '{target}' is a wildcard or no version at all, not a game version: gameVersion is left as declared. Rerun with an exact "
             "build (--target 0.98.5a-RC10, or --vanilla-core @target so revive reads it from the core) to write it.")
 
 

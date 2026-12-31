@@ -101,11 +101,14 @@ def add_parser(subcommands) -> None:
 
 
 def run_cli(args: argparse.Namespace) -> int:
+    from bridgeforge.revive import _provider_roots
     from bridgeforge.scan.scanner import scan_mod
 
+    core, working = getattr(args, "vanilla_core", None), Path(args.workspace) / "working"
     try:
-        # With the core: 4 of 5 mods had "no finding matches" for variant-op-over-budget without it (ROADMAP-3 item 92.22).
-        findings = scan_mod(Path(args.workspace) / "working", vanilla_core=getattr(args, "vanilla_core", None)).findings
+        # With the core: 4 of 5 mods had "no finding matches" for variant-op-over-budget without it (ROADMAP-3 item 92.22). And scanned as
+        # revive and done-audit scan: their compile findings could not be named here (2026-12-31).
+        findings = scan_mod(working, vanilla_core=core, compile_check=core is not None, provider_roots=_provider_roots(working, None, None, core)).findings
         result = accept_selected(Path(args.workspace), args.selectors, args.reason, findings)
     except (OSError, ValueError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)

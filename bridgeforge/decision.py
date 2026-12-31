@@ -96,7 +96,7 @@ def _path(base: Path, value: str) -> Path:
     return path if path.is_absolute() else (base / path).resolve()
 
 
-def _accept(action: dict, base: Path, today: str, dry_run: bool, scan: Callable) -> tuple[bool, str]:
+def _accept(action: dict, base: Path, today: str, dry_run: bool, scan: Callable, planned: dict[Path, str]) -> tuple[bool, str]:
     from .baseline_accept_finding import accept_selected
 
     workspace = _path(base, action["workspace"])
@@ -106,7 +106,7 @@ def _accept(action: dict, base: Path, today: str, dry_run: bool, scan: Callable)
     return True, f"{len(result['added'])} finding key(s) {'would be ' if dry_run else ''}accepted into {result['baseline']}"
 
 
-def _removals(action: dict, base: Path, today: str, dry_run: bool, scan: Callable) -> tuple[bool, str]:
+def _removals(action: dict, base: Path, today: str, dry_run: bool, scan: Callable, planned: dict[Path, str]) -> tuple[bool, str]:
     working = _path(base, action["workspace"]) / "working"
     entries = [validate_entry({"date": today, **entry}, f"entries[{i}]") for i, entry in enumerate(action["entries"])]
     existing = load_removals(working)
@@ -119,11 +119,12 @@ def _removals(action: dict, base: Path, today: str, dry_run: bool, scan: Callabl
     return True, f"{len(new)} removal(s) {'would be ' if dry_run else ''}recorded in {working / 'reports' / 'REMOVALS.json'}"
 
 
-def _schedule(action: dict, base: Path, today: str, dry_run: bool, scan: Callable) -> tuple[bool, str]:
+def _schedule(action: dict, base: Path, today: str, dry_run: bool, scan: Callable, planned: dict[Path, str]) -> tuple[bool, str]:
+    """`planned`: the text of each file as the actions before this one leave it, so a trial finds an anchor one of them adds."""
     path = _path(base, action["file"])
     if not path.is_file():
         raise DecisionError(f"schedule: {path} does not exist")
-    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    lines = (planned[path] if path in planned else path.read_text(encoding="utf-8")).splitlines(keepends=True)
     text = action["line"].strip()
     if any(_ENTRY.sub("", line).strip() == text for line in lines):
         return False, f"line already present in {path}"
@@ -136,12 +137,13 @@ def _schedule(action: dict, base: Path, today: str, dry_run: bool, scan: Callabl
     if not lines[hits[0]].endswith(("\n", "\r")):
         lines[hits[0]] += newline
     lines.insert(hits[0] + 1, entry)
+    planned[path] = "".join(lines)
     if not dry_run:
-        atomic_write_text(path, "".join(lines), newline="")
+        atomic_write_text(path, planned[path], newline="")
     return True, f"line {'would be ' if dry_run else ''}added after the anchor in {path}"
 
 
-def _rig_step(action: dict, base: Path, today: str, dry_run: bool, scan: Callable) -> tuple[bool, str]:
+def _rig_step(action: dict, base: Path, today: str, dry_run: bool, scan: Callable, planned: dict[Path, str]) -> tuple[bool, str]:
     path = _path(base, action["gates_repo"]) / GATES_FILE
     gate = action["gate"]
     if not isinstance(gate, dict) or not gate.get("id"):
@@ -186,13 +188,14 @@ def _scan_once(scan: Callable | None) -> Callable:
 
 def _run_actions(actions: list[dict], boxes: dict[str, bool], base: Path, today: str, dry_run: bool, scan: Callable, results: list[dict]) -> None:
     """Fills `results` as it goes, so a stop on the way still says what was done."""
+    planned: dict[Path, str] = {}
     for action in actions:
         item = {"when": action["when"], "type": action["type"]}
         if not boxes[_norm(action["when"])]:
             results.append({**item, "status": "skipped", "detail": "box not ticked"})
             continue
         try:
-            changed, detail = HANDLERS[action["type"]](action, base, today, dry_run, scan)
+            changed, detail = HANDLERS[action["type"]](action, base, today, dry_run, scan, planned)
         except (OSError, ValueError) as exc:
             raise DecisionError(f"{action['type']} for {action['when']!r}: {exc}") from exc
         results.append({**item, "status": "changed" if changed else "unchanged", "detail": detail})

@@ -78,12 +78,27 @@ def _rule_command_names(root: Path, vanilla_core: Path | None, provider_roots: l
 
 
 def _named_in_jars(root: Path, names: set[str]) -> set[str]:
+    """The names a class of the mod's jars holds as a word of its texts. `data.scripts.FooBar` does not ask for `data.scripts.Foo`; in
+    the raw bytes the length before a text can look like a letter, so the texts themselves are compared (106.3)."""
+    from bridgeforge.bytecode.jar_audit import ClassFileError, parse_constant_pool
     from bridgeforge.scan.scan_classfile import game_loaded_jars, iter_class_files_in_jars
 
     found: set[str] = set()
     for _jar, _member, data in iter_class_files_in_jars(game_loaded_jars(root)):
-        found |= {name for name in names if name.encode() in data}
+        maybe = {name for name in names - found if name.encode() in data}
+        if not maybe:
+            continue
+        try:
+            texts = [entry[1] for entry in parse_constant_pool(data) if entry and isinstance(entry[1], str)]
+        except ClassFileError:  # unreadable: it may ask for them
+            found |= maybe
+            continue
+        found |= {name for name in maybe if any(_word(name).search(text) for text in texts)}
     return found
+
+
+def _word(name: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![\w.]){re.escape(name)}(?![\w.])")
 
 
 def asked_by_place(root: Path, sources: list[Path], vanilla_core: Path | None = None, provider_roots: list[Path] | None = None) -> set[Path]:
@@ -98,6 +113,6 @@ def asked_by_place(root: Path, sources: list[Path], vanilla_core: Path | None = 
     files = [root / "mod_info.json", *(path for path in sorted((root / "data").rglob("*")) if path.suffix.lower() in _NAMING_SUFFIXES)]
     for path in files:
         text = _live_text(path)
-        asked |= {source for source, name in left.items() if source != path and re.search(rf"(?<![\w.]){re.escape(name)}(?![\w.])", text)}
+        asked |= {source for source, name in left.items() if source != path and _word(name).search(text)}
     in_jars = _named_in_jars(root, set(left.values()))
     return asked | {source for source, name in left.items() if name in in_jars}

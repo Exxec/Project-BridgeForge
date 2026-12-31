@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import hashlib
 import subprocess
+import tempfile
 from pathlib import Path
 
+from .agent_command import kill_tree, start_family
 from .workspace import resolve_inside, workspace_paths
 
 
@@ -40,11 +42,68 @@ def create_runtime_profile(workspace: Path, executable: Path, arguments: list[st
         raise ValueError("Scenario marker assertions require the corresponding scenario to be selected.")
     if any(not marker for markers in scenario_markers.values() for marker in markers):
         raise ValueError("Scenario marker assertions may not be empty.")
+    if log_file is None and (required_markers or any(scenario_markers.values())):
+        raise ValueError("Markers are looked for in a log file: name it, or leave the markers out.")
     if log_file is not None:
         resolve_inside(working_directory, log_file)
     profile = {"schema_version": 3, "executable": str(executable), "arguments": arguments, "working_directory": str(working_directory), "staged_mod_directory": str(staged_mod), "staged_mod_tree_sha256": _tree_sha256(staged_mod), "timeout_seconds": timeout_seconds, "log_file": log_file, "required_markers": required_markers or [], "scenarios": scenarios, "scenario_markers": {scenario: list(markers) for scenario, markers in sorted(scenario_markers.items())}, "execution_requires_explicit_flag": True, "limitation": "Scenario labels and log markers are user-authored evidence. Bridgeforge does not prove that the game loaded the staged mod or exercised the labeled scenario."}
     (workspace / "runtime-profile.json").write_text(json.dumps(profile, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return profile
+
+
+def _play(command: list[str], folder: Path, timeout: float) -> tuple[int | None, str, str]:
+    """(exit code, or None at the timeout; stdout; stderr). The output goes to files and everything started ends with the program: with
+    pipes, a timeout ended only the .bat and then waited for the game under it (106.3)."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        process, family = start_family(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+        try:
+            process.wait(timeout=timeout)
+            code: int | None = process.returncode
+        except subprocess.TimeoutExpired:  # the caller gets None, with what it had said
+            code = None
+        finally:
+            if process.poll() is None:
+                kill_tree(process)
+            family.end()
+        said = []
+        for stream in (out, err):
+            stream.seek(0)
+            said.append(stream.read().decode("utf-8", errors="replace").replace("\r\n", "\n"))
+    return code, said[0], said[1]
+
+
+def _log_state(path: Path) -> tuple[bytes, int] | None:
+    return (path.read_bytes(), path.stat().st_mtime_ns) if path.is_file() else None
+
+
+def _written_since(path: Path, before: tuple[bytes, int] | None) -> str | None:
+    """What this run wrote to its log, None when it wrote nothing: an old log passed a run that did nothing (106.3)."""
+    after = _log_state(path)
+    if after is None or after == before:
+        return None
+    appended = before is not None and len(after[0]) > len(before[0]) and after[0].startswith(before[0])
+    return (after[0][len(before[0]):] if appended and before else after[0]).decode("utf-8", errors="replace")
+
+
+def _judged(profile: dict, code: int, text: str | None) -> dict:
+    """`text`: what the run wrote to its log. Markers without a log fail: a profile written before they were refused may have them."""
+    def missing_of(markers: list[str]) -> list[str]:
+        return [marker for marker in markers if text is None or marker not in text]
+
+    markers = profile.get("required_markers") or []
+    log_validation: dict = {"status": "NOT_CONFIGURED"}
+    if profile.get("log_file") or markers:
+        missing = missing_of(markers)
+        log_validation = {"status": "PASS" if text is not None and not missing else "FAILED", "log_file": profile.get("log_file"), "missing_markers": missing}
+        if text is None:
+            log_validation["reason"] = "this run wrote nothing to the log" if profile.get("log_file") else "the profile names no log to look in"
+    scenario_validation = {}
+    for scenario in profile.get("scenarios", []):
+        expected = profile.get("scenario_markers", {}).get(scenario, [])
+        missing = missing_of(expected)
+        scenario_validation[scenario] = {"status": "NOT_CONFIGURED" if not expected else "PASS" if not missing else "FAILED", "missing_markers": missing}
+    failed = code != 0 or log_validation["status"] == "FAILED" or any(item["status"] == "FAILED" for item in scenario_validation.values())
+    return {"status": "FAILED" if failed else "PASS", "scenarios": profile.get("scenarios", []), "scenario_validation": scenario_validation, "exit_code": code, "log_validation": log_validation}
 
 
 def run_runtime_smoke(workspace: Path, execute: bool = False) -> dict:
@@ -67,23 +126,12 @@ def run_runtime_smoke(workspace: Path, execute: bool = False) -> dict:
         (workspace / "runtime-result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return result
     command = [profile["executable"], *profile["arguments"]]
-    try:
-        completed = subprocess.run(command, cwd=profile["working_directory"], capture_output=True, text=True, timeout=profile["timeout_seconds"], check=False)
-        markers = profile.get("required_markers") or []
-        log_validation: dict = {"status": "NOT_CONFIGURED"}
-        if profile.get("log_file"):
-            log_path = resolve_inside(Path(profile["working_directory"]), profile["log_file"])
-            text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
-            missing = [marker for marker in markers if marker not in text]
-            log_validation = {"status": "PASS" if log_path.is_file() and not missing else "FAILED", "log_file": profile["log_file"], "missing_markers": missing}
-        scenario_validation = {}
-        for scenario in profile.get("scenarios", []):
-            expected = profile.get("scenario_markers", {}).get(scenario, [])
-            missing = [marker for marker in expected if marker not in text] if profile.get("log_file") else expected
-            scenario_validation[scenario] = {"status": "NOT_CONFIGURED" if not expected else "PASS" if not missing else "FAILED", "missing_markers": missing}
-        scenarios_failed = any(item["status"] == "FAILED" for item in scenario_validation.values())
-        result = {"status": "PASS" if completed.returncode == 0 and log_validation["status"] != "FAILED" and not scenarios_failed else "FAILED", "scenarios": profile.get("scenarios", []), "scenario_validation": scenario_validation, "exit_code": completed.returncode, "stdout": completed.stdout, "stderr": completed.stderr, "log_validation": log_validation}
-    except subprocess.TimeoutExpired as exc:
-        result = {"status": "TIMED_OUT", "stdout": exc.stdout or "", "stderr": exc.stderr or ""}
+    log_path = resolve_inside(Path(profile["working_directory"]), profile["log_file"]) if profile.get("log_file") else None
+    before = _log_state(log_path) if log_path else None
+    code, stdout, stderr = _play(command, Path(profile["working_directory"]), profile["timeout_seconds"])
+    if code is None:
+        result = {"status": "TIMED_OUT", "stdout": stdout, "stderr": stderr}
+    else:
+        result = _judged(profile, code, _written_since(log_path, before) if log_path else None) | {"stdout": stdout, "stderr": stderr}
     (workspace / "runtime-result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return result

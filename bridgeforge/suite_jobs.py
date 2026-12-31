@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from bridgeforge.agent_command import _Family, kill_tree, start_family
 from bridgeforge.safeio import append_child_output
 
 FINISHED_ENV = "BRIDGEFORGE_SUITE_FINISHED"
@@ -44,23 +45,27 @@ def _shown(lines: list[str], failed: bool) -> list[str]:
 
 
 def run_in_parts(repo: Path, jobs: int, parse: Callable[[list[str]], dict], *, timings: Path | None = None) -> tuple[int, dict]:
-    """Run all parts at once, print a line as each ends and what failed in it: (exit code, the parsed counts of all together)."""
+    """Run all parts at once, print a line as each ends and what failed in it: (exit code, the parsed counts of all together).
+
+    Each part is a family of its own: what its tests started ends with it, also when this process is killed (on Windows; 106.3)."""
     env = {name: value for name, value in os.environ.items() if name != "BRIDGEFORGE_DATA_ROOT"}  # as for the suite in one process
     started = time.monotonic()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         running: dict[int, subprocess.Popen] = {}
+        families: dict[int, _Family] = {}
         try:
             for part in range(1, jobs + 1):
                 command = [sys.executable, "-m", "tests.run_partitioned", "--shard", f"{part}/{jobs}"]
                 if timings is not None:
                     command += ["--timings", str(timings / f"part-{part}.json")]
                 with append_child_output(Path(folder) / f"{part}.txt") as said:
-                    running[part] = subprocess.Popen(command, cwd=repo, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT,
-                                                     env={**env, FINISHED_ENV: str(Path(folder) / f"{part}.finished")})
+                    running[part], families[part] = start_family(command, cwd=repo, stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT,
+                                                                 env={**env, FINISHED_ENV: str(Path(folder) / f"{part}.finished")})
             codes, counts = {}, {}
             while running:
                 for part in [part for part, process in running.items() if process.poll() is not None]:
                     codes[part] = running.pop(part).returncode
+                    families.pop(part).end()
                     lines = (Path(folder) / f"{part}.txt").read_text(encoding="utf-8", errors="replace").splitlines()
                     counts[part] = parse(lines)
                     if not (Path(folder) / f"{part}.finished").is_file():
@@ -72,6 +77,7 @@ def run_in_parts(repo: Path, jobs: int, parse: Callable[[list[str]], dict], *, t
                 time.sleep(POLL_SECONDS)
         finally:
             for process in running.values():  # Ctrl+C: no part goes on in a checkout that is edited next
-                process.kill()
-                process.wait()
+                kill_tree(process)
+            for family in families.values():
+                family.end()
     return max(codes.values(), key=abs, default=1), merged(counts[part] for part in sorted(counts))

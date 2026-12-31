@@ -132,10 +132,10 @@ def _core_digest(core: Path, incomplete: list[str]) -> str:
 
 
 def scanner_identity() -> str:
-    """Digest of the checks and rules themselves: every `*.py` and `**/*.json` in the bridgeforge package."""
+    """Digest of the checks and rules themselves: every `*.py`, `**/*.json` and `**/*.java` (the Janino check) in the bridgeforge package."""
     if "value" not in _SCANNER_CACHE:
         package = Path(__file__).resolve().parent.parent
-        rules = [p for p in sorted(package.rglob("*.json")) if p.is_file() and "__pycache__" not in p.relative_to(package).parts]
+        rules = [p for p in sorted([*package.rglob("*.json"), *package.rglob("*.java")]) if p.is_file() and "__pycache__" not in p.relative_to(package).parts]
         sources = sorted([*python_sources(package), *rules])
         _SCANNER_CACHE["value"] = _tree_digest([(p.relative_to(package).as_posix(), _sha256(p)) for p in sources])
     return _SCANNER_CACHE["value"]

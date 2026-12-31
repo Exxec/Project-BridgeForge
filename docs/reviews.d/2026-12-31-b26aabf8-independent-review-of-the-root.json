@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "b26aabf83316a8ed38556e664a368578a4271a91",
+  "date": "2026-12-31",
+  "by": "independent review of the root files, seventh batch, 106.3",
+  "scope": [
+    "bridgeforge/balance_record.py",
+    "bridgeforge/battle_scenario.py",
+    "bridgeforge/battle_variants.py",
+    "bridgeforge/behavior_comparability.py",
+    "bridgeforge/behavior_discovery.py",
+    "bridgeforge/boot_test.py",
+    "bridgeforge/build_tag.py",
+    "bridgeforge/carry_records.py",
+    "bridgeforge/check_impact.py",
+    "bridgeforge/class_uses.py",
+    "bridgeforge/cli.py",
+    "bridgeforge/contract_check.py",
+    "bridgeforge/copy_drift.py",
+    "bridgeforge/decision.py",
+    "bridgeforge/done_audit.py",
+    "bridgeforge/explain_proofs.py",
+    "bridgeforge/java/BridgeforgeAst.java",
+    "bridgeforge/java/BridgeforgeDelegateMethod.java",
+    "bridgeforge/kit_resources/verify_kit.py",
+    "bridgeforge/loose_script_names.py",
+    "bridgeforge/mass_test.py",
+    "bridgeforge/measured_run.py",
+    "bridgeforge/prepare_test.py",
+    "bridgeforge/recipe_trial.py",
+    "bridgeforge/reference_rigs.py",
+    "bridgeforge/release.py",
+    "bridgeforge/report.py",
+    "bridgeforge/revive_render.py",
+    "bridgeforge/revive_version.py",
+    "bridgeforge/runtime.py",
+    "bridgeforge/state_snapshot.py",
+    "bridgeforge/suite_jobs.py",
+    "bridgeforge/test_plan.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "no game, rig, network or contract-check was started; the two Java helpers were read, not run",
+    "files listed with a diff were read in the diff and where it leads",
+    "whether tests watch the guards of boot_test and state_snapshot was not settled: those runs did not finish",
+    "the repairs had no second reader"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/check_impact.py",
+      "kind": "K4",
+      "fault": "an unfixed compile finding reads CLEARED: the scan ran without the compile check and the libraries revive had used",
+      "case": "int x = \"no\"; in a loose script",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_workspace_is_scanned_as_revive_scanned_it, test_a_check_that_did_not_run_clears_nothing",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/runtime.py",
+      "kind": "K1",
+      "fault": "the log of an earlier run passes a run that wrote nothing",
+      "case": "READY from last week",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_the_log_of_an_earlier_run_passes_nothing",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/revive_version.py",
+      "kind": "K6",
+      "fault": "the version of another mod of the pack, or of the working copy, is taken for the author's",
+      "case": "original/mod_info.json; original/Pack/Core beside original/Pack/Worlds",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_the_version_is_the_authors_whatever_the_original_looks_like",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/runtime.py",
+      "kind": "K3",
+      "fault": "a timeout does not end a game that a .bat started, and waits for it",
+      "case": "a .bat with a program of 8 s, timeout 2 s",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_timeout_ends_what_a_launcher_started",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/suite_jobs.py",
+      "kind": "K3",
+      "fault": "the parts of a suite go on after the suite was killed, and what a part started after the part",
+      "case": "the parent killed; Ctrl+C",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_no_part_goes_on_when_the_suite_is_killed, test_what_a_part_started_ends_with_it",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/check_impact.py",
+      "kind": "K1",
+      "fault": "a resumed run mixes the answers of two scanners or two cores",
+      "case": "the scanner changed after an interruption",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_resumed_run_keeps_only_what_the_same_scanner_said",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/mass_test.py",
+      "kind": "K4",
+      "fault": "a resumed run with one more Java says a mod passed on all of them that never ran on it",
+      "case": "j17, then j17 and j25",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_mod_is_not_credited_with_a_java_it_never_ran_on",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/runtime.py",
+      "kind": "K4",
+      "fault": "markers that must be in the log are ignored when no log is named",
+      "case": "required_markers without log_file",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_markers_need_a_log",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/loose_script_names.py",
+      "kind": "K2",
+      "fault": "a longer class name in a jar counts as the script's name, and a file nobody loads is called a crash",
+      "case": "data.scripts.FooBar for data.scripts.Foo",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_longer_class_name_does_not_ask_for_a_script",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/measured_run.py",
+      "kind": "K6",
+      "fault": "a log that names another run gives figures under this run's mods and Java",
+      "case": "manifest_id of another run",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_log_of_another_run_gives_no_figures",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/revive_version.py",
+      "kind": "other",
+      "fault": "0.98x and 0.98.5a-RCx are written into gameVersion",
+      "case": "--target 0.98x",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_only_an_exact_version_is_written",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/decision.py",
+      "kind": "other",
+      "fault": "a draft is refused when one action builds on the one before it",
+      "case": "the second anchor is the first one's line",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_scheduled_line_may_follow_one_the_draft_adds",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/behavior_discovery.py",
+      "kind": "K7",
+      "fault": "a row whose quoted name starts with # is passed over, though the game keeps it (RC8-47)",
+      "case": "\"#Light Mortar\"",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_quoted_hash_is_no_comment",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/check_impact.py",
+      "kind": "other",
+      "fault": "more findings than before read UNCHANGED",
+      "case": "2 before, 9 now",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_more_than_before_is_told",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/runtime.py",
+      "kind": "other",
+      "fault": "output that is not UTF-8 is lost",
+      "case": "the byte E9",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_output_that_is_not_utf_8_is_kept",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/battle_variants.py",
+      "kind": "K7",
+      "fault": "a variant without a display name is refused, though 12 of the game's own have none",
+      "case": "\"displayName\": \"\"",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_variant_may_have_an_empty_display_name",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "17",
+      "file": "bridgeforge/measured_run.py",
+      "kind": "K1",
+      "fault": "a fleet battle that ended is said not to have ended",
+      "case": "BF-DUEL|battle|END without frames",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_battle_that_ended_is_not_called_cut_off",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "18",
+      "file": "bridgeforge/release.py",
+      "kind": "K9",
+      "fault": "three guards no test watched: files that are not shipped in the licence gate, a locked workspace tried again (check_impact), a similar live-test section (test_plan)",
+      "case": "mutants survived",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root_g.py: test_a_local_only_jar_that_is_not_shipped_does_not_block_the_release, test_a_workspace_that_could_not_be_read_is_tried_again, test_a_section_with_a_similar_name_is_named_not_used",
+      "settled": "2026-12-31"
+    }
+  ]
+}
