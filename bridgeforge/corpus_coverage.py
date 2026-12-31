@@ -50,6 +50,7 @@ class Reason:
 # Reasons more than one command gives.
 UNDERSCORE = Reason("folder name starts with _ (history, rigs, tools)", BY_RULE)
 CLOSED = Reason("closed by the owner (SUPERSEDED or NOT_REVIVABLE)", BY_RULE)
+LOCKED = Reason("folder could not be opened", UNREAD)
 NO_MOD_ROOT = Reason("no mod_info.json found", UNREAD)
 # 188 of 354 Done/ folders keep the mod at the top (no Done/X/X/); some readers accept only the nested layout. Which readers
 # should accept it waits on the owner (ROADMAP-3 100.20), so until then it is visible but does not fail a run.

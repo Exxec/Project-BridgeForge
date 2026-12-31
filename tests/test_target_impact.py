@@ -7,15 +7,20 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
+from bridgeforge import target_impact as target_impact_module
 from bridgeforge.parallel import default_jobs
+from bridgeforge.scan.scanner import scan_mod
 from bridgeforge.target_impact import discover_mods, render, target_impact
 from bridgeforge.target_impact_inputs import checkpoint_header, mod_inputs
 from tests.support import javac_path, resolved_temp_dir
+from tests.support import write_text as _write
 from tests.test_jar_linkage import _compile, _jar
 
 _PKG = "com/fs/starfarer/api/combat/"
@@ -319,6 +324,44 @@ class UnreadableJarTests(unittest.TestCase):
         self.assertIn("### queue/broken (broken 1): UNREADABLE", text)
         self.assertIn("- jar `jars/broken.jar` could not be read:", text)
         self.assertIn("UNREADABLE 1", text)
+
+    def test_a_mod_whose_files_cannot_all_be_read_is_not_clean(self) -> None:
+        with resolved_temp_dir() as root:
+            old, new = _empty_core(root / "old"), _empty_core(root / "new")
+            for name in ("held", "locked", "open"):
+                _jar_mod(root / "queue", name, _good_jar())
+            files, folders = target_impact_module.mod_inputs, target_impact_module._mod_folders
+
+            def refused(folder: Path) -> list[Path]:
+                if folder.name == "locked":
+                    raise PermissionError(5, "Access is denied", str(folder))
+                return folders(folder)
+
+            with mock.patch.object(target_impact_module, "mod_inputs", lambda folder, jars: None if folder.name == "held" else files(folder, jars)), \
+                    mock.patch.object(target_impact_module, "_mod_folders", refused), redirect_stderr(io.StringIO()) as said:
+                result = target_impact([root / "queue"], old, new)
+        self.assertEqual({r["mod"]: r["verdict"] for r in result["records"]}, {"queue/held": "UNREADABLE", "queue/open": "CLEAN"})
+        self.assertEqual({row["mod"]: row["reason"] for row in result["not_read"]}, {"queue/held": "some of its files could not be read", "queue/locked": "folder could not be opened"})
+        self.assertEqual((result["coverage"]["read"], result["coverage"]["unread"]), (1, 2))
+        self.assertIn("queue/locked is left out", said.getvalue())
+
+    def test_a_folder_that_cannot_be_listed_is_seen_by_the_digest_and_by_the_scan(self) -> None:
+        real = os.scandir
+
+        def locked(folder=".") -> object:
+            if Path(os.fspath(folder)).name == "data":
+                raise PermissionError(13, "Access is denied", str(folder))
+            return real(folder)
+
+        with resolved_temp_dir() as root:
+            mod = _jar_mod(root, "m", _good_jar())
+            _write(mod / "data" / "x.json", "{ broken {{")
+            self.assertIn("unverified-json-syntax", {finding.id for finding in scan_mod(mod).findings})
+            self.assertIsNotNone(mod_inputs(mod, []))
+            with mock.patch.object(os, "scandir", locked):
+                self.assertIsNone(mod_inputs(mod, []))
+                with self.assertRaises(PermissionError):
+                    scan_mod(mod)
 
     def test_a_jar_with_one_corrupt_entry_is_unreadable(self) -> None:
         result = self._run({"halfread": _bad_entry_jar()})

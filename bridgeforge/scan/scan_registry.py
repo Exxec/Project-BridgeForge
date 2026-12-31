@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -76,13 +77,21 @@ def _walk_files(root: Path, incomplete: list[str]) -> list[tuple[str, Path]]:
     if not root.is_dir():
         incomplete.append(f"{root} is not a folder")
         return found
-    for path in sorted(root.rglob("*")):
+    folders: list[OSError] = []
+    for path in files_below(root, folders):
         try:
             if path.is_file():
                 found.append((path.relative_to(root).as_posix(), path))
         except OSError as exc:
             incomplete.append(f"{path}: {exc}")
+    incomplete += [str(exc) for exc in folders]
     return found
+
+
+def files_below(root: Path, unlisted: list[OSError]) -> list[Path]:
+    """What is no folder below `root`, in path order; a folder that cannot be listed goes to `unlisted`. `rglob` passes over such a
+    folder without a word: a mod with a locked `data/` had no findings, and `target-impact` called it CLEAN (2026-12-30)."""
+    return sorted(Path(folder) / name for folder, _folders, names in os.walk(root, onerror=unlisted.append) for name in names)
 
 
 def _hash_tree(root: Path, incomplete: list[str], *, skip=lambda relative: False) -> str:

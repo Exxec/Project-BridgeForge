@@ -35,6 +35,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Next: 106.4.
   Eight more root files reviewed 2026-12-30 (`docs/reviews.d`), four of them for the first time: 16 faults, all fixed, and tests for most of the guards none watched (#471).
   Nine more the same day, eight for the first time: 14 faults, all fixed, three of them in `requalify`, which could call an unplayed archive played (#472).
+  One locked folder ended `target-impact`, `dependency-graph` and `check-impact` too, and `target-impact` called such a mod CLEAN; every queue command tried on a queue with one (#473).
   `supersession` counted ships an author had commented out as content in 39 of 382 queued mods (Kingdom of Terra: 506, the game reads 226); `library-users` missed what a
   script reaches through the mod's own jar. `supersession` was not run again over the queue: its stored verdicts are of the old count.
   Status: NEEDS-LIVE (one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441)

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import zipfile
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
@@ -603,8 +604,13 @@ def dependency_graph(queue_root: Path, provider_roots: list[Path], *, vanilla_co
                 item["workspace"] == revival_state(item["mod_id"]) for item in kept["report"]["provider_set"] if "workspace" in item)
             report = kept["report"] if kept is not None and resumed else None
             if report is None:
-                report = dependency_substitutes(working, provider_roots, vanilla_core=vanilla_core, ops=queue_root,
-                                                policy_path=policy_path, index_path=index_path)
+                try:
+                    report = dependency_substitutes(working, provider_roots, vanilla_core=vanilla_core, ops=queue_root,
+                                                    policy_path=policy_path, index_path=index_path)
+                except OSError as exc:  # a folder Windows has locked: it ended the graph of the whole queue (2026-12-30)
+                    print(f"dependency-graph: {working.parent.name} is left out: {exc}", file=sys.stderr)
+                    passed_over.append(cov.LOCKED)
+                    continue
                 if write_reports:
                     write_dependency_report(report, working, now)
                 report = {key: report[key] for key in ("mod_id", "strategy", "provider_set", "uncovered")}

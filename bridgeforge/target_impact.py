@@ -44,6 +44,7 @@ SCHEMA_VERSION = 4
 UNREADABLE = "UNREADABLE"
 VERDICTS = ("BREAKS", "RELINK", "REVIEW", "CLEAN", UNREADABLE)
 JAR_UNREADABLE = cov.Reason("a declared jar could not be read", cov.UNREAD)
+FILES_UNREADABLE = cov.Reason("some of its files could not be read", cov.UNREAD)
 SECOND_COPY = cov.Reason("another copy of a mod already taken from the same folder", cov.BY_RULE)
 # Listed, but no REVIEW verdict on their own: Ironclads replaces ship_data.csv, wing_data.csv and weapon_data.csv lacking
 # 13 to 17 of RC8's columns each (tags, rarity, tech/manufacturer, ...) and was LIVE_VALIDATED on RC8, so the loader reads a
@@ -119,7 +120,12 @@ def discover_with_skips(roots: list[Path]) -> tuple[list[tuple[str, Path]], list
             if child.name.startswith("_"):
                 skipped.append((label, cov.UNDERSCORE))
                 continue
-            folders = _mod_folders(child)
+            try:
+                folders = _mod_folders(child)
+            except OSError as exc:  # one locked folder ended the whole comparison (Wide-Horizons-1.5.1b, 2026-12-30)
+                print(f"target-impact: {label} is left out: {exc}", file=sys.stderr)
+                skipped.append((label, cov.LOCKED))
+                continue
             if not folders:
                 skipped.append((label, cov.NO_MOD_ROOT))
                 continue
@@ -328,18 +334,26 @@ def mod_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list
     return record
 
 
+def _with_files(record: dict, files: str | None) -> dict:
+    """The record with the digest of the files it speaks of. Without one a file or a folder could not be read, and nothing found in
+    the others is not CLEAN: a workspace whose folder Windows had locked was (2026-12-30)."""
+    if files is None and record["verdict"] == "CLEAN":
+        record = {**record, "verdict": UNREADABLE, "next": ["some of its files could not be read: close what holds them, or give yourself access, then run target-impact again"], "fixers_only": False}
+    return {**record, "mod_files": files}
+
+
 def _checked_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list[Path]) -> tuple[str | None, dict]:
     """(digest of the inputs, impact). The digest is taken first: a file changed during the check makes the record stale."""
     inputs = mod_inputs(folder, provider_jars)
     files = mod_inputs(folder, []) if provider_jars else inputs
-    return inputs, {**mod_impact(folder, old_core, new_core, provider_jars), "mod_files": files}
+    return inputs, _with_files(mod_impact(folder, old_core, new_core, provider_jars), files)
 
 
 def _plain_impact(folder: Path, old_core: Path, new_core: Path, provider_jars: list[Path]) -> tuple[None, dict]:
     """The same without the providers' digest, for a run that keeps no checkpoint. `mod_files` says which files were checked, for
     `retarget` to see a change made since (106.3 area 7)."""
     files = mod_inputs(folder, [])
-    return None, {**mod_impact(folder, old_core, new_core, provider_jars), "mod_files": files}
+    return None, _with_files(mod_impact(folder, old_core, new_core, provider_jars), files)
 
 
 def verdict_of(record: dict) -> str:
@@ -548,16 +562,16 @@ def target_impact(roots: list[Path], old_core: Path, new_core: Path, *, checkpoi
                 progress(done, len(mods), label, record, seconds)
     records = [by_label[label] for label, _ in mods]
     verdicts = Counter(r["verdict"] for r in records)
-    unread_mods = [r["mod"] for r in records if r["verdict"] == UNREADABLE]
+    unread_mods = [(r["mod"], JAR_UNREADABLE if r["unreadable_jars"] else FILES_UNREADABLE) for r in records if r["verdict"] == UNREADABLE]
     return {"schema_version": SCHEMA_VERSION, "mode": "TARGET_IMPACT", "old_core": str(old_core), "new_core": str(new_core),
             "old_core_build": core_game_version(old_core), "new_core_build": core_game_version(new_core),
             "mods": len(records), "verdicts": {v: verdicts.get(v, 0) for v in VERDICTS},
             "by_member": by_member(records, "mod"),
             "records": records, "skipped": skipped,
             "coverage": cov.tally(len(records) - len(unread_mods), [reason for _, reason in passed_over] + [cov.CLOSED] * len(skipped)
-                                  + [JAR_UNREADABLE] * len(unread_mods)),
+                                  + [reason for _, reason in unread_mods]),
             "not_read": [{"mod": label, "reason": reason.text} for label, reason in passed_over if reason.kind == cov.UNREAD]
-                        + [{"mod": mod, "reason": JAR_UNREADABLE.text} for mod in unread_mods],
+                        + [{"mod": mod, "reason": reason.text} for mod, reason in unread_mods],
             "note": "Only what differs between the two cores. CLEAN means none of these checks changed, not that the mod "
                     "works on the new version: content, settings and behaviour changes need the scan and a live test."}
 
@@ -600,7 +614,7 @@ def render(result: dict) -> str:
     skipped = result.get("skipped") or []
     lines = [f"# Target impact: {result['mods']} mods", "", f"Old core: `{result['old_core']}`{_build_text(result, 'old')}", f"New core: `{result['new_core']}`{_build_text(result, 'new')}", "",
              f"BREAKS {v['BREAKS']}, RELINK {v['RELINK']} (recompile only), REVIEW {v.get('REVIEW', 0)} (data the new core treats differently), CLEAN {v['CLEAN']}"
-             + (f", UNREADABLE {v[UNREADABLE]} (a declared jar could not be read)" if v.get(UNREADABLE) else ""), "", result["note"], "",
+             + (f", UNREADABLE {v[UNREADABLE]} (a declared jar, or other files, could not be read)" if v.get(UNREADABLE) else ""), "", result["note"], "",
              *([f"Not checked, closed by the owner: {', '.join(f'{s['mod']} ({s['status']})' for s in skipped)}.", ""] if skipped else []),
              *([cov.line(result["coverage"]), ""] if result.get("coverage") else []),
              *([f"Could not read: {', '.join(f'{n['mod']} ({n['reason']})' for n in result['not_read'])}.", ""] if result.get("not_read") else []),
