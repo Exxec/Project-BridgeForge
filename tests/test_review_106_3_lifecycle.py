@@ -567,7 +567,8 @@ class ResumeTests(unittest.TestCase):
                     mock.patch.object(module, "audit_one", side_effect=lambda folder, *_a: order.append(f"audit {folder.name}")
                                       or {"mod": folder.name, "status": "CLEAN", "stale": None, "findings": []}):
                 module.done_audit(root / "Done", root / "queue", quiet=True)
-        self.assertEqual(order, ["state A", "audit A", "state B", "audit B"])
+        # Twice each: with its workspace for a resumed run, and alone for `requalify`.
+        self.assertEqual(order, ["state A", "state A", "audit A", "state B", "state B", "audit B"])
 
     def test_an_unchanged_archive_is_still_taken_from_the_checkpoint(self) -> None:
         for run, module, judge in self._runs():
