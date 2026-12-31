@@ -56,11 +56,15 @@ def _value(finding: object, key: str) -> object:
 def _covers(entry: dict, finding: object) -> bool:
     """An entry covers a finding of its id; one that names `classifications` covers only those. `csv-row-extra-columns`
     is SAFE for padding (RC8-62 a: the game ignores the cells) and MANUAL for a spilled row, whose cells load into the
-    wrong columns, so only the SAFE ones are accepted (ROADMAP-3 100.8)."""
+    wrong columns, so only the SAFE ones are accepted (ROADMAP-3 100.8). `evidence_has` and `evidence_lacks` narrow an entry by
+    what the scan wrote as evidence: a whole line that must be there, and the beginning of a line that must not (104.72)."""
     if _value(finding, "id") != entry["finding"]:
         return False
     allowed = entry.get("classifications")
-    return not allowed or _value(finding, "classification") in allowed
+    evidence = _value(finding, "evidence")
+    said = [str(line) for line in evidence] if isinstance(evidence, (list, tuple)) else []
+    return ((not allowed or _value(finding, "classification") in allowed) and all(line in said for line in entry.get("evidence_has") or ())
+            and not any(line.startswith(start) for line in said for start in entry.get("evidence_lacks") or ()))
 
 
 def accepts(finding: object) -> bool:

@@ -1,0 +1,1 @@
+- `undeclared-library-dependency` no longer asks about a library the mod uses only behind a check that it is installed (104.72), and `maintenance` measures speed and memory of the long commands once for each new game version (108.3).

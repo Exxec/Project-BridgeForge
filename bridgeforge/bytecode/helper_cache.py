@@ -12,8 +12,11 @@ import getpass
 import os
 import stat
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
+
+from bridgeforge.safeio import REPLACE_WAITS
 
 
 class HelperCacheUnsafe(RuntimeError):
@@ -91,7 +94,19 @@ def make_helper_folder(folder: Path, unavailable: type[Exception] = HelperCacheU
 
 
 def _put(source: Path, target: Path) -> None:
-    """Move `source` to `target` unless the same bytes are there. Another file there is what a build cut short left: replaced."""
+    """Move `source` to `target` unless the same bytes are there. Another file there is what a build cut short left: replaced.
+
+    While another process puts the same class there, Windows refuses even to read it for a moment (Errno 13, one full suite of
+    2026-12-30), so a refusal is tried again as `safeio` does. A file held longer still raises."""
+    for wait in REPLACE_WAITS:
+        try:
+            return _put_once(source, target)
+        except PermissionError:
+            time.sleep(wait)
+    _put_once(source, target)
+
+
+def _put_once(source: Path, target: Path) -> None:
     try:
         os.rename(source, target)  # on Windows refused when the target exists; on POSIX it swaps the file whole
     except FileExistsError:

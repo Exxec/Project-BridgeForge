@@ -17,7 +17,7 @@ from pathlib import Path
 from bridgeforge.automation import tier_for
 from bridgeforge.revive import next_action, revive
 from bridgeforge.escalation.escalation import verify
-from bridgeforge.standing_acceptance import acceptance_for, accepted_records, blocks_when_new, standing_acceptances
+from bridgeforge.standing_acceptance import acceptance_for, accepted_records, accepts, blocks_when_new, standing_acceptances
 from tests.support import resolved_temp_dir, stub_core, write_text as _write
 from tests.test_rc8_variant_and_asset_checks import (
     SHIP_DATA_HEADER,
@@ -30,6 +30,7 @@ from tests.test_rc8_variant_and_asset_checks import (
 
 MISMATCH, WINGS, MISSING = "variant-weapon-slot-mismatch", "variant-wings-exceed-bays", "variant-weapon-slot-missing"
 # The fixture's ship_data.csv and weapon_data.csv have no tech/manufacturer column, so each also carries one of these.
+LIBRARY = "undeclared-library-dependency"
 DESIGN, EXTRA = "csv-missing-design-type-column", "csv-row-extra-columns"
 VARIANT = "data/variants/demo_variant.variant"
 BEHAVIOUR = Path(__file__).resolve().parent.parent / "docs" / "RC8_BEHAVIOUR.md"
@@ -98,9 +99,34 @@ class StandingAcceptanceTableTests(unittest.TestCase):
         self.assertTrue(standing_acceptances())
         for entry in standing_acceptances():
             # An entry for some classifications only leaves the rest of its id as work, so the id keeps its tier (100.8).
-            self.assertEqual(tier_for(entry["finding"]), "auto" if entry.get("classifications") else "none", entry["finding"])
+            self.assertEqual(tier_for(entry["finding"]), "auto" if entry.get("classifications") or entry.get("evidence_has") else "none", entry["finding"])
             self.assertTrue(entry["evidence"])
             self.assertEqual(set(entry["evidence"]) - proven, set(), f"{entry['id']} cites rows docs/RC8_BEHAVIOUR.md lacks")
+
+    def test_a_library_is_accepted_only_when_every_use_seen_is_checked(self) -> None:
+        # Owner 2026-12-30: "yes to all three", to "accept safely checked optional libraries for all mods" (104.72).
+        def found(*lines: str) -> dict:
+            return {"id": LIBRARY, "classification": "REVIEW", "evidence": ["library:Nexerelin", *lines]}
+
+        self.assertTrue(accepts(found("guard:present", "jars/demo.jar")))
+        self.assertFalse(accepts(found("jars/demo.jar")))
+        self.assertFalse(accepts({"id": LIBRARY}))
+        for line in ("required:throws-without", "jar-class-without-source:demo.Unseen", "probe-present-but-unguarded-use:src/Demo.java"):
+            self.assertFalse(accepts(found("guard:present", line)), line)
+
+    def test_a_guarded_library_is_not_asked_about_and_a_required_one_is(self) -> None:
+        plugin = "package demo;\nimport exerelin.utilities.NexConfig;\npublic class %s {{ void a() {{ {} NexConfig.x(); }} }}\n"
+        check = 'if (com.fs.starfarer.api.Global.getSettings().getModManager().isModEnabled("nexerelin"))'
+        for name, body, asked in (("guarded elsewhere", "", 0), ("not guarded", None, 1)):
+            with self.subTest(name), resolved_temp_dir() as root:
+                working = root / "In operation" / "Lib" / "working"
+                _json(working / "mod_info.json", {"id": "lib", "name": "Lib", "version": "1", "gameVersion": "0.98a-RC8"})
+                _write(working / "src/demo/A.java", plugin.replace("%s", "A").format(""))
+                if body is not None:
+                    _write(working / "src/demo/B.java", plugin.replace("%s", "B").format(check))
+                result = revive(working.parent, apply=False)
+            self.assertEqual(len([p for p in result["packets"] if p["finding"] == LIBRARY]), asked)
+            self.assertEqual([r["roadmap"] for r in result["standing_acceptances"] if r["finding"] == LIBRARY], [] if asked else ["104.72"])
 
     def test_records_group_findings_per_acceptance(self) -> None:
         findings = [{"id": MISMATCH, "file": VARIANT}, {"id": MISMATCH, "file": VARIANT}, {"id": WINGS, "file": VARIANT},

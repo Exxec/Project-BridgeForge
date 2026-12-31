@@ -1,0 +1,1 @@
+- **zzz Bingus Sustem** 0.6.9+bf.2: Asks for Industrial Evolution 5.1.d instead of 4.1.b: with 5.x installed the launcher would have switched the mod off (RC8-23). It passed its live run with 5.1.d (RC10LV-G23-0985a-20261221).

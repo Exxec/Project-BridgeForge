@@ -97,11 +97,11 @@ class MaintenanceTests(unittest.TestCase):
                 ("recovery", 2, "", mt.FAILED), ("contracts", 3, "", mt.FAILED), ("recovery", mt.CRASHED, "", mt.FAILED), ("recovery", None, "", mt.FAILED),
                 ("after-merge", 0, "x BEHIND by 3", mt.READ_IT), ("after-merge", 1, "", mt.FAILED), ("after-merge-board", 0, board, mt.FOUND), ("after-merge-board", 0, board.replace("1 dis", "12 dis"), mt.FOUND),
                 ("after-merge-board", 0, board.replace("1 dis", "0 dis"), mt.CLEAN), ("after-merge-board", 2, "could not read", mt.FAILED), ("contracts", 1, "", mt.FOUND), ("contracts", 2, "", mt.PARTLY), ("evidence", 0, "", mt.READ_IT), ("evidence", 1, "", mt.FOUND),
-                ("archives", 0, "Counts: STALE 1", mt.READ_IT), ("archives", 3, "", mt.READ_IT), ("archives", 1, "", mt.FAILED), ("recovery", 0, "", mt.CLEAN), ("recovery", 1, "", mt.FOUND), ("recovery", 3, "2 NOT CHECKED", mt.PARTLY),
+                ("archives", 0, "Counts: STALE 1", mt.READ_IT), ("archives", 3, "", mt.READ_IT), ("archives", 1, "", mt.FAILED), ("cost", 1, "", mt.FOUND), ("cost", 2, "", mt.FAILED), ("recovery", 0, "", mt.CLEAN), ("recovery", 1, "", mt.FOUND), ("recovery", 3, "2 NOT CHECKED", mt.PARTLY),
                 ("recovery", 3, "bridgeforge: a game is running: nothing was rehearsed, ask again later", mt.SKIPPED), ("start", 0, "", mt.READ_IT), ("start", 2, "", mt.FAILED), ("task", 0, "", mt.READ_IT), ("reviews", 0, "3 not read", mt.READ_IT)):
             with self.subTest(name, code=code, said=said):
                 self.assertEqual(mt.outcome(REAL[name], code, said)[0], expected)
-        self.assertEqual(set(REAL), {"contracts", "evidence", "archives", "recovery", "start", "task", "reviews", "after-merge", "after-merge-board"})
+        self.assertEqual(set(REAL), {"contracts", "evidence", "archives", "cost", "recovery", "start", "task", "reviews", "after-merge", "after-merge-board"})
 
     def test_a_job_is_due_again_after_its_time(self) -> None:
         self.book(LOOK, WEEKLY)
@@ -330,10 +330,13 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(len({job.id for job in mt.CALENDAR}), len(mt.CALENDAR))
         for job in mt.CALENDAR:
             with self.subTest(job.id):
-                self.assertEqual(check_command(build_parser(), [word.replace("{key}", "1") for word in job.command], True), [])
+                if job.command[0].endswith(".py"):
+                    self.assertTrue((mt.checkout_root() / job.command[0]).is_file())
+                else:
+                    self.assertEqual(check_command(build_parser(), [word.replace("{key}", "1") for word in job.command], True), [])
                 self.assertIn(job.when, (*mt.EVERY, *mt.EVENTS))
                 self.assertTrue(job.why and job.minutes)
-                self.assertEqual(job.id in ("contracts", "evidence", "archives", "recovery"), job.alone)
+                self.assertEqual(job.id in ("contracts", "evidence", "archives", "cost", "recovery"), job.alone)
                 self.assertFalse({"--apply", "--write", "--forward", "--remember", "--accept"} & set(job.command), "a job only looks")
         self.assertEqual({job.when for job in mt.CALENDAR}, {"quarter", *mt.EVENTS})
 
@@ -348,6 +351,27 @@ class CalendarTests(unittest.TestCase):
             with mock.patch.object(mt, "STARTER", mt.STARTER.replace("sys.exit(main(sys.argv[1:]))", "raise RuntimeError('boom')")):
                 self.assertEqual(mt._play(["x"], root, root / "d.txt", 60), mt.CRASHED)
             self.assertIn("boom", (root / "d.txt").read_text(encoding="utf-8"))
+
+    def test_a_script_of_the_checkout_is_run_with_the_folders_of_this_machine(self) -> None:
+        """108.3: speed and memory are measured once for a new game version, not every week (owner 2026-12-30)."""
+        job = REAL["cost"]
+        self.assertEqual((job.when, job.codes), ("game-version", {0: mt.CLEAN, 1: mt.FOUND}))
+        self.assertTrue(mt._program(job.command).startswith("tests/run_cost.py --corpus"))
+        with resolved_temp_dir() as root:
+            said = mt._spelled(list(job.command), root)
+            self.assertEqual(said[2], str(Path.home() / "BridgeForge-cost"))
+            self.assertEqual(said[4], root.as_posix() + "/bridgeforge-state/run-cost.jsonl")
+            script = root / "look.py"
+            _write(script, "import sys\nprint(sys.argv[1:], __name__)\nif sys.argv[1] == 'x': raise RuntimeError('boom')\nsys.exit(int(sys.argv[1]))\n")
+            for word, code in (("1", 1), ("0", 0), ("x", mt.CRASHED)):  # a crash is not read as "something was found"
+                self.assertEqual(mt._play([str(script), word], root, root / f"{word}.txt", 60), code)
+            self.assertIn("['1'] __main__", (root / "1.txt").read_text(encoding="utf-8"))
+            self.assertIn("not here: ~/BridgeForge-cost", self._without_home(root, job))
+
+    @staticmethod
+    def _without_home(root: Path, job: mt.Job) -> str:
+        with mock.patch.dict("os.environ", {"HOME": str(root), "USERPROFILE": str(root)}):
+            return mt.hindrance(mt.Book(root), job, NOW) or ""
 
     def test_the_archives_are_compared_with_the_target_and_a_limit_is_minutes(self) -> None:
         self.assertEqual(REAL["archives"].command[-2:], ("--vanilla-core", "@target"))

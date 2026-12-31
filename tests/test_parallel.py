@@ -193,6 +193,33 @@ class CommandTests(unittest.TestCase):
 
 
 class HelperBuildTests(unittest.TestCase):
+    def test_a_class_another_process_holds_for_a_moment_is_tried_again_and_one_held_for_good_is_reported(self) -> None:
+        def compiled(folder: Path) -> None:
+            _write(folder / "Main.class", "new")
+
+        real = Path.read_bytes
+        for refusals, works in ((2, True), (99, False)):
+            with self.subTest(refusals=refusals), resolved_temp_dir() as root:
+                folder, left = root / "ast" / "d", [refusals]
+                _write(folder / "Main.class", "new")  # the other process was first
+
+                def held(path: Path, folder: Path = folder, left: list[int] = left) -> bytes:
+                    if path.parent == folder and left[0]:
+                        left[0] -= 1
+                        raise PermissionError(13, "Permission denied", str(path))
+                    return real(path)
+
+                def refused(source: Path, target: Path) -> None:  # as Windows does; POSIX would swap the file
+                    raise FileExistsError(17, "exists", str(target))
+
+                with mock.patch.object(Path, "read_bytes", held), mock.patch("bridgeforge.bytecode.helper_cache.os.rename", refused), \
+                        mock.patch("bridgeforge.bytecode.helper_cache.REPLACE_WAITS", (0, 0, 0)):
+                    if works:
+                        self.assertEqual(build_helper(folder, folder / "Main.class", compiled), folder)
+                    else:
+                        with self.assertRaisesRegex(HelperCacheUnsafe, "Permission denied"):
+                            build_helper(folder, folder / "Main.class", compiled)
+
     def test_workers_building_the_java_helper_at_once_never_load_half_a_class(self) -> None:
         javac = javac_path()
         if javac is None:
