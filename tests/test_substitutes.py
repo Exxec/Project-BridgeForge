@@ -102,6 +102,23 @@ class ProviderIndexTests(unittest.TestCase):
                          [("oldsector", ["AddonA", "AddonB"]), ("raresector", ["AddonC"])])
         self.assertEqual(graph["unprovided"], [])
 
+    def test_a_locked_workspace_is_left_out_of_the_graph_and_counted(self) -> None:
+        import bridgeforge.substitutes as subs
+
+        real = subs.dependency_substitutes
+
+        def refused(working: Path, *args, **kwargs) -> dict:
+            if working.parent.name == "AddonB":
+                raise PermissionError(5, "Access is denied", str(working))
+            return real(working, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(subs, "dependency_substitutes", refused), redirect_stderr(io.StringIO()) as said:
+            root = Path(directory)
+            graph = dependency_graph(self._queue(root), [root / "mods"], vanilla_core=_core(root))
+        self.assertEqual([mod["workspace"] for mod in graph["mods"]], ["AddonA", "AddonC"])
+        self.assertEqual(graph["coverage"]["could_not_read"], {"folder could not be opened": 1})
+        self.assertIn("AddonB is left out", said.getvalue())
+
     def test_graph_checkpoint_resumes_and_progress_is_reported(self) -> None:
         from unittest import mock
 

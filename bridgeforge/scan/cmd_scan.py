@@ -368,6 +368,8 @@ def _run_check_impact(args: argparse.Namespace) -> int:
         for row in result["mods"]:
             if row["verdict"] in ("CLEARED", "REDUCED", "NEW"):
                 print(f"{row['verdict']:9} {row['workspace']} ({row['before']} -> {row['now']})")
+            elif row["verdict"] == "NOT_READ":
+                print(f"{row['verdict']:9} {row['workspace']}: {row['why']}")
         print("Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())) + f". Written: {result['result_path']}")
     if not result["mods"]:
         print(f"check-impact: no workspace in {args.queue} has {args.finding} in an open packet, so nothing was scanned: check the id, or use --all", file=sys.stderr)

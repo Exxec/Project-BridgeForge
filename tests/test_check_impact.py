@@ -28,6 +28,19 @@ class CheckImpactTests(unittest.TestCase):
         self.assertEqual({r["workspace"]: r["verdict"] for r in only["mods"]}, {"A": "CLEARED", "B": "REDUCED", "C": "UNCHANGED"})
         self.assertEqual(everything["counts"]["NEW"], 1)
 
+    def test_a_locked_workspace_is_named_and_the_others_are_judged(self) -> None:
+        def scan(working: Path) -> list:
+            if working.parent.name == "A":
+                raise PermissionError(5, "Access is denied", str(working))
+            return []
+
+        with resolved_temp_dir() as queue:
+            for name in "AB":
+                _ws(queue, name, 1)
+            rows = check_impact(queue, "x-check", quiet=True, scan=scan)["mods"]
+        self.assertEqual([(row["verdict"], row["now"]) for row in rows], [("NOT_READ", None), ("CLEARED", 0)])
+        self.assertIn("Access is denied", rows[0]["why"])
+
 
 if __name__ == "__main__":
     unittest.main()

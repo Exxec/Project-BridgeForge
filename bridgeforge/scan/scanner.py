@@ -4,6 +4,7 @@ from pathlib import Path
 
 from ..analysis_reuse import reuse_within
 from .scan_once import one_scan
+from .scan_registry import files_below
 from .scan_fire_sounds import _scan_fire_sounds, _scan_weapon_without_id
 from .scan_faction_roles import _scan_faction_roles, _scan_old_doctrine, _scan_role_variants
 from .scan_named_lookups import _scan_named_lookups
@@ -488,7 +489,11 @@ def _scan_mod(input_path: Path, target: TargetProfile | None, vanilla_core: Path
         result.notes.append(note)
     # Declared dependencies' folders, for asset and content references they supply (ROADMAP 34.25).
     result.migration_context["dependency_roots"] = [str(p) for p in _dependency_roots(root, provider_roots)]
-    for path in sorted(root.rglob("*")):
+    unlisted: list[OSError] = []
+    files = files_below(root, unlisted)
+    if unlisted:
+        raise unlisted[0]  # what lies in it is not known, and "no findings" would say it is fine
+    for path in files:
         if path.is_file():
             result.files.append({"path": _relative(root, path), "size_bytes": path.stat().st_size})
     _scan_working_copy_tool_debris(root, result)
