@@ -21,6 +21,7 @@ from bridgeforge.descriptions import SHEET_FILE, build_sheet
 from bridgeforge.evaluation import evaluate_releases
 from bridgeforge.interface import export_patch
 from bridgeforge.models import Finding
+from bridgeforge.portfolio_process import _WindowsJob
 from bridgeforge.project_board import ROOT_FILES
 from bridgeforge.revive import _merge_same_file
 from bridgeforge.revive_version import _declared_game_version
@@ -122,6 +123,15 @@ class LauncherTests(_InTemp):
         process.wait()
         self.assertIsInstance(family, _Family)
         self.assertFalse(family.running())
+
+    def test_a_job_windows_will_not_tell_about_is_an_error_not_an_empty_job(self) -> None:
+        job = object.__new__(_WindowsJob)  # no job object: the question itself is answered here, so this runs on every system
+        job.handle, job.kernel = 1, SimpleNamespace(QueryInformationJobObject=lambda *_: 0)
+        with mock.patch("ctypes.get_last_error", return_value=6, create=True), \
+                mock.patch("ctypes.WinError", side_effect=lambda code: OSError(code, "refused"), create=True):
+            with self.assertRaises(OSError) as refused:
+                job.active()
+        self.assertEqual(refused.exception.errno, 6)
 
 
 class KeptCopyTests(_InTemp):
