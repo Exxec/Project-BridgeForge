@@ -11,7 +11,7 @@ from typing import Any
 from .scan_classfile import _iter_jar_class_files, _parse_class_file, mod_jar_class_names
 from .scan_common import BUNDLED_LIBRARY_PACKAGE_PREFIXES, LIBRARY_DEPENDENCY_IDS, LIBRARY_PACKAGES, LIBRARY_PATTERNS, _java_for_major, _relative
 from .scan_game_version import _base_game_version, _game_major, _scan_mod_info_game_version, _version_series  # noqa: F401
-from .scan_content import _source_class_index
+from .scan_content import _game_csv_records, _source_class_index
 from .scan_jarchecks import _console_command_classes
 from .scan_javatext import _blank_java_comments
 from .scan_json import _emit_json_tolerance_findings, _json_encoding_finding, _load_lenient_json_file, _parse_json
@@ -131,6 +131,34 @@ def _local_class_names(root: Path) -> set[str]:
     return set(_source_class_index(root)) | mod_jar_class_names(root)
 
 
+# Files a library loads from every enabled mod by itself, so a mod can use it with no call of its own (New Galactic Order 1.4.0.1's
+# bounties). Read from MagicLib 1.6.3 with javap, 2026-12-31: MagicBountyLoader, MagicAutoTrails, MagicPaintjobManager and
+# MagicAchievementManager. LazyLib 3.0.0 reads none. `data/config/modSettings.json` is left out: other mods' code reads it too.
+LIBRARY_DATA_FILES = {
+    "MagicLib": ("data/config/modFiles/magicBounty_data.json", "data/config/modFiles/magicTrail_data.csv", "data/trails/trail_data.csv",
+                 "data/config/magic_paintjobs.csv", "data/config/paintjobs/magic_paintjobs.csv", "data/config/magic_weapon_paintjobs.csv",
+                 "data/config/paintjobs/magic_weapon_paintjobs.csv", "data/config/magic_achievements.csv"),
+}
+
+
+def _library_data_files(root: Path, library: str) -> list[str]:
+    """The files of `LIBRARY_DATA_FILES` this mod ships with an entry in them; an empty template uses nothing."""
+    used = []
+    for name in LIBRARY_DATA_FILES.get(library, ()):
+        path = root / name
+        if not path.is_file():
+            continue
+        if path.suffix == ".json":
+            filled = bool(_load_lenient_json_file(path))
+        else:
+            records = _game_csv_records(path.read_text(encoding="utf-8-sig", errors="replace"))
+            rows = [next((cell.strip() for cell in record.cells if cell.strip()), "") for _, record in sorted(records.items())[1:]]
+            filled = any(first and not first.startswith("#") for first in rows)
+        if filled:
+            used.append(name)
+    return used
+
+
 def _attribute_library_usage(result: ScanResult) -> None:
     dependencies = " ".join(map(str, result.metadata.get("dependencies") or result.metadata.get("requiredDependencies") or [])).lower()
     calls = [fact.get("value", "") for fact in result.source_facts if fact.get("kind") == "method_invocation"]
@@ -159,8 +187,8 @@ def _attribute_library_usage(result: ScanResult) -> None:
             # A jar's own bytecode references count too: ClearCommands' jar calls org.lazywizard 42
             # times with no loose source, so revive's undeclared-library-dependency fix declared
             # LazyLib and this check then called it unreferenced (found 2026-09-27, P15 item 14).
-            if declared and not bundled and not imports and not bytecode_referenced:
-                result.add(id="declared-library-unreferenced", category="dependencies", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation="A declared library has no bundled, import, or source-call evidence. Confirm whether it is required before removing or changing it.", evidence=[library])
+            if declared and not bundled and not imports and not bytecode_referenced and not _library_data_files(Path(result.input_path), library):
+                result.add(id="declared-library-unreferenced", category="dependencies", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation="A declared library has no bundled, import, or source-call evidence, and the mod ships no file the library reads by itself. Confirm whether it is required before removing or changing it.", evidence=[library])
             if imports and not declared and not bundled and not bytecode_referenced and _library_import_only(Path(result.input_path), result, [prefix.replace(".", "/") for prefix in prefixes]):
                 pass  # an unused import compiled away; reported once as library-import-unused-in-jar
             elif imports and library == "Nexerelin" and _only_nexerelin_custom_starts(Path(result.input_path), prefixes):
