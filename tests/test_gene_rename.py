@@ -19,6 +19,7 @@ from compression import zstd
 from pathlib import Path
 from unittest import mock
 
+from bridgeforge.atlas.atlas_classfile import parse_class
 from bridgeforge.bytecode.java_toolchain import find_jdk, run_javac
 from bridgeforge.save.save_class_index import ModClassIndex
 from bridgeforge.cli import main
@@ -129,6 +130,25 @@ class RenameTests(unittest.TestCase):
         self.assertEqual(index.resolve(OLD), {NEW})
         self.assertEqual({name for name in index.unpaired_aliases if name.startswith(("data.scripts.Old", "data.scripts.New"))}, set())
 
+    def test_a_final_plugin_class_is_opened_in_the_copy_and_nothing_else_of_it_changes(self) -> None:
+        self.assertFalse(self.rename()["plugin_opened"])
+        self.out = self.root / "made" / "opened"
+        plain = _read(self.mod / "jars/m.jar")["data/scripts/Plug.class"]
+        source = MOD["data/scripts/Plug.java"].replace("Old o = new Old();", "Old o = new Old(); static final long L = 7L; final int kept = 3;")
+        self.make({**MOD, "data/scripts/Plug.java": source.replace("public class", "public final class")})
+        result = self.rename()
+        self.assertTrue(result["plugin_opened"])
+        self.assertIn("own plugin class was final", rename.render(result))
+        before, after = (_read(root / "jars/m.jar")["data/scripts/Plug.class"] for root in (self.mod, self.out))
+        self.assertEqual((parse_class(before).access & 0x10, parse_class(after).access), (0x10, parse_class(plain).access))
+        self.assertEqual(parse_class(before).fields, [(name, kind.replace("New", "Old"), flags) for name, kind, flags in parse_class(after).fields])
+        self.assertEqual(len(before), len(after))
+        self.assertEqual(ModClassIndex(self.out).explicit_aliases[OLD], NEW)
+
+    def test_a_plugin_whose_own_registration_is_final_is_refused(self) -> None:
+        self.make({**MOD, "data/scripts/Plug.java": MOD["data/scripts/Plug.java"].replace("public void configure", "public final void configure")})
+        self.refused("javac refused the alias plugin")
+
     def _aliases(self, body: str, more: str = "") -> ModClassIndex:
         self.make({**MOD, "data/scripts/Plug2.java": "package data.scripts;\npublic class Plug2 extends com.fs.starfarer.api.BaseModPlugin {\n"
                    f"  static String F = String.valueOf(\"lit.Name\"); static String[] A = {{F}};\n{more}\n"
@@ -197,6 +217,7 @@ class RenameTests(unittest.TestCase):
         self.assertIn("com/fs/starfarer/api/BaseModPlugin", _parse_class_file(_read(self.out / "jars/m.jar")[PLUGIN_ENTRY]).utf8_values)
 
     def test_the_generated_plugin_registers_the_old_names_then_does_what_the_mods_own_does(self) -> None:
+        self.make({**MOD, "data/scripts/Plug.java": MOD["data/scripts/Plug.java"].replace("public class", "public final class")})  # opened in the copy
         self.rename()
         _jar(self.root / "run.jar", RUN, self.core / "starfarer.api.jar")
         classpath = os.pathsep.join(map(str, (self.out / "jars/m.jar", self.core / "starfarer.api.jar", self.root / "run.jar")))

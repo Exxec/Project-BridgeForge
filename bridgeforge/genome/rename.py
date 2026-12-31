@@ -3,7 +3,7 @@
 
 A save names a mod's class by its full name, so a renamed class makes an older save unloadable. The copy gets a generated mod
 plugin that registers each old name with the game's XStream (`ModPlugin.configureXStream`) for the renamed class, then does all
-the mod's own plugin does. An alias is used for writing too, so the copy's saves keep the old name.
+the mod's own plugin does. It extends that plugin, so a final one (every plain Kotlin class) is opened in the copy. An alias is used for writing too, so the copy's saves keep the old name.
 
 - *Renamed:* the class and its nested classes, in every loaded jar (names, descriptors, signatures, and string literals that are
   exactly a class name, which are listed) and wherever a file under `data/` gives the full class name.
@@ -34,6 +34,7 @@ from collections.abc import Collection
 from pathlib import Path
 
 SCHEMA_VERSION = 1
+_ACC_FINAL = 0x0010
 PLUGIN_NAME = "RenamedClassesPlugin"
 _PLUGIN_ENTRY = re.compile(rf"bfgene/renamed_\w+/{PLUGIN_NAME}\.class", re.ASCII)
 _JAVA_NAME = re.compile(r"[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)*", re.ASCII)
@@ -275,6 +276,15 @@ def plugin_source(aliases: dict[str, str], base: str | None, plugin: str) -> str
             f"        super.configureXStream(xstream);\n    }}\n}}\n")
 
 
+def _opened(data: bytes) -> bytes:
+    """The class file without ACC_FINAL on the class, so the generated plugin can extend it; the same bytes when it is not final."""
+    from bridgeforge.atlas.atlas_classfile import _read_pool
+
+    at = _read_pool(data)[1]  # the access flags follow the constant pool
+    flags = int.from_bytes(data[at:at + 2], "big") & ~_ACC_FINAL
+    return data[:at] + flags.to_bytes(2, "big") + data[at + 2:]
+
+
 def _compile(copy: Path, core: Path, providers: list[Path], aliases: dict[str, str], base: str | None, plugin: str) -> bytes:
     """The plugin's class file."""
     from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
@@ -423,7 +433,7 @@ def _rename(copy: Path, core: Path, pairs: dict[str, str], providers: list[Path]
 
     classes = {entry[:-len(".class")].replace("/", ".") for held in jars.values() for entry in held if entry.endswith(".class")}
     literals = _literals(jars)
-    aliases, written, mentions = {}, set(), []
+    aliases, written, mentions, opened = {}, set(), [], False
     notes: dict[str, list[str]] = {}
     for jar, held in jars.items():
         mentions += _in_jar_mentions(jar.relative_to(copy).as_posix(), held, pairs)
@@ -435,6 +445,10 @@ def _rename(copy: Path, core: Path, pairs: dict[str, str], providers: list[Path]
                     target = new.replace(".", "/") + name[len(old):]
                     aliases[name[:-len(".class")].replace("/", ".")] = target[:-len(".class")].replace("/", ".")
             made[target] = rewrite_class(data, pairs, name, classes, notes) if name.endswith(".class") else data
+            if jar == plugin_jar and base and name == base.replace(".", "/") + ".class":
+                was = made[target]
+                made[target] = _opened(was)
+                opened = made[target] != was
         if made != held:
             _write_jar(jar, made)
             jars[jar] = made
@@ -450,7 +464,7 @@ def _rename(copy: Path, core: Path, pairs: dict[str, str], providers: list[Path]
     _set_plugin(copy, base, plugin)
     _check_clean(copy, list(jars), pairs)
     return {"written": written | files | {plugin_jar.relative_to(copy).as_posix(), "mod_info.json"}, "mentions": sorted([*mentions, *left]),
-            "aliases": aliases, "classes": classes, "literals": literals, "plugin": plugin, "beside": beside, "notes": {key: sorted(set(rows)) for key, rows in notes.items()}}
+            "aliases": aliases, "classes": classes, "literals": literals, "plugin": plugin, "opened": opened, "beside": beside, "notes": {key: sorted(set(rows)) for key, rows in notes.items()}}
 
 
 def rename_classes(mod: Path, out: Path, vanilla_core: Path, pairs: dict[str, str], *, saves: list[Path] | None = None,
@@ -486,7 +500,7 @@ def rename_classes(mod: Path, out: Path, vanilla_core: Path, pairs: dict[str, st
             safe_rmtree(out, [out.parent])
     return {"schema_version": SCHEMA_VERSION, "mode": "GENE_RENAME_CLASS", "mod": str(mod), "out": str(out), "renamed": pairs,
             "aliases": made["aliases"], "written": sorted(made["written"]),
-            "plugin": made["plugin"], "mentions_left": made["mentions"], "saves": checked, "old_class_also_in": made["beside"],
+            "plugin": made["plugin"], "plugin_opened": made["opened"], "mentions_left": made["mentions"], "saves": checked, "old_class_also_in": made["beside"],
             "literals_changed": made["notes"].get("literals_changed", []), "may_build_a_name": made["notes"].get("may_build_a_name", []),
             "not_checked": ["mods outside the provider roots that have or use an old class (do not enable the copy beside one that has it)",
                             *([] if checked else ["whether saves hold a class name as text, which no alias changes (--save)"]), "a load in the game"]}
@@ -499,6 +513,8 @@ def _some(rows: list[str], most: int = 5) -> str:
 def render(result: dict) -> str:
     lines = [f"Renamed in a copy: {result['out']}", *(f"- {old} -> {new}" for old, new in result["renamed"].items()),
              f"- old names registered for saves: {len(result['aliases'])}", "- written: " + ", ".join(result["written"])]
+    if result["plugin_opened"]:
+        lines.append("- the mod's own plugin class was final (every plain Kotlin class is); in the copy it is not, so the generated plugin can extend it")
     if result["old_class_also_in"]:
         lines.append(f"- DO NOT ENABLE BESIDE (they still have the old class): {', '.join(result['old_class_also_in'])}")
     if result["literals_changed"]:
