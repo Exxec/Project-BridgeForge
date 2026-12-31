@@ -48,6 +48,7 @@ CHANGELOG = "CHANGELOG.md"
 CHECKS_TIMEOUT_SECONDS = 600
 POLL_SECONDS = 15
 SHA = re.compile(r"[0-9a-f]{7,40}")
+OLD_BASE = re.compile(r"^\|{7}(?: [^\n]*)?\r?\n(?:(?!={7}\r?$)[^\n]*\n)*", re.MULTILINE)
 CONFLICT_MARKER = re.compile(r"^(<{7}( .*)?|={7}|>{7}( .*)?)$")
 
 
@@ -158,7 +159,9 @@ def test_modules_for(changed: list[str], tests_dir: Path) -> list[str]:
 
 
 def keep_both_sides(text: str) -> str:
-    """Drop conflict marker lines, keeping the content of both sides."""
+    """Drop conflict marker lines, keeping the content of both sides. With git's diff3 style the old text both sides replaced stands
+    between them (`|||||||` to `=======`); that is neither side's."""
+    text = OLD_BASE.sub("", text)
     return "".join(line for line in text.splitlines(keepends=True) if not CONFLICT_MARKER.match(line.rstrip("\r\n")))
 
 
@@ -229,7 +232,12 @@ class Train:
         self._watch(pr)
         merged = self.run(["gh", "pr", "merge", pr, "--merge", "--delete-branch", "--match-head-commit", head_sha])
         if merged.returncode != 0:
-            raise TrainStop(f"PR {pr}: merge failed: {merged.stderr.strip() or merged.stdout.strip()}")
+            # gh deletes the local branch after the merge, which git refuses while a worktree holds it: the merge itself is done then.
+            said = merged.stderr.strip() or merged.stdout.strip()
+            if self.run(["gh", "pr", "view", pr, "--json", "state", "-q", ".state"]).stdout.strip() != "MERGED":
+                raise TrainStop(f"PR {pr}: merge failed: {said}")
+            self.log(f"PR {pr}: merged, but its branch may still be there: {said}")
+            return
         self.log(f"PR {pr}: merged")
 
     # --- git side ------------------------------------------------------------------------------------------------
@@ -286,7 +294,10 @@ class Train:
             self._git_or_stop(worktree, "commit", "-m", "chore: regenerate generated files after taking main in", "--", *GENERATED_FILES)
 
     def test(self, worktree: Path) -> None:
-        changed = self._git(worktree, "diff", "--name-only", "origin/main...HEAD").stdout.split()
+        listed = self._git(worktree, "diff", "--name-only", "origin/main...HEAD")
+        if listed.returncode != 0:
+            raise TrainStop(f"what changed in {worktree} could not be listed, so its tests are not known: {listed.stderr.strip()}; not pushed")
+        changed = listed.stdout.split()
         modules = test_modules_for(changed, Path(worktree) / "tests")
         self.log(f"running {len(modules)} test module(s)")
         if self.run([self.python, "-m", "unittest", *modules, "-q"], worktree).returncode != 0:

@@ -61,6 +61,13 @@ BOLD = re.compile(r"\*\*(.+?)\*\*")
 MARKER = re.compile(r"^(?:Done|Closed|Parked|Built|Open)\b")
 
 
+def _is_day(text: str | None) -> bool:
+    try:
+        return text is None or bool(date.fromisoformat(text))
+    except ValueError:  # the caller refuses the whole Status line
+        return False
+
+
 class StatusError(ValueError):
     """A table or roadmap that cannot be applied; nothing is written."""
 
@@ -91,6 +98,8 @@ def parse_status(body: str) -> dict | None:
         m = pattern.match(body)
         if m:
             groups = m.groupdict()
+            if not _is_day(groups.get("date")):
+                return None
             return {"state": state, "detail": groups.get("detail") or "", "date": groups.get("date") or "",
                     "prs": [int(n) for n in PR_NUMBER.findall(body)]}
     return None

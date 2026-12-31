@@ -155,11 +155,13 @@ def export_translation(mod_dir: Path) -> dict[str, Any]:
 def prefill_from_record(document: dict, record_paths: list[Path]) -> dict[str, int]:
     """Fill blanks from zh/en record files: JSON arrays of objects with "zh" and "en" (or "c")."""
     pairs: dict[str, set[str]] = defaultdict(set)
+    unreadable = 0
     for record in record_paths:
         for path in sorted(Path(record).rglob("*.json")) if Path(record).is_dir() else [Path(record)]:
             try:
-                items = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+                items = json.loads(path.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):  # not JSON, or not UTF-8
+                unreadable += 1
                 continue
             for item in items if isinstance(items, list) else []:
                 if isinstance(item, dict) and isinstance(item.get("zh"), str) and isinstance(item.get("en", item.get("c")), str):
@@ -176,7 +178,7 @@ def prefill_from_record(document: dict, record_paths: list[Path]) -> dict[str, i
         elif options:
             entry["candidates"] = sorted(options)
             ambiguous += 1
-    return {"filled": filled, "ambiguous": ambiguous}
+    return {"filled": filled, "ambiguous": ambiguous, **({"unreadable_files": unreadable} if unreadable else {})}
 
 
 def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -> dict[str, int]:
@@ -202,7 +204,11 @@ def prefill_from_reference(document: dict, mod_dir: Path, reference_dir: Path) -
         if entry["kind"] == "jar":
             key = (entry["file"], entry["context"]["class"])
             if key not in jar_cache:
-                jar_cache[key] = _aligned_reference_constants(mod_dir / entry["file"], ref_path, entry["context"]["class"])
+                try:
+                    jar_cache[key] = _aligned_reference_constants(mod_dir / entry["file"], ref_path, entry["context"]["class"])
+                except (*ENTRY_ERRORS, IndexError, ValueError):  # damaged or too large: counted, and nothing of the class is used
+                    unreadable.add(entry["file"])
+                    jar_cache[key] = None
             table = jar_cache[key]
             english = table.get(int(entry["context"]["cp_index"])) if table else None
         elif entry["kind"] == "csv":
@@ -259,7 +265,7 @@ def _placeholders(text: str) -> Counter:
 
 # "id:text" or "order:id:text", one option per line or per "|". 8,059 of vanilla RC10's 8,082 option lines read so;
 # most of the others are comments (2026-12-30).
-_OPTION_ID = re.compile(r"(?:^|[\n|])\s*((?:\d+:)?\$?[A-Za-z_][A-Za-z0-9_.]*)\s*:")
+_OPTION_ID = re.compile(r"(?:^|[\n|])\s*((?:\d+:)?\$?[A-Za-z_][A-Za-z0-9_.-]*)\s*:")
 
 
 def option_id_problem(entry: dict, value: str) -> str | None:

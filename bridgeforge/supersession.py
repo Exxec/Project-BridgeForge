@@ -47,7 +47,7 @@ NOT_READ_INFO = cov.Reason("mod_info.json not readable", cov.UNREAD)
 GONE = cov.Reason("no longer where the corpus index saw it", cov.UNREAD)
 NO_SKIP_LIST = cov.Reason("corpus index without a list of what it skipped", cov.UNREAD)
 # Verdicts that rest on finding nothing: only as good as what was read.
-_ABSENCE_VERDICTS = ("NO_MATCH", "NOT_SUPERSEDED", "NEWER_ELSEWHERE")
+_ABSENCE_VERDICTS = ("NO_MATCH", "NOT_SUPERSEDED", "NEWER_ELSEWHERE", "SAME_RELEASE")
 
 
 class SupersessionError(ValueError):
@@ -204,16 +204,28 @@ CONTENT_FILES = {"hull": "data/hulls/ship_data.csv", "weapon": "data/weapons/wea
 # (ROADMAP 34.10). SEEKER 0.2 (Tartiflette, 0.65.2a) shares 5 of 37 ships, 16 of 108 weapons and 1 of 7 hull mods
 # with SEEKER 0.6.6 and was wrongly closed as SUPERSEDED (owner, 2026-10-04).
 MIN_CONTENT_OVERLAP = 0.5
+
+
+class ContentNotRead(ValueError):
+    """A content table that holds rows, but none with an id."""
+
+
 OURS_HAS_NONE = "ours lists no ships, weapons or hull mods"
 
 
 def _content_ids(texts: dict[str, str]) -> set[str]:
-    """`kind:id` for every row of the ship, weapon and hull mod CSVs in `texts` (by kind)."""
-    import csv
-    import io
+    """`kind:id` for every row the game reads of the ship, weapon and hull mod CSVs in `texts` (by kind). ContentNotRead for a table
+    with rows and no id: it would read as a mod that has nothing."""
+    from .game_csv import loader_rows
 
-    return {f"{kind}:{value}" for kind, text in texts.items() for row in csv.DictReader(io.StringIO(text))
-            if (value := (row.get("id") or "").strip()) and not value.startswith("#")}
+    found: set[str] = set()
+    for kind, text in texts.items():
+        rows = [row for row in loader_rows(text) if any(value.strip() for value in row.values())]  # Seafood Shipworks keeps blank ones
+        ids = {f"{kind}:{value}" for row in rows if (value := (row.get("id") or "").strip())}
+        if rows and not ids:
+            raise ContentNotRead(f"no id could be read from {CONTENT_FILES[kind]}")
+        found |= ids
+    return found
 
 
 def _folder_texts(root: Path) -> dict[str, str]:
@@ -245,14 +257,12 @@ def _mod_root(workspace: Path) -> Path:
 
 def content_overlap(workspace: Path, reference: dict) -> dict | str:
     """How much of our original's content the reference copy keeps, or why the two could not be compared."""
-    import csv
-
     try:
         ours = _content_ids(_folder_texts(_mod_root(workspace)))
         if not ours:
             return OURS_HAS_NONE
         theirs = _content_ids(_reference_texts(reference))
-    except (OSError, ArchiveNotRead, csv.Error) as exc:
+    except (OSError, ArchiveNotRead, ContentNotRead) as exc:
         return str(exc)
     shared = ours & theirs
     return {"ours": len(ours), "shared": len(shared), "share": round(len(shared) / len(ours), 3)}
@@ -338,11 +348,16 @@ def _judge_by_version(workspace: Path, index: dict[str, list[dict]]) -> dict:
     if not candidates:
         return record
     # Without a copy of the author's own file, the game version is the one our retarget wrote: it says nothing about the release.
-    verdict, best = _verdict(ours, "" if is_our_build(ours) else ours_game, candidates)
+    record_game = "" if is_our_build(ours) else ours_game
+    verdict, best = _verdict(ours, record_game, candidates)
     record = {**record, "verdict": verdict, "reference": best}
     if verdict == "UNCLEAR":
         record["note"] = (f"order unclear: ours is {ours} for game {ours_game or 'not declared'}, theirs {best['version']} for "
                           f"{best['game_version'] or 'not declared'}; a person decides")
+    elif verdict == "SAME_RELEASE":
+        unclear = [c for c in candidates if _on_target(c) and compare_releases(ours, record_game, c["version"], c["game_version"]) == UNCLEAR]
+        if unclear:
+            record["note"] = f"another copy's order is unclear: {_newest(unclear)['version']} at {_newest(unclear)['path']}; a person decides"
     return record
 
 

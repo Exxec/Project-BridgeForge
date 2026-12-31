@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "91b8c3d3799d0613fbe10f5e36b1f8e677593fb8",
+  "date": "2026-12-30",
+  "by": "independent review of the root files, 106.3",
+  "scope": [
+    "bridgeforge/dossier.py",
+    "bridgeforge/library_users.py",
+    "bridgeforge/merge_train.py",
+    "bridgeforge/roadmap_status.py",
+    "bridgeforge/translation.py",
+    "bridgeforge/supersession.py",
+    "bridgeforge/hand_remove.py",
+    "bridgeforge/behavior_obligations.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "translation, hand_remove and behavior_obligations: their tests were not read or mutated",
+    "gh was never called: finding 3 rests on what gh is known to do",
+    "the repairs had no second reader"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/library_users.py",
+      "kind": "K4",
+      "fault": "a script that reaches the library through a class of the mod's own jar is not seen",
+      "case": "my.Base extends lib.Tools; the script calls new my.Base().go()",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_a_script_reaches_the_library_through_what_the_jar_extends_and_hands_out",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/supersession.py",
+      "kind": "K7",
+      "fault": "content ids are read as Python reads a CSV: commented-out rows count, a header with a blank gives none",
+      "case": "39 of 382 queued mods counted rows the game leaves out (Kingdom of Terra 506, the game 226)",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_rows_the_game_leaves_out_are_not_kept_content, test_a_header_with_a_blank_is_read_and_one_without_an_id_asks_a_person",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/merge_train.py",
+      "kind": "K5",
+      "fault": "a merge done on GitHub is reported as failed when the local branch cannot be deleted",
+      "case": "the branch is checked out in a worktree",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_a_merge_done_on_github_is_not_a_failure_when_the_branch_could_not_be_deleted",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/dossier.py",
+      "kind": "K4",
+      "fault": "what the scan could not check is not said",
+      "case": "a dossier built without a core reads Open questions: (none)",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_what_the_scan_could_not_check_is_said",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/dossier.py",
+      "kind": "K8",
+      "fault": "a MANUAL finding with a fixer is no open question",
+      "case": "removed-api-call",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_a_manual_finding_with_a_fixer_is_an_open_question_and_a_review_one_is_not",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/dossier.py",
+      "kind": "other",
+      "fault": "a mod's id can name a folder elsewhere, whose files are replaced",
+      "case": "id ../../victim",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_a_mods_id_never_names_another_folder",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/dossier.py",
+      "kind": "K2",
+      "fault": "the CSV row shown is found by a piece of text",
+      "case": "id:hop shows hopper",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_a_csv_row_is_found_by_its_whole_id_before_any_other_cell",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/dossier.py",
+      "kind": "other",
+      "fault": "an entry is not cut to its budget, and a cut is not always said",
+      "case": "one snippet line, long evidence",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_an_entry_is_cut_to_its_budget_and_says_so, test_evidence_left_out_is_counted",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/merge_train.py",
+      "kind": "other",
+      "fault": "the old text of a diff3 conflict is kept in the changelog",
+      "case": "merge.conflictStyle=diff3",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_the_old_text_of_a_diff3_conflict_is_not_kept",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/merge_train.py",
+      "kind": "K4",
+      "fault": "a failed list of changes reads as no changes",
+      "case": "git diff ends with an error",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_a_list_of_changes_that_cannot_be_made_stops_before_the_push",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/translation.py",
+      "kind": "K1",
+      "fault": "a record that cannot be read is skipped unsaid, or stops the command",
+      "case": "a byte order mark; GB18030",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_a_record_with_a_byte_order_mark_is_used_and_one_in_another_encoding_counted",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/translation.py",
+      "kind": "K6",
+      "fault": "a damaged reference jar stops the command",
+      "case": "a damaged deflate stream",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_a_damaged_class_in_the_reference_is_counted",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/translation.py",
+      "kind": "K8",
+      "fault": "an option id with a hyphen is not seen as an id",
+      "case": "0:na-zgr_makePitch:",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_an_option_id_with_a_hyphen_is_an_id",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/supersession.py",
+      "kind": "K8",
+      "fault": "the same release hides a copy whose order is unclear, and what was not read",
+      "case": "1.2 and 1.15, both 0.98a",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_the_same_release_names_a_copy_whose_order_is_unclear_and_what_was_not_read",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/library_users.py",
+      "kind": "other",
+      "fault": "an interrupted run goes on with answers of older checks",
+      "case": "the header names no scanner identity",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_an_interrupted_library_run_is_bound_to_both_jars_and_the_checks",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/roadmap_status.py",
+      "kind": "other",
+      "fault": "a day that does not exist is accepted",
+      "case": "DONE 2026-13-45",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: test_a_day_that_does_not_exist_is_no_status",
+      "settled": "2026-12-30"
+    },
+    {
+      "id": "17",
+      "file": "tests/test_dossier.py",
+      "kind": "K9",
+      "fault": "guards no test watched: the baseline, the snippet line, the checkpoint header, the head waited for, an unreadable git status, our own revival by name, a finished item",
+      "case": "each taken out, and the tests passed",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_root.py: the tests of those names there; still unwatched: the index inventory moved out, the build tag, an unparseable class, CHANGELOG line ends, the merge day's time zone",
+      "settled": "2026-12-30"
+    }
+  ]
+}
