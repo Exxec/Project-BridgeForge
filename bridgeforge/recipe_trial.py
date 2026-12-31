@@ -38,7 +38,7 @@ SPLITS = ("training", "holdout")
 VERIFIED, PARTIAL, REFUSED, ABSTAINED, FAILED = "VERIFIED", "PARTIAL", "REFUSED", "ABSTAINED", "FAILED"
 # A rescan found nothing wrong, but no compiler looked at the Java the recipe changed: no positive, and no failure either (106.3, D5).
 NOT_COMPILED = "NOT_COMPILED"
-_COMPILE_NOT_RUN = ("loose-script-compile-unavailable", "loose-script-janino-not-run")
+COMPILE_NOT_RUN = ("loose-script-compile-unavailable", "loose-script-janino-not-run")
 # "columns:44" where it said 43: a repaired ship_data.csv has a column more, and there is one such finding for each file (AI-War, 2026-12-29).
 _NAMES_A_SIZE = frozenset({"csv-missing-design-type-column"})
 # The same bar a standing ruling needs: three independent mods, not one convenient example.
@@ -141,7 +141,7 @@ def _not_compiled(working: Path, java: list[str], core: Path | None, after: list
         return None
     if core is None:
         return "no core was given"
-    unavailable = [f for f in after if f["id"] in _COMPILE_NOT_RUN]
+    unavailable = [f for f in after if f["id"] in COMPILE_NOT_RUN]
     if unavailable:
         return str(unavailable[0].get("explanation") or unavailable[0]["id"])
     loose = {path.relative_to(working).as_posix() for path in discover_loose_scripts(working)}

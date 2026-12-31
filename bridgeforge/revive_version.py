@@ -14,11 +14,10 @@ STAMP_FINDING = "mod-info-game-version-inexact"
 def _declared_game_version(workspace: Path) -> str | None:
     """mod_info gameVersion as the author shipped it: original/ first (working/ may already be bumped), then working/. A pack's
     member is found by the working copy's id: the first folder in original/ may be another mod, made for another build (106.3)."""
-    from .live.live_trust import original_root
+    from .live.live_trust import comparison_root
 
-    own = original_root(workspace)
-    originals = sorted((workspace / "original").glob("*/mod_info.json")) + sorted((workspace / "original").glob("*/*/mod_info.json"))
-    for folder in [*([own] if own else []), *(path.parent for path in originals), workspace / "working"]:
+    own = comparison_root(workspace)  # None when no member of a pack has the id: a sibling's version says nothing about this mod
+    for folder in [*([own] if own else []), workspace / "working"]:
         if isinstance(version := (read_mod_info(folder) or {}).get("gameVersion"), str):
             return version
     return None

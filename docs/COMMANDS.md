@@ -732,6 +732,7 @@ run the actions whose checkboxes are ticked; idempotent; appends an 'Applied <da
 |---|---|---|
 | `draft` | - | - |
 | `--dry-run` | - | report what would change and change nothing |
+| `--vanilla-core` VANILLA_CORE | - | starsector-core to scan with when a draft accepts findings that need the game's data or the compile check (@target works) |
 | `--json` | - | - |
 
 ## decision template

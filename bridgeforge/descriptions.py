@@ -13,7 +13,7 @@ scratchpad scripts; this is that workflow:
 """
 from __future__ import annotations
 
-from .safeio import atomic_write_text, safe_rmtree
+from .safeio import atomic_write_text, free_name, safe_rmtree
 
 import csv
 import io
@@ -164,7 +164,7 @@ def build_sheet(queue: Path, vanilla_core: Path | None) -> dict:
     written = _written_texts(out)
     rows = [{**row, "description": written.get((row["mod"], row["kind"], row["id"]), "")} for row in rows]
     if written.keys() - {(row["mod"], row["kind"], row["id"]) for row in rows}:
-        shutil.copy2(out, out.with_suffix(".previous.csv"))  # a text whose entry is not listed any more: its words are kept there
+        shutil.copy2(out, free_name(out.with_suffix(".previous.csv")))  # a text whose entry is not listed any more: its words are kept there
     sheet = io.StringIO()
     writer = csv.DictWriter(sheet, fieldnames=["mod", "kind", "id", "name", "role/size", "tech/manufacturer", "description"])
     writer.writeheader()

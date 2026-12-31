@@ -33,7 +33,7 @@ from .archive import _version_text
 from .corpus.corpus_releases import ARCHIVE_SUFFIXES, NESTED_SUFFIXES, NO_INFO, ArchiveNotRead, Copy, archive_key, read_from_archive, scan_archive
 from .mod_files import read_mod_info
 from .progress import Checkpoint, report
-from .safeio import atomic_write_json
+from .safeio import atomic_write_json, free_name
 from .version_order import OLDER, SAME, UNCLEAR, compare_releases, game_version_key, is_our_build, mod_version_key
 from bridgeforge.scan.scan_registry import scanner_identity
 
@@ -414,6 +414,15 @@ def find_superseded(queue: Path, references: list[Path], quiet: bool = False, co
     return result
 
 
+def _compared_with(path: Path) -> tuple[object, object] | None:
+    """What a result was compared with; None when it cannot be read."""
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+        return kept["references"], kept["corpus_index"]
+    except (OSError, ValueError, KeyError, TypeError):  # unreadable: the caller keeps a copy of it
+        return None
+
+
 def _judged(queue: Path, workspaces: list[Path], found: References, header: dict, quiet: bool) -> dict:
     """Judge the queue and write the result file."""
     with Checkpoint(queue / CHECKPOINT_FILE, header) as checkpoint:
@@ -426,8 +435,8 @@ def _judged(queue: Path, workspaces: list[Path], found: References, header: dict
                   "not_read": [{"path": path, "reason": reason.text, "detail": detail} for path, reason, detail in found.not_read],
                   "mods": records, "result_path": str(queue / RESULT_FILE)}
         # The same command on the other PC compares with other mods: 335 of 350 matched nothing here, where the kept result had 4.
-        if (queue / RESULT_FILE).is_file():
-            (queue / RESULT_FILE).replace(queue / PREVIOUS_FILE)
+        if (queue / RESULT_FILE).is_file() and _compared_with(queue / RESULT_FILE) != (result["references"], result["corpus_index"]):
+            (queue / RESULT_FILE).replace(free_name(queue / PREVIOUS_FILE))
         atomic_write_json(queue / RESULT_FILE, result)
         checkpoint.finish()
     return result

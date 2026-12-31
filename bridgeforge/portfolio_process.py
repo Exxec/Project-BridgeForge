@@ -32,6 +32,7 @@ class _WindowsJob:
         kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
         kernel.OpenProcess.restype = w.HANDLE
         kernel.CloseHandle.argtypes = [w.HANDLE]
+        kernel.QueryInformationJobObject.argtypes = [w.HANDLE, c.c_int, c.c_void_p, w.DWORD, c.c_void_p]
         self.kernel, self.handle = kernel, kernel.CreateJobObjectW(None, None)
         if not self.handle:
             raise c.WinError(c.get_last_error())
@@ -58,6 +59,17 @@ class _WindowsJob:
                 raise c.WinError(c.get_last_error())
         finally:
             self.kernel.CloseHandle(handle)
+
+    def active(self) -> int:
+        """How many of its processes still run."""
+        import ctypes as c
+        from ctypes import wintypes as w
+        class Accounting(c.Structure):
+            _fields_ = [('times', c.c_int64 * 4), ('page_faults', w.DWORD), ('total', w.DWORD), ('active', w.DWORD), ('terminated', w.DWORD)]
+        info = Accounting()
+        if not self.kernel.QueryInformationJobObject(self.handle, 1, c.byref(info), c.sizeof(info), None):
+            raise c.WinError(c.get_last_error())
+        return info.active
 
     def close(self):
         if self.handle:

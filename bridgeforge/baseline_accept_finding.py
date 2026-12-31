@@ -100,16 +100,19 @@ def add_parser(subcommands) -> None:
     accept.add_argument("--json", action="store_true")
 
 
-def run_cli(args: argparse.Namespace) -> int:
+def findings_of(working: Path, core: Path | None) -> list[Finding]:
+    """With the core: 4 of 5 mods had "no finding matches" for variant-op-over-budget without it (ROADMAP-3 item 92.22). And scanned as
+    revive and done-audit scan: their compile findings could not be named here (2026-12-31)."""
     from bridgeforge.revive import _provider_roots
     from bridgeforge.scan.scanner import scan_mod
 
+    return scan_mod(working, vanilla_core=core, compile_check=core is not None, provider_roots=_provider_roots(working, None, None, core)).findings
+
+
+def run_cli(args: argparse.Namespace) -> int:
     core, working = getattr(args, "vanilla_core", None), Path(args.workspace) / "working"
     try:
-        # With the core: 4 of 5 mods had "no finding matches" for variant-op-over-budget without it (ROADMAP-3 item 92.22). And scanned as
-        # revive and done-audit scan: their compile findings could not be named here (2026-12-31).
-        findings = scan_mod(working, vanilla_core=core, compile_check=core is not None, provider_roots=_provider_roots(working, None, None, core)).findings
-        result = accept_selected(Path(args.workspace), args.selectors, args.reason, findings)
+        result = accept_selected(Path(args.workspace), args.selectors, args.reason, findings_of(working, core))
     except (OSError, ValueError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2

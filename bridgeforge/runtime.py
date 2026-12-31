@@ -4,12 +4,17 @@ import json
 import hashlib
 import subprocess
 import tempfile
+import time
 from pathlib import Path
+from typing import NamedTuple
 
 from .agent_command import kill_tree, start_family
 from .workspace import resolve_inside, workspace_paths
 
 
+# A console window or a helper may close a moment after the program: only what runs on after this is what the program was there to start.
+LEFT_BEHIND_SECONDS = 2.0
+STARTED_AND_LEFT = "the program ended before what it had started: its exit code says nothing about the game, and no log marker was asked for"
 RUNTIME_SCENARIOS = {"campaign-load", "mission-launch", "custom-ui"}
 
 
@@ -51,14 +56,30 @@ def create_runtime_profile(workspace: Path, executable: Path, arguments: list[st
     return profile
 
 
-def _play(command: list[str], folder: Path, timeout: float) -> tuple[int | None, str, str]:
-    """(exit code, or None at the timeout; stdout; stderr). The output goes to files and everything started ends with the program: with
-    pipes, a timeout ended only the .bat and then waited for the game under it (106.3)."""
+class _Played(NamedTuple):
+    code: int | None  # None at the timeout
+    stdout: str
+    stderr: str
+    outlived: bool  # what the program started went on without it, as `start "" /b java ...` in a .bat does
+
+
+def _play(command: list[str], folder: Path, timeout: float) -> _Played:
+    """The output goes to files and nothing is left running: with pipes, a timeout ended only the .bat and then waited for the game under
+    it (106.3). A launcher that returns at once is not the end of the run: the game it started has the rest of the time."""
+    deadline, outlived = time.monotonic() + timeout, False
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         process, family = start_family(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
         try:
             process.wait(timeout=timeout)
             code: int | None = process.returncode
+            left = time.monotonic()
+            while family.running():
+                now = time.monotonic()
+                outlived = outlived or now - left > LEFT_BEHIND_SECONDS
+                if now > deadline:
+                    code, outlived = None, True
+                    break
+                time.sleep(0.1)
         except subprocess.TimeoutExpired:  # the caller gets None, with what it had said
             code = None
         finally:
@@ -69,7 +90,7 @@ def _play(command: list[str], folder: Path, timeout: float) -> tuple[int | None,
         for stream in (out, err):
             stream.seek(0)
             said.append(stream.read().decode("utf-8", errors="replace").replace("\r\n", "\n"))
-    return code, said[0], said[1]
+    return _Played(code, said[0], said[1], outlived)
 
 
 def _log_state(path: Path) -> tuple[bytes, int] | None:
@@ -85,7 +106,7 @@ def _written_since(path: Path, before: tuple[bytes, int] | None) -> str | None:
     return (after[0][len(before[0]):] if appended and before else after[0]).decode("utf-8", errors="replace")
 
 
-def _judged(profile: dict, code: int, text: str | None) -> dict:
+def _judged(profile: dict, code: int, text: str | None, outlived: bool = False) -> dict:
     """`text`: what the run wrote to its log. Markers without a log fail: a profile written before they were refused may have them."""
     def missing_of(markers: list[str]) -> list[str]:
         return [marker for marker in markers if text is None or marker not in text]
@@ -103,7 +124,8 @@ def _judged(profile: dict, code: int, text: str | None) -> dict:
         missing = missing_of(expected)
         scenario_validation[scenario] = {"status": "NOT_CONFIGURED" if not expected else "PASS" if not missing else "FAILED", "missing_markers": missing}
     failed = code != 0 or log_validation["status"] == "FAILED" or any(item["status"] == "FAILED" for item in scenario_validation.values())
-    return {"status": "FAILED" if failed else "PASS", "scenarios": profile.get("scenarios", []), "scenario_validation": scenario_validation, "exit_code": code, "log_validation": log_validation}
+    unproven = outlived and not markers and not any(profile.get("scenario_markers", {}).values())
+    return {"status": "FAILED" if failed or unproven else "PASS", **({"reason": STARTED_AND_LEFT} if unproven else {}), "scenarios": profile.get("scenarios", []), "scenario_validation": scenario_validation, "exit_code": code, "log_validation": log_validation}
 
 
 def run_runtime_smoke(workspace: Path, execute: bool = False) -> dict:
@@ -128,10 +150,10 @@ def run_runtime_smoke(workspace: Path, execute: bool = False) -> dict:
     command = [profile["executable"], *profile["arguments"]]
     log_path = resolve_inside(Path(profile["working_directory"]), profile["log_file"]) if profile.get("log_file") else None
     before = _log_state(log_path) if log_path else None
-    code, stdout, stderr = _play(command, Path(profile["working_directory"]), profile["timeout_seconds"])
+    code, stdout, stderr, outlived = _play(command, Path(profile["working_directory"]), profile["timeout_seconds"])
     if code is None:
         result = {"status": "TIMED_OUT", "stdout": stdout, "stderr": stderr}
     else:
-        result = _judged(profile, code, _written_since(log_path, before) if log_path else None) | {"stdout": stdout, "stderr": stderr}
+        result = _judged(profile, code, _written_since(log_path, before) if log_path else None, outlived) | {"stdout": stdout, "stderr": stderr}
     (workspace / "runtime-result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return result

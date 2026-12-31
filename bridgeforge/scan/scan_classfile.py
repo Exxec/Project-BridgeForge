@@ -251,8 +251,9 @@ for _op in (0xAA, 0xAB, 0xC4):
     _OPERAND_BYTES[_op] = -1
 
 
-def _instance_fields_written_outside_constructors(data: bytes) -> set[tuple[str, str]] | None:
-    """(owner class, field name) for every putfield in a method other than <init>.
+def _instance_field_uses(data: bytes) -> tuple[set[tuple[str, str]], dict[tuple[str, str], set[str]]] | None:
+    """What methods other than <init> do with instance fields: (owner class, field name) of every one written, and the names of the
+    methods that read or write each.
 
     A hull mod field written only in its constructor is set once per object (configuration such as
     RogueSynth's flavourText/rarity), not per-ship state; only writes elsewhere can leak between ships.
@@ -311,6 +312,7 @@ def _instance_fields_written_outside_constructors(data: bytes) -> set[tuple[str,
         n_methods = struct.unpack_from(">H", data, pos)[0]
         pos += 2
         written: set[tuple[str, str]] = set()
+        methods: dict[tuple[str, str], set[str]] = {}
         for _ in range(n_methods):
             name = utf8.get(struct.unpack_from(">H", data, pos + 2)[0], "")
             pos += 6
@@ -326,10 +328,13 @@ def _instance_fields_written_outside_constructors(data: bytes) -> set[tuple[str,
                     i = 0
                     while i < code_len:
                         op = data[start + i]
-                        if op == 0xB5:
+                        if op in (0xB4, 0xB5):  # getfield, putfield
                             ref = fieldrefs.get(struct.unpack_from(">H", data, start + i + 1)[0])
                             if ref and ref[1] in name_types:
-                                written.add((utf8.get(classes.get(ref[0], -1), ""), utf8.get(name_types[ref[1]][0], "")))
+                                field = (utf8.get(classes.get(ref[0], -1), ""), utf8.get(name_types[ref[1]][0], ""))
+                                methods.setdefault(field, set()).add(name)
+                                if op == 0xB5:
+                                    written.add(field)
                         size = _OPERAND_BYTES[op]
                         if size >= 0:
                             i += 1 + size
@@ -345,7 +350,7 @@ def _instance_fields_written_outside_constructors(data: bytes) -> set[tuple[str,
                                 pairs = struct.unpack_from(">i", data, start + j + 4)[0]
                                 i = j + 8 + 8 * pairs
                 pos = body + attr_len
-        return written
+        return written, methods
     except (IndexError, struct.error):
         return None
 

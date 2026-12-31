@@ -17,23 +17,23 @@ def inspect_workspace(workspace: Path) -> dict:
 
 def export_patch(workspace: Path, output: Path) -> Path:
     workspace = workspace.expanduser().resolve()
-    original, _, _ = workspace_paths(workspace)
+    original, working, _ = workspace_paths(workspace)
     output = output.expanduser().resolve()
     if output.exists():
         raise ValueError(f"Patch export destination already exists: {output}")
-    try:
-        output.relative_to(original)
-        raise ValueError("Patch export must not be written inside the original reference.")
-    except ValueError as exc:
-        if str(exc).startswith("Patch export"):
-            raise
+    for folder, name in ((original, "original reference"), (working, "working copy")):
+        if output.is_relative_to(folder):
+            raise ValueError(f"Patch export must not be written inside the {name}.")
+    diff = workspace / "patches" / "modernization.diff"
+    applied = diff.is_file() and bool(diff.read_text(encoding="utf-8").strip())
+    if not applied and not (workspace / "migration-plan.json").is_file():
+        raise ValueError("Nothing to export: no migration was planned or applied in this workspace.")
     output.mkdir(parents=True)
     for name in ("migration-manifest.json", "migration-plan.json"):
         source = workspace / name
         if source.is_file():
             shutil.copy2(source, output / name)
-    diff = workspace / "patches" / "modernization.diff"
-    if diff.is_file():
+    if applied:
         shutil.copy2(diff, output / "modernization.diff")
-    (output / "README.md").write_text("# Bridgeforge patch package\n\nThis package contains only migration metadata and a diff. Apply it to a copy of the mod after reviewing every change; it does not include the original mod.\n", encoding="utf-8")
+    (output / "README.md").write_text("# Bridgeforge patch package\n\nThis package contains only migration metadata " + ("and a diff" if applied else "and no diff: nothing was applied yet, the proposed changes are in migration-plan.json") + ". Apply it to a copy of the mod after reviewing every change; it does not include the original mod.\n", encoding="utf-8")
     return output

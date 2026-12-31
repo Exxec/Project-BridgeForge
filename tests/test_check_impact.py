@@ -13,7 +13,7 @@ def _ws(queue: Path, name: str, before: int) -> None:
     (queue / name / "working" / "mod_info.json").write_text("{}", encoding="utf-8")
     if before:
         (queue / name / "reports" / "escalations").mkdir(parents=True)
-        (queue / name / "reports" / "escalations" / "x-check--mod.json").write_text(json.dumps({"findings": [{}] * before}), encoding="utf-8")
+        (queue / name / "reports" / "escalations" / "x-check--mod.json").write_text(json.dumps({"findings": [{"id": "x-check"}] * before}), encoding="utf-8")
 
 
 class CheckImpactTests(unittest.TestCase):

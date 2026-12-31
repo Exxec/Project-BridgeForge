@@ -9,19 +9,21 @@ Mechanical only where it is unambiguous. Refused (left for a person or an agent)
 - is declared with other fields on one line, or is static or final;
 - is used in a method without a `ShipAPI` parameter (no ship to key the state on), or in two ShipAPI parameters;
 - is shadowed by a local or parameter of the same name in a method that uses it;
-- is used outside any method (an initializer of another field).
+- is used outside any method (an initializer of another field);
+- is used in applyEffectsAfterShipCreation alone, where every ship is new (RC8-118).
 Formulas, timings and effects are untouched; only where each value is kept changes.
 """
 from __future__ import annotations
 
 import re
 
-from bridgeforge.scan.scanner import _blank_java_comments
-
 _TYPES = r"(?:float|int|boolean|double|long|short|byte|char|String|Vector2f|Color)"
 _FIELD = re.compile(r"^(?P<indent>[ \t]*)(?:private\s+|protected\s+|public\s+)?(?P<type>" + _TYPES +
                     r")\s+(?P<name>\w+)\s*(?:=\s*(?P<init>[^;,]+?))?\s*;[ \t]*(?:\r?\n)", re.M)
 _METHOD = re.compile(r"\b[\w<>\[\],. ]+?\s+(\w+)\s*\(([^()]*)\)\s*(?:throws\s+[\w., ]+)?\{")
+
+
+SHIP_JUST_BUILT = "applyEffectsAfterShipCreation"
 
 
 class HullModStateError(ValueError):
@@ -40,8 +42,36 @@ def _close_brace(blank: str, open_index: int) -> int:
     raise HullModStateError("unbalanced braces")
 
 
+def _methods(blank: str) -> list[tuple[int, int, int, str, str]]:
+    """(start, closing brace, opening brace, parameters, name) of every method, those of inner classes with the one around them."""
+    methods: list[tuple[int, int, int, str, str]] = []
+    for match in _METHOD.finditer(blank):
+        if match.group(1) in {"if", "for", "while", "switch", "catch", "synchronized"}:
+            continue
+        open_index = match.end() - 1
+        close = _close_brace(blank, open_index)
+        if any(start < match.start() < end for start, end, *_ in methods):
+            continue  # a method of an inner/anonymous class: judged with its enclosing method
+        methods.append((match.start(), close, open_index, match.group(2), match.group(1)))
+    return methods
+
+
+def used_only_in(blank: str, field: str, method: str) -> bool:
+    """Whether every use of the field in the source (comments blanked) is in methods of this name; its declaration apart."""
+    try:
+        methods = _methods(blank)
+    except HullModStateError:  # braces that do not match: nothing is known of the uses, so the field stays reported
+        return False
+    uses = [m.start() for m in re.finditer(rf"(?<!\w){re.escape(field)}\b", blank)]
+    declared = {m.start("name") for m in _FIELD.finditer(blank) if m.group("name") == field}
+    where = {next((name for start, end, _open, _params, name in methods if start < use < end), None) for use in uses if use not in declared}
+    return where == {method}
+
+
 def port_hullmod_state(text: str, fields: list[str], class_name: str) -> str:
     """Return `text` with `fields` moved into a per-ship State; raise HullModStateError when not mechanical."""
+    from bridgeforge.scan.scanner import _blank_java_comments
+
     blank = _blank_java_comments(text, strings=True)
     declarations = {}
     for match in _FIELD.finditer(blank):
@@ -53,15 +83,10 @@ def port_hullmod_state(text: str, fields: list[str], class_name: str) -> str:
     missing = [f for f in fields if f not in declarations]
     if missing:
         raise HullModStateError(f"no single-field declaration for {', '.join(missing)} (shared line or other type)")
-    methods: list[tuple] = []
-    for match in _METHOD.finditer(blank):
-        if match.group(1) in {"if", "for", "while", "switch", "catch", "synchronized"}:
-            continue
-        open_index = match.end() - 1
-        close = _close_brace(blank, open_index)
-        if any(start < match.start() < end for start, end, *_ in methods):
-            continue  # a method of an inner/anonymous class: judged with its enclosing method
-        methods.append((match.start(), close, open_index, match.group(2)))
+    counters = [f for f in fields if used_only_in(blank, f, SHIP_JUST_BUILT)]
+    if counters:
+        raise HullModStateError(f"{', '.join(counters)} is used in {SHIP_JUST_BUILT} alone: every call gets a ship just built, whose customData is empty, so there it could never count (RC8-118)")
+    methods = _methods(blank)
     names = "|".join(re.escape(f) for f in fields)
     use = re.compile(r"(?<![\w.])(?:this\s*\.\s*)?(" + names + r")\b")
     decl_spans = [(m.start(), m.end()) for m in declarations.values()]
@@ -71,7 +96,7 @@ def port_hullmod_state(text: str, fields: list[str], class_name: str) -> str:
         if not any(start < m.start() < end for start, end, *_ in methods):
             raise HullModStateError(f"{m.group(1)} is used outside a method")
     edits: list[tuple[int, int, str]] = []
-    for start, end, open_index, params in methods:
+    for start, end, open_index, params, _name in methods:
         body = blank[open_index:end]
         if not use.search(body):
             continue

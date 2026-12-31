@@ -9,6 +9,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from bridgeforge.hullmod_state import HullModStateError, port_hullmod_state, used_only_in
 from bridgeforge.models import TargetProfile
 from bridgeforge.scan.scanner import scan_mod
 
@@ -122,6 +123,45 @@ class HullmodInstanceStateTests(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual([f.evidence for f in _findings(root)], [["field:hybridMult", "field:skull"]])
+
+    COUNTER = ("package data; public class H extends com.fs.starfarer.api.combat.BaseHullMod {{\n    private float check = 0;\n"
+               "    public void applyEffectsAfterShipCreation(com.fs.starfarer.api.combat.ShipAPI ship, String id) {{\n"
+               "        if (check > 0) {{ check -= 1; if (check < 1) ship.removeMod(id); }}\n        if (ship.has(id)) {{ check = 3; }}\n    }}\n"
+               "    public void advanceInCombat(com.fs.starfarer.api.combat.ShipAPI ship, float amount) {{ {elsewhere} }}\n}}\n")
+
+    def test_a_value_that_counts_ship_builds_is_not_per_ship_state(self) -> None:
+        # Bultach Coalition (eight) and Holy Covenant of Kemet (seven), 2026-12-31: moved to customData, the counter was new with every ship and never ran down.
+        for elsewhere, expected in (("", []), ("if (check > 1) ship.has(null);", [["field:check"]])):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "src").mkdir()
+                (root / "mod_info.json").write_text(json.dumps({"id": "fx"}), encoding="utf-8")
+                (root / "src" / "H.java").write_text(self.COUNTER.format(elsewhere=elsewhere), encoding="utf-8")
+                self.assertEqual([f.evidence for f in _findings(root)], expected)
+
+    @unittest.skipUnless(shutil.which("javac"), "needs javac")
+    def test_a_compiled_counter_of_ship_builds_is_not_either(self) -> None:
+        api = {"ShipAPI": "interface ShipAPI { boolean has(String id); void removeMod(String id); }", "BaseHullMod": "class BaseHullMod { }"}
+        for elsewhere, expected in (("", []), ("if (check > 1) ship.has(null);", [["field:check"]])):
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for name, text in api.items():
+                    path = root / "s" / "com/fs/starfarer/api/combat" / f"{name}.java"
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(f"package com.fs.starfarer.api.combat; public {text}", encoding="utf-8")
+                (root / "s" / "H.java").write_text(self.COUNTER.format(elsewhere=elsewhere), encoding="utf-8")
+                subprocess.run(["javac", "-encoding", "UTF-8", "-d", str(root / "c"), *map(str, (root / "s").rglob("*.java"))], check=True, capture_output=True)
+                (root / "mod" / "jars").mkdir(parents=True)
+                (root / "mod" / "mod_info.json").write_text(json.dumps({"id": "fx", "jars": ["jars/fx.jar"]}), encoding="utf-8")
+                with zipfile.ZipFile(root / "mod" / "jars" / "fx.jar", "w") as archive:
+                    archive.write(root / "c" / "data" / "H.class", "data/H.class")
+                self.assertEqual([f.evidence for f in _findings(root / "mod")], expected)
+
+    def test_the_port_refuses_such_a_counter(self) -> None:
+        with self.assertRaisesRegex(HullModStateError, "check is used in applyEffectsAfterShipCreation alone"):
+            port_hullmod_state(self.COUNTER.format(elsewhere=""), ["check"], "H")
+        self.assertIn("bfState.check", port_hullmod_state(self.COUNTER.format(elsewhere="check += amount;"), ["check"], "H"))
+        self.assertFalse(used_only_in("class H { float check; void a() {", "check", "a"))  # a file that does not close
 
 
 if __name__ == "__main__":

@@ -125,7 +125,7 @@ def _queue(root: Path) -> Path:
     queue = root / "In operation"
     for name, risky in (("Alpha", True), ("Beta", False), ("Gamma", True)):
         _mod(queue / name / "working", name, risky=risky)
-        _write(queue / name / "reports/escalations/loose-script-janino-risk--1.json", json.dumps({"findings": [{}]}))
+        _write(queue / name / "reports/escalations/loose-script-janino-risk--1.json", json.dumps({"findings": [{"id": "loose-script-janino-risk"}]}))
     return queue
 
 

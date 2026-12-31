@@ -14,28 +14,42 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .file_hash import tree_state
 from .parallel import side_by_side
 from .progress import Checkpoint, report
+from .recipe_trial import COMPILE_NOT_RUN
 
 SCHEMA_VERSION = 1
 
 
 NOT_READ, NOT_CHECKED = "NOT_READ", "NOT_CHECKED"
-COMPILE_FINDINGS, NO_COMPILE_CHECK = "loose-script-", "loose-script-compile-unavailable"
+COMPILE_FINDINGS = "loose-script-"
 
 
 def _packets(workspace: Path, finding_id: str) -> list[dict]:
+    """The packets that hold the finding: one with several findings of a file is named after the first of them (`revive._merge_same_file`)."""
     packets = []
-    for path in sorted((workspace / "reports" / "escalations").glob(f"{finding_id}--*.json")):
+    for path in sorted((workspace / "reports" / "escalations").glob("*--*.json")):
         try:
-            packets.append(json.loads(path.read_text(encoding="utf-8")))
+            packet = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        if isinstance(packet, dict) and _count(packet, finding_id):
+            packets.append(packet)
     return packets
 
 
+def _count(packet: dict, finding_id: str) -> int:
+    return sum(finding.get("id") == finding_id for finding in packet.get("findings") or [])
+
+
 def _before(workspace: Path, finding_id: str) -> int:
-    return sum(len(packet.get("findings") or []) for packet in _packets(workspace, finding_id))
+    return sum(_count(packet, finding_id) for packet in _packets(workspace, finding_id))
+
+
+def _state(workspace: Path) -> str:
+    """What a row was made from: a checkpoint's row for files that have changed since is not taken over."""
+    return tree_state(workspace / "working", workspace / "reports" / "escalations")
 
 
 def _open_ids(workspace: Path, finding_id: str, vanilla_core: Path | None) -> list[str]:
@@ -58,13 +72,17 @@ def _not_checked(finding_id: str, ids: list[str], vanilla_core: Path | None) -> 
     """Why fewer findings than before prove nothing, or None."""
     if vanilla_core is None:
         return "scanned without --vanilla-core, so the checks that need it did not run"
-    if finding_id.startswith(COMPILE_FINDINGS) and finding_id != NO_COMPILE_CHECK and NO_COMPILE_CHECK in ids:
+    if finding_id.startswith(COMPILE_FINDINGS) and finding_id not in COMPILE_NOT_RUN and any(one in ids for one in COMPILE_NOT_RUN):
         return "the compile check could not run"
     return None
 
 
 def _check_one(workspace: Path, finding_id: str, vanilla_core: Path | None, scan=None) -> dict:
-    before = _before(workspace, finding_id)
+    before, state = _before(workspace, finding_id), _state(workspace)
+    return {**_checked(workspace, finding_id, vanilla_core, scan, before), "state": state}
+
+
+def _checked(workspace: Path, finding_id: str, vanilla_core: Path | None, scan, before: int) -> dict:
     try:
         ids = [finding.id for finding in scan(workspace / "working")] if scan else _open_ids(workspace, finding_id, vanilla_core)
     except OSError as exc:  # a folder Windows has locked: it ended the whole run (2026-12-30)
@@ -99,13 +117,13 @@ def check_impact(queue: Path, finding_id: str, *, vanilla_core: Path | None = No
     with Checkpoint(queue / f"CHECK_IMPACT_{finding_id}.partial.jsonl", header) as checkpoint:
         for workspace in candidates:
             cached = checkpoint.get(workspace.name)
-            if cached is not None and cached["verdict"] not in (NOT_READ, NOT_CHECKED):
+            if cached is not None and cached["verdict"] not in (NOT_READ, NOT_CHECKED) and cached.get("state") == _state(workspace):
                 finished(cached, None)
         pending = [(w.name, (w, finding_id, vanilla_core, scan)) for w in candidates if w.name not in by_name]
         for name, row, seconds in side_by_side(_check_one, pending, 1 if scan else jobs):
             checkpoint.add(name, row)
             finished(row, seconds)
-        rows = [by_name[w.name] for w in candidates]
+        rows = [{key: value for key, value in by_name[w.name].items() if key != "state"} for w in candidates]
         counts: dict[str, int] = {}
         for row in rows:
             counts[row["verdict"]] = counts.get(row["verdict"], 0) + 1
