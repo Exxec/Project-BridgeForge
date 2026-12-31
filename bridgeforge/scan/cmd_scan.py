@@ -47,7 +47,7 @@ def add_parser(subcommands) -> None:
     preset_cmd.add_argument("script", type=Path, help="path to bf-test.ps1")
     preset_cmd.add_argument("--rig-mods", type=Path, help="rig mods folder (default: <script folder>/_rig/mods)")
     preset_cmd.add_argument("--json", action="store_true")
-    ci_cmd = subcommands.add_parser("check-impact", help="rescan the mods whose escalation packets hold FINDING_ID and report which are now cleared, reduced or unchanged (--all: also find newly flagged mods)")
+    ci_cmd = subcommands.add_parser("check-impact", help="rescan the mods whose escalation packets hold FINDING_ID and report which are now cleared, reduced, unchanged or increased (--all: also find newly flagged mods)")
     ci_cmd.add_argument("finding")
     ci_cmd.add_argument("queue", type=Path)
     ci_cmd.add_argument("--vanilla-core", type=Path)
@@ -366,9 +366,9 @@ def _run_check_impact(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2))
     else:
         for row in result["mods"]:
-            if row["verdict"] in ("CLEARED", "REDUCED", "NEW"):
+            if row["verdict"] in ("CLEARED", "REDUCED", "INCREASED", "NEW"):
                 print(f"{row['verdict']:9} {row['workspace']} ({row['before']} -> {row['now']})")
-            elif row["verdict"] == "NOT_READ":
+            elif "why" in row:
                 print(f"{row['verdict']:9} {row['workspace']}: {row['why']}")
         print("Counts: " + ", ".join(f"{k} {v}" for k, v in sorted(result["counts"].items())) + f". Written: {result['result_path']}")
     if not result["mods"]:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import csv
 import hashlib
 import json
 import re
@@ -11,6 +10,7 @@ from typing import Any, Iterable
 
 from . import __version__
 from bridgeforge.scan.scanner import _blank_java_comments, _load_lenient_json_file, scan_mod
+from .game_csv import loader_table
 from .models import TargetProfile
 from bridgeforge.bytecode.jar_audit import ClassFileError, parse_constant_pool, referenced_class_names, referenced_members
 from bridgeforge.scan.scanner import _parse_class_file
@@ -309,18 +309,13 @@ def build_archaeology(mod_directory: Path, *, save_aliases: Path | None = None, 
                     })
             continue
         if suffix == ".csv":
-            try:
-                rows = list(csv.DictReader(text.splitlines()))
-            except csv.Error:
-                rows = []
+            table = loader_table(text, rules=path.name.lower() == "rules.csv")  # the game's own reading: a quoted "#..." is a row (RC8-47)
+            if table.open_quote is not None:  # the game refuses the file there
                 unread.add(rel)
                 add_node(file_id, kind, unparsed=True)
-            for row_index, row in enumerate(rows, start=2):
-                if str(next(iter(row.values()), None) or "").lstrip().startswith("#"):
-                    continue  # a commented-out row: the game does not read it, so it refers to nothing
-                for column, value in sorted(row.items(), key=lambda item: str(item[0])):
-                    if isinstance(value, str):
-                        add_reference(file_id, value, "data-reference", f"row {row_index}, {column if column is not None else '(extra-column)'}")
+            for row_index, row in enumerate(table.rows, start=2):
+                for column, value in sorted(row.cells.items()):
+                    add_reference(file_id, value, "data-reference", f"row {row_index}, {column}")
             continue
         data = _load_lenient_json_file(path)
         if data is None and not re.sub(r"#[^\n]*", "", text).strip("\ufeff \t\r\n"):

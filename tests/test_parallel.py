@@ -139,7 +139,7 @@ class CommandTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             queue = _queue(root)
             result = self._same(lambda jobs: check_impact(queue, "loose-script-janino-risk", quiet=True, jobs=jobs))
-        self.assertEqual([(m["workspace"], m["verdict"]) for m in result["mods"]], [("Alpha", "UNCHANGED"), ("Beta", "CLEARED"), ("Gamma", "UNCHANGED")])
+        self.assertEqual([(m["workspace"], m["verdict"]) for m in result["mods"]], [("Alpha", "UNCHANGED"), ("Beta", "NOT_CHECKED"), ("Gamma", "UNCHANGED")])  # no core: nothing is cleared (106.3)
 
     def test_finding_stats_with_a_workspace_that_cannot_be_read(self) -> None:
         with resolved_temp_dir() as root:

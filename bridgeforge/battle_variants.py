@@ -32,7 +32,8 @@ def shape_problems(variants: object) -> list[str]:
 
 
 def _faults(variant: dict) -> list[str]:
-    faults = [f"{key} must be a text" for key in ("displayName", "hullId") if not isinstance(variant.get(key), str) or not variant[key]]
+    faults = [f"{key} must be a text" for key in ("displayName", "hullId") if not isinstance(variant.get(key), str)]
+    faults += ["hullId is empty"] if variant.get("hullId") == "" else []  # an empty displayName is fine: 12 of the game's own have one
     faults += [f"{key} must be a whole number from 0" for key in ("fluxVents", "fluxCapacitors") if type(variant.get(key)) is not int or variant[key] < 0]
     faults += [f"{key} must be a list of ids" for key in ("wings", *HULL_MOD_LISTS) if not _ids(variant.get(key, []))]
     if variant.get("modules"):

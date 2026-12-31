@@ -297,7 +297,8 @@ def run_mass(rig: Path, targets: list[dict], variants: list[dict], providers: di
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     chosen = targets[:limit] if limit is not None else targets
-    header = {"rig": str(rig), "mods": [t["name"] for t in chosen], "variants": [v["id"] for v in variants], "screen": screen, "repeats": repeats,
+    header = {"rig": str(rig), "mods": [t["name"] for t in chosen], "screen": screen, "repeats": repeats,
+              "variants": ", ".join(v["id"] for v in variants),  # not a list: one that grew would keep rows of mods never booted on the new variant (106.3)
               "core": core_game_version(rig / "starsector-core")}
     # A row of an interrupted run counts only while the mod and its dependencies are the files it was tested with (106.3).
     needed = {t["name"]: resolve_needs(t, providers)["folders"] for t in chosen}
