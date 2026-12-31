@@ -36,7 +36,7 @@ _IMPORT = re.compile(r"(?m)^\s*import\s+([\w.]+)(\.\*)?\s*;")
 _TYPE = r"[\w.$?]+(?:\s*<[^<>(){};]*(?:<[^<>(){};]*>[^<>(){};]*)*>)?(?:\s*\[\s*\])*"
 # Modifiers, then a generic method's own type parameters (`public <T> List<T> getListeners(Class<T> c)`, dl_DroneAPI).
 _MODIFIERS = r"(?:(?:public|protected|private|static|final|synchronized|abstract|native|default)\s+)*(?:<[^<>(){};]*(?:<[^<>(){};]*>[^<>(){};]*)*>\s*)?"
-_METHOD = re.compile(rf"(?m)^[ \t]*(?:@\w+[ \t]*)*{_MODIFIERS}{_TYPE}\s+(\w+)\s*\(([^)]*)\)\s*(?:throws[^{{;]*)?\{{")
+_METHOD = re.compile(rf"(?m)^[ \t]*(?:@[\w.]+(?:\([^()]*\))?\s*)*{_MODIFIERS}{_TYPE}\s+(\w+)\s*\(([^)]*)\)\s*(?:throws[^{{;]*)?\{{")
 _FIELD = r"\b{type}\s+(\w+)\s*[;=]"
 _BASE = {"B": "byte", "C": "char", "D": "double", "F": "float", "I": "int", "J": "long", "S": "short", "Z": "boolean", "V": "void"}
 

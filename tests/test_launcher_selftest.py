@@ -6,7 +6,7 @@ from pathlib import Path
 
 from bridgeforge.bytecode import java_matrix
 from bridgeforge.env_check import env_check, main_class_index, verify_rig_launchers
-from tests.support import resolved_temp_dir
+from tests.support import resolved_temp_dir, write_text as _write
 
 FR_VMPARAMS = "-Xmx4g\n\n# General config\n-javaagent:fr.agent.jar\n-Xss4m\n-classpath\nfr.jar;a.jar\ncom.fs.starfarer.StarfarerLauncher\n"
 
@@ -15,6 +15,7 @@ def _rig_with_launchers(tmp: Path) -> Path:
     core, rig = tmp / "core", tmp / "rig"
     core.mkdir()
     rig.mkdir()
+    _write(tmp / "nojdk" / "bin" / "java.exe", "")
     (core / "fr.vmparams").write_text(FR_VMPARAMS, encoding="utf-8")
     for vid, prep in (("j28-fr", False), ("j28-fr-prep", True)):
         variant = {"id": vid, "major": 28, "launcher": "fr", "jdk_home": str(tmp / "nojdk"), "bat": f"run-{vid}.bat", "prepatcher": prep}
@@ -76,6 +77,7 @@ class LauncherSelfTestTests(unittest.TestCase):
         from unittest import mock
 
         with resolved_temp_dir() as tmp:
+            _write(tmp / "nojdk" / "bin" / "java.exe", "")
             core = tmp / "real"
             core.mkdir()
             (core / "fr.vmparams").write_text(FR_VMPARAMS, encoding="utf-8")
@@ -85,6 +87,9 @@ class LauncherSelfTestTests(unittest.TestCase):
 
             link_dir(core, rig / "starsector-core")
             variants = [{"id": "j28-fr-prep", "major": 28, "launcher": "fr", "jdk_home": str(tmp / "nojdk"), "bat": "run-j28-fr-prep.bat", "prepatcher": True}]
+            with self.assertRaisesRegex(ValueError, "launcher-java-missing"):
+                java_matrix.setup_rig(rig, [{**variants[0], "jdk_home": str(tmp / "gone")}])
+            _write(rig / "run-old.bat", f'"{tmp / "gone" / "bin" / "java.exe"}" -Xmx4g Main')  # its JDK was removed since: no reason to stop
             self.assertEqual(java_matrix.setup_rig(rig, variants), ["run-j28-fr-prep.bat"])
             # A generator that appends the agent at the end of the argument file (the 2026-10-12 bug) must fail setup.
             with mock.patch.object(java_matrix, "_insert_before_main_class", lambda lines, flag: [*lines, flag]):

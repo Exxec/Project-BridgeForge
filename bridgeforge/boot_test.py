@@ -3,6 +3,7 @@ from __future__ import annotations
 from .safeio import atomic_write_bytes, atomic_write_text
 
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -60,51 +61,28 @@ def watchdog_message(runtime_dir: Path, seconds: float) -> str:
 
 
 def _running_java_under(runtime_dir: Path) -> list[dict[str, Any]]:
-    """Java.exe processes whose EXECUTABLE PATH is under runtime_dir (matched by path, not name).
+    """The java processes that run IN the rig: their current folder is the rig or lies in it (a launcher starts java from starsector-core).
 
-    A java.exe running elsewhere (e.g. VS Code's Java language server) must never trigger a refusal.
+    Where java itself lies says little: a rig's launcher may start the JDK of the rig beside it, so the game of `_rig-0985a` ran
+    from `_rig/jdk-25...` and was not found, while `_rig` matched every path under `_rig-0985a` (106.3). The program's own path
+    decides only when Windows does not tell the folder. Another program's java (VS Code's language server) never counts.
     """
-    runtime_str = str(runtime_dir.resolve()).lower()
-    matches: list[dict[str, Any]] = []
-    try:
-        import psutil  # type: ignore
+    import psutil
 
-        for proc in psutil.process_iter(["pid", "name", "exe"]):
-            try:
-                exe = proc.info.get("exe") or ""
-            except Exception:
-                continue
-            if exe and exe.lower().startswith(runtime_str):
-                matches.append({"pid": proc.info.get("pid"), "exe": exe})
-        return matches
-    except ImportError:
-        pass
-    try:
-        completed = subprocess.run(
-            [
-                "powershell",
-                "-NoProfile",
-                "-Command",
-                "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | "
-                "Select-Object ProcessId,ExecutablePath | ConvertTo-Json -Compress",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        raw = (completed.stdout or "").strip()
-        if not raw:
-            return matches
-        data = json.loads(raw)
-        if isinstance(data, dict):
-            data = [data]
-        for item in data:
-            exe = str(item.get("ExecutablePath") or "")
-            if exe and exe.lower().startswith(runtime_str):
-                matches.append({"pid": item.get("ProcessId"), "exe": exe})
-    except Exception:
-        pass
+    rigs = {Path(os.path.normcase(path)) for path in (Path(runtime_dir).absolute(), Path(runtime_dir).resolve())}
+    matches: list[dict[str, Any]] = []
+    for process in psutil.process_iter(["pid", "name", "exe"]):
+        if str(process.info.get("name") or "").lower().removesuffix(".exe") not in ("java", "javaw"):
+            continue
+        exe = process.info.get("exe") or ""
+        try:
+            place = process.cwd() or exe
+        except psutil.NoSuchProcess:
+            continue
+        except (psutil.Error, OSError):
+            place = exe
+        if place and any(Path(os.path.normcase(place)).is_relative_to(rig) for rig in rigs):
+            matches.append({"pid": process.info["pid"], "exe": exe})
     return matches
 
 
@@ -182,16 +160,14 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
             except OSError:
                 pass
             return False
-        try:
-            if original is not None:
-                atomic_write_bytes(enabled_mods_path, original)
-            else:
-                enabled_mods_path.unlink(missing_ok=True)
-        finally:
-            try:
-                backup_path.unlink()
-            except OSError:
-                pass
+        if original is not None:
+            atomic_write_bytes(enabled_mods_path, original)
+        else:
+            enabled_mods_path.unlink(missing_ok=True)
+        try:  # only now: when the list could not be written back, the copy is all there is of it (106.3)
+            backup_path.unlink()
+        except OSError:
+            pass
         return True
 
     logs_dir = runtime_dir / "logs"
@@ -221,7 +197,7 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
         started = time.monotonic()
         try:
             process = launch.start_game(runtime_dir, bat_path, log_path, err_path, env=direct.env() if direct is not None else None)
-        except OSError as exc:
+        except (OSError, launch.GameRefused) as exc:
             if bind:
                 launch.release_manifest(runtime_dir, name, bat_path)
             restored = _restore(keep_mods)
@@ -229,13 +205,14 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
                 prefs.__exit__(None, None, None)
             return _result(LAUNCH_NO_PROCESS, f"Failed to launch {bat_path}: {exc}", log_path, err_path, 0.0, None, restored)
 
-        watcher = launch.watch_windows(runtime_dir, name, process)
+        watcher = None
         status = "FAIL"
         reason: str | None = None
         click_note: str | None = None
         next_click_try = 2.0
         java_state: dict = {}
         try:
+            watcher = launch.watch_windows(runtime_dir, name, process)  # in here: when it cannot start, the game is stopped all the same
             while True:
                 elapsed = time.monotonic() - started
                 if auto_click and click_note is None and elapsed >= next_click_try:
@@ -302,9 +279,13 @@ def run_boot_test(runtime_dir: Path, mods: list[str], timeout: int = 240, log_na
         outcome["launcher_click"] = click_note
         return outcome
     except BaseException:  # Ctrl+C in a start that takes minutes: the rig keeps its own list and the launcher its own settings
-        _restore(keep_mods)
-        if prefs is not None:
-            prefs.__exit__(None, None, None)
+        try:
+            if bind:
+                launch.release_manifest(runtime_dir, name, bat_path)
+            _restore(keep_mods)
+        finally:
+            if prefs is not None:
+                prefs.__exit__(None, None, None)
         raise
 
 

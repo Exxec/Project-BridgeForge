@@ -19,17 +19,20 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from .agent_command import kill_tree, start_family
 from .contract_check import BROKEN, GENE_CONSUMERS, OK, gene_result, import_path, project_environment
 from .suite_impact import tests_that_use
 from .suite_graph import BRIDGEFORGE, COMMIT, CONTRACT, COPY, Edge, first_other
 
 PASSED, SAME, FAILED, FAILED_BEFORE, NOT_RUN = "PASSED", "SAME", "FAILED", "FAILED_BEFORE", "NOT_RUN"
 LIMIT = 900
+_NO_TEST_RAN = 5  # unittest's exit code when it ran none, or skipped all; any other is a failure, also after its "OK" (a crash on the way out)
 AT_ONCE = max(2, min(12, (os.cpu_count() or 4) // 3))  # each is a Python process that may start Java
 _FIRST = (FAILED, FAILED_BEFORE, NOT_RUN)  # what a reader has to act on comes before what passed
 
@@ -46,8 +49,10 @@ def judge(code: int, said: str) -> Ran:
     ran = re.search(r"^Ran (\d+) tests?\b", said, re.MULTILINE)
     count = int(ran[1]) if ran else 0
     failures = [line.strip() for line in said.splitlines() if line.startswith(("FAIL:", "ERROR:", "UNEXPECTED SUCCESS:"))]
-    if code and (failures or not ran or re.search(r"^FAILED\b", said, re.MULTILINE)):  # before the skips: a class that cannot be set up counts as no test run
-        return Ran(FAILED, (failures or said.strip().splitlines() or [f"exit code {code}"])[0 if failures else -1][:300], frozenset(failures))
+    if code and (code != _NO_TEST_RAN or failures or not ran):  # before the skips: a class that cannot be set up counts as no test run
+        last = (said.strip().splitlines() or [""])[-1]
+        told = failures[0] if failures else f"exit code {code}" + (f" after: {last}" if last else "")
+        return Ran(FAILED, told[:300], frozenset(failures))
     skipped = sum(int(number) for number in re.findall(r"^(?:OK|NO TESTS RAN) \(.*?\bskipped=(\d+)", said, re.MULTILINE))
     if count > skipped:
         return Ran(PASSED, f"{count} tests" + (f", {skipped} skipped" if skipped else ""))
@@ -58,12 +63,19 @@ def run_test(folder: Path, test: str, code: Path) -> Ran:
     """One test file of the project in `folder`, with `code` as the BridgeForge it imports."""
     place, _, name = test.rpartition("/")
     command = [sys.executable, "-m", "unittest", "discover", "-s", place or ".", "-p", name]
-    try:
-        done = subprocess.run(command, cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=LIMIT, check=False,
-                              env={**project_environment(), **import_path(folder, code)})
-    except subprocess.TimeoutExpired:
-        return Ran(NOT_RUN, f"it did not end within {LIMIT} s")
-    return judge(done.returncode, done.stderr)
+    # A file, not a pipe: what the test started (a java) holds a pipe open, and the limit then never came (as in agent_command.run_to_end).
+    with tempfile.TemporaryFile() as said:
+        process, family = start_family(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=said, env={**project_environment(), **import_path(folder, code)})
+        try:
+            code_given = process.wait(timeout=LIMIT)
+        except subprocess.TimeoutExpired:
+            return Ran(NOT_RUN, f"it did not end within {LIMIT} s")
+        finally:
+            if process.poll() is None:
+                kill_tree(process)
+            family.end()
+        said.seek(0)
+        return judge(code_given, said.read().decode("utf-8", errors="replace"))
 
 
 def code_of(repo: Path, commit: str, folder: Path) -> Path:
@@ -163,8 +175,8 @@ def _outcomes(wanted: dict[tuple[str, str], Path], here: Path, before: Callable[
                 now = told_of[key]
                 if then.outcome != FAILED:
                     continue
-                fresh = sorted(now.failures - then.failures)
-                told_of[key] = Ran(FAILED, f"{fresh[0]} (others failed before the change too)", now.failures) if fresh else Ran(FAILED_BEFORE, f"{now.detail}; with the code before the change: {then.detail}")
+                fresh = sorted(now.failures - then.failures) or ([now.detail] if not now.failures and (then.failures or now.detail != then.detail) else [])
+                told_of[key] = Ran(FAILED, f"{fresh[0]} (it failed otherwise before the change)", now.failures) if fresh else Ran(FAILED_BEFORE, f"{now.detail}; with the code before the change: {then.detail}")
     return told_of
 
 

@@ -373,11 +373,16 @@ def _with_rows(table: Path, header: list[str], rows: list[dict[str, str]]) -> tu
     existing_header = next(csv.reader(io.StringIO(raw.decode("utf-8-sig", errors="replace"))), [])
     columns = existing_header or header
     buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
+    writer = csv.writer(buffer, lineterminator="\n")
     if not existing_header:
-        writer.writeheader()
+        writer.writerow(columns)
     for row in rows:
-        writer.writerow({column: row.get(column, "") for column in columns})
+        cells = [row.get(column) or "" for column in columns]
+        at = buffer.tell()
+        writer.writerow(cells)
+        if cells[0].startswith("#") and buffer.getvalue()[at] == "#":  # the game drops a line starting with `#`, not one starting with a quote (RC8-47)
+            buffer.seek(at)
+            buffer.write(f'"{cells[0]}"' + buffer.getvalue()[at + len(cells[0]):])
     prefix = b"" if not raw or raw.endswith(b"\n") else b"\n"  # never glue a row onto the last line
     return raw + prefix + buffer.getvalue().encode("utf-8"), sorted({column for row in rows for column in row} - set(columns) - {None})
 
