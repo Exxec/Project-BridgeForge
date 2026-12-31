@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from bridgeforge.bytecode.java_toolchain import find_jdk, run_javac
+from bridgeforge.save.save_class_index import ModClassIndex
 from bridgeforge.cli import main
 from bridgeforge.genome import rename
 from bridgeforge.genome.rename import RenameError, parse_pair, plugin_class, plugin_source, rename_classes
@@ -120,6 +121,48 @@ class RenameTests(unittest.TestCase):
         folder = self.root / "save_x"
         _write(folder / "campaign.xml", f"<CampaignEngine>{body}</CampaignEngine>\n")
         return folder
+
+    def test_a_save_check_knows_which_class_each_old_name_stands_for(self) -> None:
+        self.rename()
+        index = ModClassIndex(self.out)
+        self.assertEqual(index.explicit_aliases[OLD], NEW)
+        self.assertEqual(index.resolve(OLD), {NEW})
+        self.assertEqual({name for name in index.unpaired_aliases if name.startswith(("data.scripts.Old", "data.scripts.New"))}, set())
+
+    def _aliases(self, body: str, more: str = "") -> ModClassIndex:
+        self.make({**MOD, "data/scripts/Plug2.java": "package data.scripts;\npublic class Plug2 extends com.fs.starfarer.api.BaseModPlugin {\n"
+                   f"  static String F = String.valueOf(\"lit.Name\"); static String[] A = {{F}};\n{more}\n"
+                   "  void to(com.thoughtworks.xstream.XStream x, String n, Class c) {}\n"
+                   f"  public void configureXStream(com.thoughtworks.xstream.XStream x) {{\n    try {{ {body} }}\n"
+                   "    catch (ClassNotFoundException e) { throw new RuntimeException(e); }\n  }\n}\n"})
+        _write(self.mod / "mod_info.json", '{"id": "m", "name": "M", "version": "1", "jars": ["jars/m.jar"], "modPlugin": "data.scripts.Plug2"}')
+        return ModClassIndex(self.mod)
+
+    def test_a_class_name_that_is_not_a_plain_text_leaves_the_alias_open(self) -> None:
+        for name in ("F", "A[0]", 'F + ".Other"', "F, false, null", '"data.scripts.User", false, Plug2.class.getClassLoader()', "n()"):
+            with self.subTest(name):
+                index = self._aliases(f'Class k = Object.class; x.alias("was.Here", Class.forName({name}));', "  static String n() { return F; }")
+                self.assertIn("was.Here", index.unpaired_aliases)
+                self.assertEqual((index.explicit_aliases, index.broken_aliases), ({}, {}))
+
+    def test_a_class_name_kept_in_a_local_or_given_a_loader_is_read(self) -> None:
+        for code in ('String n = "data.scripts.User"; x.alias("was.Here", Class.forName(n));',
+                     'ClassLoader l = Plug2.class.getClassLoader(); x.alias("was.Here", Class.forName("data.scripts.User", false, l));',
+                     'to(x, "was.Here", Class.forName("data.scripts.User"));'):
+            with self.subTest(code):
+                self.assertEqual(self._aliases(code).explicit_aliases, {"was.Here": "data.scripts.User"})
+
+    def test_a_name_registered_for_two_classes_is_marked(self) -> None:
+        one, two = ('x.alias("was.Here", data.scripts.User.class);', 'x.alias("was.Here", data.scripts.Older.class);')
+        self.assertEqual(self._aliases('if (F == null) throw new ClassNotFoundException();' + one + two).twice_registered, {"was.Here"})
+        self.assertEqual(self._aliases('if (F == null) throw new ClassNotFoundException();' + one + one).twice_registered, set())
+
+    def test_an_alias_for_a_class_that_is_gone_is_known_as_broken(self) -> None:
+        self.make({**MOD, "data/scripts/Plug2.java": "package data.scripts;\npublic class Plug2 extends com.fs.starfarer.api.BaseModPlugin {\n"
+                   "  public void configureXStream(com.thoughtworks.xstream.XStream x) {\n    try { x.alias(\"was.Here\", Class.forName(\"data.scripts.Gone\")); }\n"
+                   "    catch (ClassNotFoundException e) { throw new RuntimeException(e); }\n  }\n}\n"})
+        _write(self.mod / "mod_info.json", '{"id": "m", "name": "M", "version": "1", "jars": ["jars/m.jar"], "modPlugin": "data.scripts.Plug2"}')
+        self.assertEqual(ModClassIndex(self.mod).broken_aliases, {"was.Here": "data.scripts.Gone"})
 
     def test_the_class_is_renamed_everywhere_and_its_old_name_is_registered(self) -> None:
         before = _tree(self.mod)

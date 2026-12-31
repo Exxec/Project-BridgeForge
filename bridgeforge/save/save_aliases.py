@@ -112,20 +112,41 @@ def is_obfuscated_name(token: str) -> bool:
     return token.split(".", 1)[0] in _JAVA_KEYWORDS
 
 
+_Constant = tuple[str, str]  # ("S", a string), ("C", an internal class name) or ("?", "")
+_FALSE_TRUE = (3, 4)  # iconst_0, iconst_1
+
+
 class PluginAliases:
     """What a mod's plugin registers with XStream: `paired` is alias -> class (dotted, `$` for an inner class); `unpaired` holds
-    names it loads in that code whose class could not be read beside them (an array, a loop)."""
+    names it loads in that code whose class could not be read beside them (an array, a loop). `twice` holds paired names it also
+    registers for another class: which of the two the game ends up with depends on the order the code runs in."""
 
-    __slots__ = ("paired", "unpaired")
+    __slots__ = ("paired", "twice", "unpaired")
 
     def __init__(self, paired: dict[str, str] | None = None, unpaired: set[str] | None = None) -> None:
         self.paired, self.unpaired = paired or {}, unpaired or set()
+        self.twice: set[str] = set()
+
+    def pair(self, name: str, target: str) -> None:
+        if self.paired.get(name, target) != target:
+            self.twice.add(name)
+        self.paired[name] = target
+
+
+def _class_by_name(descriptor: str, before: list[tuple[int, _Constant]]) -> int | None:
+    """For a call of `Class.forName`, how far from the top of the stack its name is; None when the name is not a text loaded right
+    before the call. A field, a parameter or a text put together leaves nothing here, and the text below would be another one."""
+    from bridgeforge.atlas.atlas_classfile import _ALOAD
+
+    if descriptor.startswith("(Ljava/lang/String;)"):
+        return 1 if before and before[-1][1][0] == "S" else None
+    plain = len(before) >= 3 and before[-1][0] == _ALOAD and before[-2][0] in _FALSE_TRUE and before[-3][1][0] == "S"
+    return 2 if plain else None
 
 
 _XSTREAM = "com/thoughtworks/xstream/XStream"
 _MAX_METHODS = 2_000
 _TAKES_NAME_AND_CLASS = "Ljava/lang/String;Ljava/lang/Class;"
-_Constant = tuple[str, str]  # ("S", a string), ("C", an internal class name) or ("?", "")
 
 
 def _methods(entries: dict[str, Path], owner: str) -> list:
@@ -152,7 +173,9 @@ def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, P
     pushed: list[_Constant] = []
     local: dict[int | None, _Constant] = {}
     calls = []
+    before: list[tuple[int, _Constant]] = []  # the last instructions, each with the constant it loaded
     for _pc, op, arg in instructions(code):
+        depth = len(pushed)
         if op in (_LDC, _LDC_W):
             text, name = pool.string(arg), pool.class_name(arg)
             pushed.append(("S", text) if text is not None else ("C", name) if name else ("?", ""))
@@ -165,8 +188,14 @@ def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, P
             owner, name, descriptor = pool.member(arg)
             strings = [i for i, (kind, _value) in enumerate(pushed) if kind == "S"]
             at = strings[-1] if strings else -1
-            if _TAKES_NAME_AND_CLASS in descriptor and at >= 0 and at + 1 < len(pushed) and pushed[at + 1][0] == "C":
-                aliases.paired[pushed[at][1]] = pushed[at + 1][1].replace("/", ".")
+            by_name = _class_by_name(descriptor, before) if (owner, name) == ("java/lang/Class", "forName") else None
+            if by_name is not None:  # as the plugin `gene rename-class` generates
+                pushed[-by_name:] = [("C", pushed[-by_name][1].replace(".", "/"))]
+                before = []
+                continue
+            registers = owner != _XSTREAM or name in ("alias", "aliasType")  # useAttributeFor takes a name and a class too
+            if registers and _TAKES_NAME_AND_CLASS in descriptor and at >= 0 and at + 1 < len(pushed) and pushed[at + 1][0] == "C":
+                aliases.pair(pushed[at][1], pushed[at + 1][1].replace("/", "."))
                 # A table of names and classes registered in a loop: only its last pair stands beside the call.
                 aliases.unpaired |= {value for kind, value in (*pushed[:at], *pushed[at + 2:]) if kind == "S"}
             elif owner != _XSTREAM or name not in ("aliasAttribute", "aliasField", "omitField", "useAttributeFor", "addImplicitCollection"):
@@ -174,6 +203,7 @@ def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, P
             if _XSTREAM in descriptor and owner + ".class" in entries:
                 calls.append((owner, name))
             pushed = []
+        before = [*before[-2:], (op, pushed[-1] if len(pushed) > depth else ("?", ""))]
     aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
     return calls
 

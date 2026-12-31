@@ -136,6 +136,8 @@ class GeneManifestTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertNotEqual(validate({**gene, key: value}), [])
         twice = {**gene, "members": gene["members"] + gene["members"][:1]}
+        half = [{**gene["members"][0], "path": "data/\ud800.csv"}]
+        self.assertEqual(validate({**gene, "members": half}), ["a member's path holds half a character: 'data/\\ud800.csv'"])
         self.assertIn("a member is listed twice", validate(twice))
         self.assertNotEqual(validate({**gene, "members": [{"what": "file", "path": 5, "sha256": "0" * 64}]}), [])
 
