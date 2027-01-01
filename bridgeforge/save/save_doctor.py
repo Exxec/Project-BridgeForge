@@ -38,7 +38,7 @@ from .save_class_index import MISSING, OPEN, UNSURE, ClassProviders, Judged, _pa
 from .save_compat import _tokens_with_counts, _vanilla_lookup, class_indexes
 from .save_ids import faction_file_ids
 from .save_reader import (
-    SaveTruncatedError, _attributes, campaign_xml_path, open_campaign, open_campaign_text, parse_descriptor, resolve_save_dir,
+    SaveTruncatedError, _attributes, campaign_xml_path, open_campaign, open_campaign_text, parse_descriptor, resolve_save_dir, root_is_closed,
 )
 
 SCHEMA_VERSION = 1
@@ -157,9 +157,7 @@ def _truncated(campaign_xml: Path) -> bool:
                 last = (last + chunk)[-4096:]
     except SaveTruncatedError:
         return True
-    head, tail = first.decode("utf-8", errors="replace"), last.decode("utf-8", errors="replace").rstrip()
-    root = re.search(r"<([A-Za-z_][\w.\-]*)[\s>]", re.sub(r"<\?xml[^>]*\?>", "", head, count=1))
-    return not root or not tail.endswith(f"</{root.group(1)}>")
+    return not root_is_closed(first, last)
 
 
 BLOCKING = ("TRUNCATED", "MOD_MISSING", "CLASS_UNRESOLVED", "CLASS_MISSING", "NON_FINITE", "MEMORY_CYCLE", "FACTION_UNDEFINED",

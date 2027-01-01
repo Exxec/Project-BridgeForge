@@ -66,7 +66,7 @@ class SaveReadError(ValueError):
 
 
 class SaveTruncatedError(SaveReadError):
-    """A compressed campaign.xml that ends before its data does (a crash or full disk mid-save)."""
+    """A campaign file that ends before its data does (a crash or full disk mid-save)."""
 
 
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
@@ -101,6 +101,27 @@ class _Limited(io.RawIOBase):
 _BAD_ZIP = (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, lzma.LZMAError)
 
 
+_EDGE = 4096  # bytes at each end of a campaign that show whether its root element is closed
+
+
+def root_is_closed(head: bytes, tail: bytes) -> bool:
+    """The XML that begins with `head` and ends with `tail` ends with its root element."""
+    root = re.search(r"<([A-Za-z_][\w.\-]*)[\s/>]", re.sub(r"<\?xml[^>]*\?>", "", head.decode("utf-8", errors="replace"), count=1))
+    end = tail.decode("utf-8", errors="replace").rstrip()
+    return root is not None and (end.endswith(f"</{root.group(1)}>") or re.search(rf"<{re.escape(root.group(1))}(?:\s[^<>]*)?/>$", end) is not None)
+
+
+def _refuse_cut_off(path: Path, handle: BinaryIO) -> None:
+    """A plain file carries no end mark of its own, so every check read a cut one as a save that names nothing more: save-removal said
+    SAFE_TO_REMOVE of a mod whose objects stood past the cut (106.3, 2026-12-31). An empty or foreign file is `open_campaign`'s to name."""
+    head = handle.read(_EDGE)
+    handle.seek(max(0, path.stat().st_size - _EDGE))
+    tail = handle.read()
+    handle.seek(0)
+    if head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<") and not root_is_closed(head, tail):
+        raise SaveTruncatedError(f"{path.name} ends before its first element is closed: it was cut off while it was written")
+
+
 @contextlib.contextmanager
 def _unpacked(path: Path, handle: BinaryIO, head: bytes) -> Iterator[BinaryIO]:
     if head.startswith(ZSTD_MAGIC):
@@ -108,6 +129,7 @@ def _unpacked(path: Path, handle: BinaryIO, head: bytes) -> Iterator[BinaryIO]:
             yield stream
         return
     if not head.startswith(ZIP_MAGIC):
+        _refuse_cut_off(path, handle)
         yield handle
         return
     try:
@@ -135,7 +157,7 @@ def open_campaign(campaign_xml: Path | str) -> Iterator[BinaryIO]:
     - `campaign.zip`, which the game writes with `compressSaveGameData` (javap of RC10 `CampaignGameManager`, and a rig save).
 
     Anything that does not hold XML raises SaveReadError: read as text it would look like a save that names nothing. An empty or
-    zero-filled file, what a power loss leaves, raises SaveTruncatedError."""
+    zero-filled file, what a power loss leaves, and one that stops before its end raise SaveTruncatedError."""
     path = Path(campaign_xml)
     with path.open("rb") as handle, _unpacked(path, handle, handle.peek(64)) as stream:
         head = stream.peek(64)[:4096].removeprefix(b"\xef\xbb\xbf")  # type: ignore[attr-defined]  # both kinds are BufferedReaders

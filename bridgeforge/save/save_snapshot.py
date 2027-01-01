@@ -47,6 +47,8 @@ def _refuse_non_rig(runtime_dir: Path) -> None:
             f"{core_path} is not a junction/symlink. save-snapshot refuses to touch a non-isolated "
             "runtime's saves folder."
         )
+    if _is_link(_saves_dir(runtime_dir)):  # rig-create makes a real folder; a link may lead to a player's own saves
+        raise SaveSnapshotError(f"{_saves_dir(runtime_dir)} is a link to another folder. save-snapshot only reads and writes a rig's own saves.")
 
 
 def _refuse_running(runtime_dir: Path) -> None:

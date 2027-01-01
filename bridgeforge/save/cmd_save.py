@@ -205,6 +205,10 @@ def _run_save_removal_plan(args: argparse.Namespace) -> int:
               + (f"  referenced from {', '.join(row['ref_examples'])}" if row["ref_examples"] else "")
               + (f"  blocked through {row['blocked_through']['class']}, line {row['blocked_through']['line']}" if "blocked_through" in row else "")
               + (f"  only together with line(s) {', '.join(map(str, row['together_with'][:5]))}" if "together_with" in row else ""))
+    if result["rows_not_listed"]:
+        print(f"  and {result['rows_not_listed']} more, not listed here")
+    for text in result["skipped"]:
+        print(f"  not checked: {text}")
     if result["not_planned"]:
         print(f"Not planned, they can belong to {', '.join(result['not_planned_owners'])}: {', '.join(result['not_planned'][:10])}")
     return 0
@@ -274,7 +278,7 @@ def _run_save_doctor(args: argparse.Namespace) -> int:
         return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
-        return 0
+        return 0 if result["verdict"] == "NO_KNOWN_PROBLEM" else 1
     print(f"{result['verdict']}: {result['character']} ({result['game_version']}, {result['enabled_mods']} mods)")
     for problem in result["problems"]:
         print(f"  {problem['class']:16} {_problem_text(problem)}")

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from .save_aliases import CLASS_ATTRIBUTES
 from .save_doctor import diagnose
-from .save_reader import _decode_element_name, campaign_xml_path, open_campaign_text
+from .save_reader import SaveTruncatedError, _decode_element_name, campaign_xml_path, open_campaign_text
 
 SCHEMA_VERSION = 1
 _TAG = re.compile(r"<(/?)([A-Za-z_][\w.\-]*)((?:\s+[\w:.\-]+=\"[^\"]*\")*)\s*(/?)>")
@@ -125,6 +125,8 @@ def _rows(flagged: _Flagged) -> list[dict]:
 
 def plan_removal(save: Path, mods_dir: Path, vanilla_core: Path | None = None, *, max_listed: int = 20) -> dict:
     doctor = diagnose(save, mods_dir, vanilla_core)
+    if doctor["verdict"] == "TRUNCATED":
+        raise SaveTruncatedError(f"{doctor['save']} is cut off: what stands past its end cannot be planned")
     unresolved = [problem for problem in doctor["problems"] if problem["class"] == "CLASS_UNRESOLVED"]
     # The exact class names, not their packages: data.scripts is shared by many installed mods (Ward Franks).
     rows = _rows(_read_flagged(campaign_xml_path(save), {name for problem in unresolved for name in problem["classes"]}))
@@ -132,7 +134,7 @@ def plan_removal(save: Path, mods_dir: Path, vanilla_core: Path | None = None, *
     kept = [problem for problem in doctor["problems"] if problem["class"] == "CLASS_MISSING"]
     return {"schema_version": SCHEMA_VERSION, "mode": "READ_ONLY_SAVE_REMOVAL_PLAN", "save": doctor["save"],
             "packages": sorted({problem["package"] for problem in unresolved}), "objects": len(rows), "droppable": droppable,
-            "blocked": len(rows) - droppable, "rows": rows[:max_listed],
+            "blocked": len(rows) - droppable, "rows": rows[:max_listed], "rows_not_listed": max(0, len(rows) - max_listed), "skipped": doctor["skipped"],
             "not_planned": sorted({name for problem in kept for name in problem["classes"]}),
             "not_planned_owners": sorted({owner for problem in kept for owner in problem["owners"]}),
             "note": "Read-only. A plan for a copy; nothing in the save was changed."}
