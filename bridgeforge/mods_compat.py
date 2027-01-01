@@ -24,7 +24,10 @@ import time
 import zipfile
 from pathlib import Path
 
+from .game_version import core_game_version
+from .library_users import mod_stamp
 from .progress import Checkpoint, report
+from bridgeforge.scan.scan_registry import scanner_identity
 from bridgeforge.zipsafe import read_class
 
 RESULT_JSON, RESULT_MD, CHECKPOINT = "MODS_COMPAT.json", "MODS_COMPAT.md", "MODS_COMPAT.partial.jsonl"
@@ -51,10 +54,17 @@ def mod_hooks(mod: Path, vanilla_industries: dict[str, str], vanilla_scripts: se
     """The hooks one mod folder claims (see the module docstring)."""
     from bridgeforge.scan.scanner import _load_lenient_json_file, _loaded_mod_jars
 
-    info = _load_lenient_json_file(mod / "mod_info.json") if (mod / "mod_info.json").is_file() else None
-    info = info if isinstance(info, dict) else {}
-    hooks: list[list[str]] = []
     unread: list[str] = []
+
+    def read(path: Path) -> dict:
+        data = _load_lenient_json_file(path) if path.is_file() else {}
+        if isinstance(data, dict):
+            return data
+        unread.append(f"{path.relative_to(mod).as_posix()}: not readable as the game's JSON")
+        return {}
+
+    info = read(mod / "mod_info.json")
+    hooks: list[list[str]] = []
     industries = mod / "data" / "campaign" / "industries.csv"
     if industries.is_file():
         try:
@@ -80,9 +90,7 @@ def mod_hooks(mod: Path, vanilla_industries: dict[str, str], vanilla_scripts: se
                             hooks.append(["industry-plugin", industry, f"possible: {name} calls setPluginClass and names it"])
         except (OSError, zipfile.BadZipFile) as exc:
             unread.append(f"{jar.relative_to(mod).as_posix()}: {exc}")
-    settings = mod / "data" / "config" / "settings.json"
-    spec = _load_lenient_json_file(settings) if settings.is_file() else None
-    plugins = spec.get("plugins") if isinstance(spec, dict) else None
+    plugins = read(mod / "data" / "config" / "settings.json").get("plugins")
     for key in _NEW_GAME_KEYS:
         if isinstance(plugins, dict) and isinstance(plugins.get(key), str):
             hooks.append(["new-game-plugin", key, plugins[key]])
@@ -107,18 +115,20 @@ def mods_compat(mods_dir: Path, vanilla_core: Path, output: Path, quiet: bool = 
     output.mkdir(parents=True, exist_ok=True)
     folders = sorted(p for p in mods_dir.iterdir() if p.is_dir() and (p / "mod_info.json").is_file())
     vanilla_industries, vanilla_scripts = _vanilla_industries(vanilla_core), _vanilla_scripts(vanilla_core)
-    header = {"mods_dir": str(mods_dir), "vanilla_core": str(vanilla_core), "mods": [f.name for f in folders]}
+    header = {"mods_dir": str(mods_dir), "vanilla_core": str(vanilla_core), "core_version": core_game_version(Path(vanilla_core)),
+              "checks": scanner_identity(), "mods": [f.name for f in folders]}
     records = []
     with Checkpoint(output / CHECKPOINT, header) as checkpoint:
         for number, folder in enumerate(folders, 1):
-            cached = checkpoint.get(folder.name)
             started = time.perf_counter()
+            stamp, kept = mod_stamp(folder), checkpoint.get(folder.name)
+            cached = kept["record"] if kept and kept["stamp"] == stamp else None  # a mod updated since is read again (106.3)
             if cached is None:
                 try:
                     cached = mod_hooks(folder, vanilla_industries, vanilla_scripts)
                 except OSError as exc:
                     cached = {"mod": folder.name, "id": None, "hooks": [], "error": str(exc)[:200]}
-                checkpoint.add(folder.name, cached)
+                checkpoint.add(folder.name, {"stamp": stamp, "record": cached})
             records.append(cached)
             if not quiet:
                 report(number, len(folders), folder.name, f"{len(cached['hooks'])} hook(s)", time.perf_counter() - started)

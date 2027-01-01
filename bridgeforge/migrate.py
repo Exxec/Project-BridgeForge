@@ -11,6 +11,7 @@ from typing import Any
 
 from .models import TargetProfile
 from bridgeforge.bytecode.java_ast import AstUnavailable, analyze_sources, utf16_offset_to_index
+from .revive_version import wildcard_target
 from .workspace import checkpoint, resolve_inside, workspace_paths
 from .file_hash import sha256_file
 
@@ -179,6 +180,9 @@ def build_plan(workspace: Path, target: TargetProfile, rules_paths: list[Path] |
             original = _read_exact(path)
             document = json.loads(original.removeprefix("\ufeff"))
         except (OSError, json.JSONDecodeError):
+            continue
+        if rule.value_from_target == "starsector" and (wildcard := wildcard_target(target.starsector)):
+            conflicts.append({"rule_id": rule.id, "file": rule.file, "reason": wildcard})  # never write "0.98.x" (100.14, 106.3)
             continue
         desired = _value_for(rule, target)
         if document.get(rule.json_key) == desired:

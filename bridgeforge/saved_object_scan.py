@@ -22,6 +22,8 @@ _REGISTER = re.compile(r"\.\s*(addListener|addScript|addEveryFrameScript)\s*\(")
 # `fleet.addScript(new Coward(fleet))`: the script is saved inside the very fleet it keeps, as the game's own
 # `fleet.addScript(new DisposableAggroAssignmentAI(fleet, ...))` does, so it ties nothing to the save that was not there.
 _OWN_FLEET_SCRIPT = re.compile(r"^\s*(\w+)\s*\.\s*addScript\s*\(\s*new\s+(?:\w+\s*\.\s*)*(\w+)\s*\(\s*\1\s*[,)]")
+# Another entity handed to the script beside its own fleet: a call that returns one.
+_ENTITY_CALL = re.compile(r"\bget\w*(?:Fleet|Market|Planet|Entity|Token|Target)\w*\s*\(")
 _ON_OWN_FLEET = "registered with addScript on the fleet it keeps"
 # `new Outer.Inner(...)` names the class Inner.
 _NEW = re.compile(r"\bnew\s+(?:\w+\s*\.\s*)*(\w+)\s*(?:<[^>]*>)?\s*\(")
@@ -74,14 +76,15 @@ def entity_fields(text: str, start: int, end: int) -> list[str]:
         declaration = piece.split("=", 1)[0].strip()
         if "(" in declaration or not declaration:
             continue
-        words = declaration.replace(",", " ").split()
+        declared, *others = re.sub(r"<[^;=()]*>", lambda generic: generic.group().replace(",", " "), declaration).split(",")
+        words = declared.split()
         modifiers = {w for w in words if w in _MODIFIERS}
         if modifiers & {"transient", "static"}:
             continue
         rest = [w for w in words if w not in _MODIFIERS]
         type_part, name = " ".join(rest[:-1]), rest[-1] if rest else ""
         if name and _ENTITY.search(type_part):
-            found.append(f"{type_part} {name}")
+            found += [f"{type_part} {one.strip()}" for one in (name, *others)]  # `CampaignFleetAPI fleet, prey;` is two fields
     return found
 
 
@@ -114,10 +117,19 @@ def stored_classes(text: str) -> dict[str, str]:
             owner = _enclosing(spans, position)
             if owner:
                 names.add(owner)
-        own = _OWN_FLEET_SCRIPT.match(statement[max(statement.rfind("{"), statement.rfind("}")) + 1:])
+        call = statement[max(statement.rfind("{"), statement.rfind("}")) + 1:]
+        own = _OWN_FLEET_SCRIPT.match(call)
+        if own and _passes_another_entity(call, own.group(1), variables):
+            own = None
         for name in names:
             _keep(found, name, _ON_OWN_FLEET if own and own.group(2) == name else how)
     return found
+
+
+def _passes_another_entity(statement: str, fleet: str, variables: dict[str, str]) -> bool:
+    """`fleet.addScript(new Hunter(fleet, prey))`: the one field the script keeps may be the prey, not its own fleet (106.3)."""
+    words = set(re.findall(r"\b\w+\b", statement)) - {fleet}
+    return bool(_ENTITY_CALL.search(statement)) or any(_ENTITY.search(variables.get(word, "")) for word in words)
 
 
 def _keep(stored: dict[str, str], name: str, how: str) -> None:

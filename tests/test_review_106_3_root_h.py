@@ -273,7 +273,7 @@ class OneCaseTests(_InTemp):
             with self.assertRaisesRegex(ValueError, "must not be written inside"):
                 export_patch(workspace, folder / "patch")
         self.assertIn("no diff", (export_patch(workspace, self.root / "patch") / "README.md").read_text(encoding="utf-8"))
-        _write(workspace / "patches" / "modernization.diff", "--- a\n+++ b\n")
+        _write(next(path for path in workspace.iterdir() if "working" in path.name) / "mod_info.json", '{"id": "m", "gameVersion": "0.98a"}')
         output = export_patch(workspace, self.root / "patch2")
         self.assertTrue((output / "modernization.diff").is_file())
         self.assertIn("and a diff", (output / "README.md").read_text(encoding="utf-8"))

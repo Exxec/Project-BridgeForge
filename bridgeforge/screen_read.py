@@ -58,6 +58,9 @@ def blended_fill(rgba: list[int] | tuple[int, ...]) -> tuple[int, int, int]:
     return round(r * alpha / 255), round(g * alpha / 255), round(b * alpha / 255)
 
 
+Fills = tuple[tuple[int, int, int], ...]
+
+
 def is_button_fill(r: int, g: int, b: int, fills: tuple[tuple[int, int, int], ...] = ()) -> bool:
     """RC8's teal button fill (main menu, mission list buttons): blue and green well above red, mid brightness; or, within
     FILL_TOLERANCE, one of `fills`, the blended fills of the UI themes the run enables (104.12)."""
@@ -240,45 +243,48 @@ def _story_button_left_of(bitmap: Bitmap, left: int, y: int) -> float | None:
 CONFIRM_MIN_WIDTH = 0.035
 
 
-def _fill_width(bitmap: Bitmap, x: int, y: int) -> int:
+def _fill_width(bitmap: Bitmap, x: int, y: int, fills: Fills = ()) -> int:
     """How many pixels of button fill lie side by side in row y around column x."""
     left = right = x
-    while left > 0 and is_button_fill(*bitmap.pixel(left - 1, y)):
+    while left > 0 and is_button_fill(*bitmap.pixel(left - 1, y), fills):
         left -= 1
-    while right < bitmap.width - 1 and is_button_fill(*bitmap.pixel(right + 1, y)):
+    while right < bitmap.width - 1 and is_button_fill(*bitmap.pixel(right + 1, y), fills):
         right += 1
     return right - left + 1
 
 
-def _is_wide(bitmap: Bitmap, x: int, start: int, end: int) -> bool:
+def _is_wide(bitmap: Bitmap, x: int, start: int, end: int, fills: Fills = ()) -> bool:
     """Whether the fill in column x, rows start to end, is as wide as a button. Text cuts a button's middle rows, not all of them."""
     least = bitmap.width * CONFIRM_MIN_WIDTH
-    return any(_fill_width(bitmap, x, y) >= least for y in range(start, end + 1) if is_button_fill(*bitmap.pixel(x, y)))
+    return any(_fill_width(bitmap, x, y, fills) >= least for y in range(start, end + 1) if is_button_fill(*bitmap.pixel(x, y), fills))
 
 
-def confirm_button(bitmap: Bitmap) -> tuple[float, float] | None:
+def confirm_button(bitmap: Bitmap, fills: Fills = ()) -> tuple[float, float] | None:
     """The lowest teal button in the lower right of the window, centred, as client fractions; None when there is none.
 
     New Game pages that carry a confirm button (Nexerelin's Select, a total conversion's own screens) put it right of the dialog and
     low; the lowest fill wins because the page's Go back / Select pair stacks upward. Looks only at fills, so a text-only page
-    gives None (ROADMAP item 73 G1), and a narrow fill is an icon, not a button (104.58). A green story-point button left of it is the confirm, and the teal one is Cancel (104.44)."""
+    gives None (ROADMAP item 73 G1), and a narrow fill is an icon, not a button (104.58). A green story-point button left of it is the confirm, and the teal one is Cancel (104.44).
+    `fills`: the button colours of the enabled UI themes (104.12), looked for only when there is no teal one."""
+    if fills and (teal := confirm_button(bitmap)) is not None:
+        return teal
     top, bottom = int(bitmap.height * 0.50), int(bitmap.height * 0.95)
     best: tuple[int, int] | None = None
     best_y = -1
     for step in range(15):
         x = int(bitmap.width * (0.52 + 0.03 * step))
-        flags = [is_button_fill(*bitmap.pixel(x, y)) for y in range(top, bottom)]
+        flags = [is_button_fill(*bitmap.pixel(x, y), fills) for y in range(top, bottom)]
         for start, end in bands(flags, max(4, bitmap.height // 240), 3):
             centre = (start + end) // 2 + top
-            if centre > best_y and _is_wide(bitmap, x, start + top, end + top):
+            if centre > best_y and _is_wide(bitmap, x, start + top, end + top, fills):
                 best, best_y = (x, centre), centre
     if best is None:
         return None
     x, y = best
     left = right = x
-    while left > 0 and is_button_fill(*bitmap.pixel(left - 1, y)):
+    while left > 0 and is_button_fill(*bitmap.pixel(left - 1, y), fills):
         left -= 1
-    while right < bitmap.width - 1 and is_button_fill(*bitmap.pixel(right + 1, y)):
+    while right < bitmap.width - 1 and is_button_fill(*bitmap.pixel(right + 1, y), fills):
         right += 1
     story = _story_button_left_of(bitmap, left, y)
     return (story if story is not None else (left + right) / 2) / bitmap.width, y / bitmap.height

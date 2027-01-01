@@ -27,7 +27,7 @@ def load_library_registry(path: Path) -> dict[str, LibraryRegistryEntry]:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"Invalid library registry {path}: {exc}") from exc
-    if raw.get("schema_version") != 1 or not isinstance(raw.get("libraries"), dict):
+    if not isinstance(raw, dict) or raw.get("schema_version") != 1 or not isinstance(raw.get("libraries"), dict):
         raise ValueError(f"Unsupported library registry schema: {path}")
     entries: dict[str, LibraryRegistryEntry] = {}
     for library_id, entry in raw["libraries"].items():

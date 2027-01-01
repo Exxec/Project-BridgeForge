@@ -53,13 +53,16 @@ def _state(workspace: Path) -> str:
 
 
 def _open_ids(workspace: Path, finding_id: str, vanilla_core: Path | None) -> list[str]:
-    """The ids revive would write packets for today."""
+    """The ids revive would write packets for today, and any that says the compile check did not run."""
     from bridgeforge.game_version import core_game_version
     from bridgeforge.revive import _scan, packet_provider_roots
+    from bridgeforge.finding_asks import asks
+    from bridgeforge.source_coverage import drop_covered_jar_findings
 
     roots = next((found for packet in _packets(workspace, finding_id) if (found := packet_provider_roots(packet))), None)
     target = core_game_version(vanilla_core) if vanilla_core else None
-    return [finding["id"] for finding in _scan(workspace / "working", vanilla_core, target, provider_roots=roots, record_settings=False)]
+    opened = _scan(workspace / "working", vanilla_core, target, provider_roots=roots, record_settings=False)
+    return [finding["id"] for finding in drop_covered_jar_findings(opened) if asks(finding) or finding["id"] in COMPILE_NOT_RUN]
 
 
 def _verdict(before: int, now: int) -> str:

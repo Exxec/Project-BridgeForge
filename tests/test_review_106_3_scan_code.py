@@ -273,6 +273,13 @@ class LibraryUserTests(unittest.TestCase):
         self.assertNotIn("jar-class-without-source:data.Helper", found[0].evidence)  # only the guarded class leads to it
         self.assertIn("guard:present", found[0].evidence)  # so `fix` leaves the decision to a person
 
+    def test_a_flag_of_the_mods_own_named_after_the_library_is_a_guard(self) -> None:
+        # D-Mod Services asks `DMSUtil.LUNALIB_ENABLED` where it calls LunaLib (2027-01-01).
+        flag, use = " class Flags { static boolean %s; }", self.PLUGIN.replace("{ org.", "{ if (Flags.%s) org.")
+        for name, finding in (("LAZYLIB_ENABLED", "optional-library-integration"), ("SOMETHING", "undeclared-library-dependency")):
+            with self.subTest(name):
+                self.assertEqual([f.id for f in self._judge(use % name + flag % name)], [finding])
+
     def test_a_class_of_the_librarys_own_type_is_the_librarys_unless_the_game_is_told_of_it(self) -> None:
         plugin = "package data.scripts.rulecmd; public class Plugin extends Base { } class Base extends org.lazywizard.lazylib.MathUtils { }"
         named = {"nothing": {}, "a table": {"data/hullmods/hull_mods.csv": "name,id,script\nA,a,data.scripts.rulecmd.Plugin\n"},

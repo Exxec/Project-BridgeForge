@@ -22,6 +22,8 @@ _FIELD = re.compile(r"^(?P<indent>[ \t]*)(?:private\s+|protected\s+|public\s+)?(
                     r")\s+(?P<name>\w+)\s*(?:=\s*(?P<init>[^;,]+?))?\s*;[ \t]*(?:\r?\n)", re.M)
 _METHOD = re.compile(r"\b[\w<>\[\],. ]+?\s+(\w+)\s*\(([^()]*)\)\s*(?:throws\s+[\w., ]+)?\{")
 
+_CONTROL = {"if", "for", "while", "switch", "catch", "synchronized"}
+
 
 SHIP_JUST_BUILT = "applyEffectsAfterShipCreation"
 
@@ -46,7 +48,7 @@ def _methods(blank: str) -> list[tuple[int, int, int, str, str]]:
     """(start, closing brace, opening brace, parameters, name) of every method, those of inner classes with the one around them."""
     methods: list[tuple[int, int, int, str, str]] = []
     for match in _METHOD.finditer(blank):
-        if match.group(1) in {"if", "for", "while", "switch", "catch", "synchronized"}:
+        if match.group(1) in _CONTROL:
             continue
         open_index = match.end() - 1
         close = _close_brace(blank, open_index)
@@ -56,14 +58,25 @@ def _methods(blank: str) -> list[tuple[int, int, int, str, str]]:
     return methods
 
 
+def _inner_bodies(blank: str) -> list[tuple[int, int]]:
+    """Where code stands that runs later than the method around it: a method or class body inside a method, and a lambda."""
+    methods = _methods(blank)
+    return [(match.end() - 1, _close_brace(blank, match.end() - 1)) for match in _METHOD.finditer(blank)
+            if match.group(1) not in _CONTROL and any(start < match.start() < end for start, end, *_ in methods)] \
+        + [(match.start(), end) for match in re.finditer("->", blank) for start, end, *_ in methods if start < match.start() < end]
+
+
 def used_only_in(blank: str, field: str, method: str) -> bool:
-    """Whether every use of the field in the source (comments blanked) is in methods of this name; its declaration apart."""
+    """Whether every use of the field in the source (comments blanked) is in methods of this name; its declaration apart. A use in a
+    listener or lambda made there is none of them: it runs every frame, for every ship, long after the method returned (106.3)."""
     try:
-        methods = _methods(blank)
+        methods, later = _methods(blank), _inner_bodies(blank)
     except HullModStateError:  # braces that do not match: nothing is known of the uses, so the field stays reported
         return False
     uses = [m.start() for m in re.finditer(rf"(?<!\w){re.escape(field)}\b", blank)]
     declared = {m.start("name") for m in _FIELD.finditer(blank) if m.group("name") == field}
+    if any(start < use < end for use in uses for start, end in later):
+        return False
     where = {next((name for start, end, _open, _params, name in methods if start < use < end), None) for use in uses if use not in declared}
     return where == {method}
 
