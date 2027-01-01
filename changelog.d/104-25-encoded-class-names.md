@@ -1,1 +1,0 @@
-- `save-removal-plan` finds saved objects whose class name holds an underscore or is nested (104.25); before, it listed none of them.

@@ -1,1 +1,0 @@
-- `campaign-fleet-reference-missing` no longer reports `<hull>_Hull`, the empty loadout the game makes of every hull (ROADMAP-3 104.67).

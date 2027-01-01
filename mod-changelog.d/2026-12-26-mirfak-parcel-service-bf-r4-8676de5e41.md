@@ -1,1 +1,0 @@
-- **  [Mirfak Parcel Service] [BF r4]** 0.7.2+bf.4: One rules.csv row our own punctuation fix had shifted by a column is back in place

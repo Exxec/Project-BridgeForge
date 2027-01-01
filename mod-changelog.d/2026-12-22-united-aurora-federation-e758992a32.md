@@ -1,1 +1,0 @@
-- **United Aurora Federation** 0.8.4c1+bf.2: revived for 0.98.5a-RC10 and archived (live validated)

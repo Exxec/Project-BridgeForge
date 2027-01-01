@@ -1,1 +1,0 @@
-- **Maelstrom XhanEmpire (athena dreadnought mk3 required) unofficial expansion V2.0.0** 2.8.9: revived for 0.98.5a-RC10 and archived (live validated)

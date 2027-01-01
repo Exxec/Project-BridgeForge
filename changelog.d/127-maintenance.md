@@ -1,1 +1,0 @@
-- `bridgeforge maintenance` keeps the regular checks in one calendar and says what is due, what is in the way and what the last runs found. It runs only jobs the owner approved, and what follows a session, a task, a pull request or a merge once per event (127.1, 127.2).

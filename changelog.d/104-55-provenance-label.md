@@ -1,1 +1,0 @@
-- An archive whose `original/PROVENANCE.txt` says it is not the author's download quotes that text in its note, instead of calling it "the download as received" (104.55).

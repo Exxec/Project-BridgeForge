@@ -1,1 +1,0 @@
-- `bridgeforge suite-graph --changed-since COMMIT --run` runs the tests a change reaches in the other projects against the changed code, and tells a test the change breaks from one that failed before (111.2).

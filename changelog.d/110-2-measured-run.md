@@ -1,1 +1,0 @@
-- `bridgeforge measured-run LOG` writes one played run's frame times, with the mods, Java, launcher and game it had, as a file SPW's new `spw budget` judges against performance budgets (110.2).

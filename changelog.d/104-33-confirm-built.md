@@ -1,1 +1,0 @@
-- Added: `src-to-jar --confirm-built` proves that a jar already holds an edited source and records it, so jars patched before the build record existed are no longer called not rebuilt (104.33).

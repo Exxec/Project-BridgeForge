@@ -1,1 +1,0 @@
-- `suite-graph` shows which of the seven projects uses what of which other one, and names a stale pin, a missing file or test, a link nobody recorded and a cycle (ROADMAP-3 111.1).

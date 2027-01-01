@@ -1,1 +1,0 @@
-- **Vayra's Ship Pack** 1.2.3+bf.4: Mission "bearsfruit": the pirate fleet's flagship is the game's own Guardian; SEEKER 0.6 no longer has the three it named.

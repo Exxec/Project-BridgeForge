@@ -1,1 +1,0 @@
-- A live run is no longer judged unclear for a script that Fast Rendering's script store cannot build by itself (104.50).

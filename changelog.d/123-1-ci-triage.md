@@ -1,1 +1,0 @@
-- `bridgeforge ci-triage PR` says why a pull request's checks are not green: each failed test once, with its reason and the systems it failed on; `--run-in CHECKOUT` runs them there (123.1).

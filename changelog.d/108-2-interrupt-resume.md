@@ -1,1 +1,0 @@
-- A long command that was killed resumes from every whole checkpoint record, wherever the write was cut; `tests/run_interrupted.py` proves it weekly (ROADMAP-3 108.2).

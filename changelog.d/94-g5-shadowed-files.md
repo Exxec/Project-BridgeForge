@@ -1,1 +1,0 @@
-- `gene collisions` also reports files a gene carries that another mod or vanilla ships at the same path (94.G5 slice 4).

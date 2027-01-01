@@ -1,1 +1,0 @@
-- **Independant Mining Faction [BF r1]** 0.21b+bf.2: revived for 0.98.5a-RC10 and archived (live validated)

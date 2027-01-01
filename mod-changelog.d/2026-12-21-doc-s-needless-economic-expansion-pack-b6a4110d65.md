@@ -1,1 +1,0 @@
-- **Doc's Needless Economic Expansion Pack** 0.2.0 Mann Co+bf.4: revived for 0.98.5a-RC10 and archived (live validated)

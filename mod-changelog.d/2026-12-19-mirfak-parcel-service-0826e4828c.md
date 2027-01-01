@@ -1,1 +1,0 @@
-- **Mirfak-Parcel-Service** 0.7.2+bf.3: Removed four author note files with Chinese names from data/weapons

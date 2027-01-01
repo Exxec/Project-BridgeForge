@@ -1,1 +1,0 @@
-- `bridgeforge knowledge WORDS` finds what the failure records, the facts about the game and the bug classes say, with the build it was seen on and whether its proof still fits. `suite-finish --known ID` puts such a record in the handoff, and `suite-start` says how it stands now (126.2).

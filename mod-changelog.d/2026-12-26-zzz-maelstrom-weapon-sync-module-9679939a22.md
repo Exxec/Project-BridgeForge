@@ -1,1 +1,0 @@
-- **zzz Maelstrom Weapon Sync Module** 0.0.1: revived for 0.98.5a-RC10 and archived (live validated)

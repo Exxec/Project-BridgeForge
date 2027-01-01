@@ -1,1 +1,0 @@
-- The probe no longer expects a special item whose row the author commented out with `#` (104.46).

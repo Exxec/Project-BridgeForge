@@ -1,1 +1,0 @@
-- `roadmap-next`: which roadmap items can be started, which wait and for what, which are under way in which worktree, and which worktrees change the same file; for one item its task, its open neighbours and the tests of its changed files (122.1).

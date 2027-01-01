@@ -1,1 +1,0 @@
-- **Transfer All Items** 1.2+bf.1: revived for 0.98.5a-RC10 and archived (live validated)

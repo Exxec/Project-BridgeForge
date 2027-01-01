@@ -1,1 +1,0 @@
-- CI type-checks the package with a pinned mypy (`tools/type-check.py`): no file may gain type errors, and new files must have none (105.4).

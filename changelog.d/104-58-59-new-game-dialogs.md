@@ -1,2 +1,0 @@
-- The New Game walker no longer takes a map icon for a confirm button (104.58), and answers a hint that pauses a Nexerelin campaign (104.59).
-- A run that stalls at New Game leaves a screenshot, `<TESTID>.new-game-stuck.png` (104.59).
