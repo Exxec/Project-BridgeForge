@@ -78,6 +78,32 @@ class RunQueueTests(unittest.TestCase):
         self.assertIsNone(result["stopped"])
         self.assertEqual([row["id"] for row in result["attention"]], ["A", "A2", "A3"])
 
+    def test_a_run_that_ends_well_without_saying_it_passed_is_a_failure(self):
+        """Salvor ends with 0 for AUTO_RUN_INCOMPLETE too: SALVOR-RC10-2-20270101 read as PASSED, and would have been recorded."""
+        runs = [{"id": name, "command": [name], "pass_says": "AUTO_RUN_COMPLETE", "when_passed": ["record"]} for name in ("good", "bad")]
+        said = {"good": "state: AUTO_RUN_COMPLETE", "bad": "state: AUTO_RUN_INCOMPLETE"}
+        with resolved_temp_dir() as root:
+            rig = _Rig(root, runs)
+            plain = rig.run
+
+            def run(command: list[str], log: Path, seconds: float) -> int | None:
+                if command[0] in said:
+                    log.write_text(said[command[0]], encoding="utf-8")
+                return plain(command, log, seconds)
+
+            rig.run = run
+            result = rig.queue(record=True)
+        self.assertEqual(_results(result), {"good": PASSED, "bad": FAILED})
+        self.assertEqual(rig.started, ["good", "record", "bad"])
+        self.assertIn("never said 'AUTO_RUN_COMPLETE'", result["attention"][0]["detail"])
+
+    def test_pass_says_must_be_a_text(self):
+        for wrong in ("", "  ", 3, ["x"]):
+            with self.subTest(wrong=wrong), resolved_temp_dir() as root:
+                rig = _Rig(root, [{"id": "A", "command": ["a"], "pass_says": wrong}])
+                with self.assertRaisesRegex(ValueError, "pass_says must be a text"):
+                    read_plan(rig.plan)
+
     def test_a_pause_stops_all_and_the_same_command_goes_on_without_repeating_a_failure(self):
         runs = [{"id": name, "command": [name.lower()]} for name in "ABC"]
         with resolved_temp_dir() as root:

@@ -12,6 +12,8 @@ script written for each evening, and each script judged, waited and cleaned up i
 - exit code 0 is a pass, 40 a run that finished and left something a person must decide (129.6: its dependents play, it is never
   recorded), anything else a failure. `probe-group live` ends with 0 when the game finished, whatever the mods did, so a
   command that judges mods must end with `probe-group report --strict` (or be `live-queue --strict`);
+- `pass_says` is a text the run's output must hold to be a pass: Salvor's `rig-launch --auto` ends with 0 for a run that never loaded
+  the save and says `AUTO_RUN_INCOMPLETE` (SALVOR-RC10-2-20270101 read as PASSED);
 - a failure stops only the runs that name it in `after`;
 - `put_back` runs after the command whatever its result, but never under a game that is still open;
 - `when_passed` (record, archive) runs only after a pass, only once the rig is put back, and only with `--record`: that option is the
@@ -51,7 +53,7 @@ DEFAULT_MINUTES = 60
 MAX_MINUTES = 12 * 60
 SMALL_STEP_MINUTES = 60  # an archive with its snapshot took 10 minutes on 2026-12-29
 CLOSING_LOOKS, CLOSING_SECONDS = 7, 10  # a game that is on its way out has a minute
-KEYS = frozenset({"id", "command", "minutes", "after", "put_back", "when_passed", "note"})
+KEYS = frozenset({"id", "command", "minutes", "after", "put_back", "when_passed", "pass_says", "note"})
 PASSED, FAILED, SKIPPED, STOPPED, NEEDS_PERSON = "PASSED", "FAILED", "SKIPPED", "STOPPED", "NEEDS_PERSON"
 _BY_EXIT: dict[int | None, str] = {0: PASSED, NEEDS_PERSON_EXIT: NEEDS_PERSON}
 NEVER_RECORDED = "diag-"  # a diagnosis changes what it runs, so its pass says nothing about the mod
@@ -98,6 +100,9 @@ def _run_problem(run: object, earlier: set[str]) -> str | None:
             return f"{name}: {problem}"
     if "when_passed" in run and name.lower().startswith(NEVER_RECORDED):
         return f"{name}: a diagnosis is never recorded or archived: leave out when_passed"
+    says = run.get("pass_says")
+    if says is not None and not (isinstance(says, str) and says.strip()):
+        return f"{name}: pass_says must be a text"
     minutes = run.get("minutes", DEFAULT_MINUTES)
     if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or not 0 < minutes <= MAX_MINUTES:
         return f"{name}: minutes must be above 0 and at most {MAX_MINUTES}"
@@ -231,7 +236,10 @@ class _Queue:
             idle_gate.set_marker(idle_gate.SKIP_NAME, False)
         elif code != 0 and PAUSED_TEXT in said:  # it was refused, which says nothing about the mod
             stop = f"live testing was paused during {run['id']}"
-        row.update(result=STOPPED if stop else _BY_EXIT.get(code, FAILED), detail="; ".join(filter(None, [row.pop("before", ""), detail])))
+        result = _BY_EXIT.get(code, FAILED)
+        if result == PASSED and run.get("pass_says", "").encode() not in said:
+            result, detail = FAILED, f"{detail}, but it never said {run['pass_says']!r}"
+        row.update(result=STOPPED if stop else result, detail="; ".join(filter(None, [row.pop("before", ""), detail])))
         row["cut_off"] = code is None
         self.note(row, _Step.PLAYED)
         return stop
