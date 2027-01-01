@@ -79,7 +79,7 @@ class NameTests(unittest.TestCase):
         for name, text in sources.items():
             _write(root / folder / f"{name}.java", text)
         out = root / folder / "classes"
-        subprocess.run([javac, "-proc:none", "-d", str(out), *(str(root / folder / f"{name}.java") for name in sources)], check=True, capture_output=True)
+        subprocess.run([javac, "-encoding", "UTF-8", "-proc:none", "-d", str(out), *(str(root / folder / f"{name}.java") for name in sources)], check=True, capture_output=True)
         mod = root / folder / "mods" / "m"
         _write(mod / "mod_info.json", json.dumps({"id": "m", "version": "1.0", "jars": ["m.jar"], "modPlugin": "m.Plug"}))
         write_jar(mod / "m.jar", {f"m/{name}.class": (out / "m" / f"{name}.class").read_bytes() for name in ("Yard", "Plug", "Base")})
@@ -344,7 +344,7 @@ class SecondReadingTests(unittest.TestCase):
         for name, text in {**self.SOURCES, "m/Plug": plugin}.items():
             _write(folder / f"{name}.java", text)
         out = folder / "classes"
-        subprocess.run([javac, "-proc:none", "-nowarn", "-d", str(out), *map(str, sorted(folder.rglob("*.java")))], check=True, capture_output=True)
+        subprocess.run([javac, "-encoding", "UTF-8", "-proc:none", "-nowarn", "-d", str(out), *map(str, sorted(folder.rglob("*.java")))], check=True, capture_output=True)
         mod = folder / "mods" / "m"
         _write(mod / "mod_info.json", json.dumps({"id": "m", "version": "1.0", "jars": ["m.jar"], "modPlugin": "m.Plug"}))
         write_jar(mod / "m.jar", {path.relative_to(out).as_posix(): path.read_bytes() for path in sorted((out / "m").iterdir())})
