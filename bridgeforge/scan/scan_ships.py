@@ -10,7 +10,7 @@ from .scan_classfile import _iter_jar_class_files, _parse_class_file
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
 from bridgeforge.game_csv import game_rows
-from .scan_json import _csv_header, _csv_rows_by_id, _load_lenient_json_file, _read_csv_rows_lenient
+from .scan_json import _csv_header, _csv_rows_by_id, _listed, _load_lenient_json_file, _read_csv_rows_lenient
 from .scan_core import reference_cores
 from .scan_once import once_per_scan
 from .scan_spec_files import spec_files
@@ -128,8 +128,8 @@ def _ship_file_index(root: Path, vanilla_core: Path | None) -> dict[str, dict]:
                 # Militarized Odyssey's odyssey.ship adds only a decorative "WS 020" (2026-09-28), and replacing
                 # vanilla's entry made every stock slot look missing. weaponSlots merge by id.
                 whole = index[path.stem]
-                slots = {s.get("id"): s for s in whole.get("weaponSlots") or [] if isinstance(s, dict)}
-                slots.update({s.get("id"): s for s in data.get("weaponSlots") or [] if isinstance(s, dict)})
+                slots = {s.get("id"): s for s in _listed(whole, "weaponSlots") if isinstance(s, dict)}
+                slots.update({s.get("id"): s for s in _listed(data, "weaponSlots") if isinstance(s, dict)})
                 index[path.stem] = {**whole, **data, "weaponSlots": list(slots.values())}
             else:
                 index[path.stem] = data
@@ -290,7 +290,7 @@ def carrier_bays_without_evidence(root: Path, vanilla_core: Path | None) -> list
         spec = ships.get(hull_id) or {}
         if not spec or str(spec.get("hullSize") or "").upper() == "FIGHTER":
             continue
-        slots = sum(1 for slot in spec.get("weaponSlots") or [] if isinstance(slot, dict) and slot.get("type") == "LAUNCH_BAY")
+        slots = sum(1 for slot in _listed(spec, "weaponSlots") if isinstance(slot, dict) and slot.get("type") == "LAUNCH_BAY")
         if (_float_or(normalized.get("hangar")) or wings_by_hull.get(hull_id, 0)) and not slots and not wings_by_hull.get(hull_id, 0):
             found.append(hull_id)
     return found
@@ -333,7 +333,7 @@ def _scan_carrier_bays_proposal(root: Path, result: ScanResult, vanilla_core: Pa
             continue
         hangar = _float_or(normalized.get("hangar"))
         wings = wings_by_hull.get(hull_id, 0)
-        slots = sum(1 for slot in spec.get("weaponSlots") or [] if isinstance(slot, dict) and slot.get("type") == "LAUNCH_BAY")
+        slots = sum(1 for slot in _listed(spec, "weaponSlots") if isinstance(slot, dict) and slot.get("type") == "LAUNCH_BAY")
         drones = systems.get(normalized.get("system id", ""), "") == "DRONE_LAUNCHER"
         evidence = [f"hangar:{int(hangar)}" if hangar else "", f"variant-wings:{wings}" if wings else "", f"launch-bays:{slots}" if slots else "", "system:DRONE_LAUNCHER (slots may be for drones)" if drones else ""]
         evidence = [item for item in evidence if item]
@@ -372,7 +372,7 @@ def _resolve_variant_hull_and_slots(raw_hull_id: str, ship_files: dict[str, dict
     if ship_json is None:
         return None, None, None
     slot_by_id: dict[str, dict] = {}
-    for slot in ship_json.get("weaponSlots") or []:
+    for slot in _listed(ship_json, "weaponSlots"):
         if isinstance(slot, dict) and isinstance(slot.get("id"), str):
             slot_by_id[slot["id"]] = slot
     # Apply each skin's own weaponSlotChanges along the same baseHullId chain _resolve_hull_id just
@@ -454,8 +454,9 @@ def _scan_variant_validity(root: Path, result: ScanResult, vanilla_core: Path | 
         built_in_wing_count = len(built_in_wings) if isinstance(built_in_wings, list) else 0
         fighter_bays = int(_float_or(row.get("fighter bays")))
         # Bays can also come from hull mods (e.g. converted_hangar), built in or installed by the variant.
-        bay_mods = set(ship_json.get("builtInMods") or []) | {
-            mod for key in ("hullMods", "permaMods") for mod in (data.get(key) or []) if isinstance(mod, str)
+        bay_mods = {
+            mod for spec, key in ((ship_json, "builtInMods"), (data, "hullMods"), (data, "permaMods"))
+            for mod in _listed(spec, key) if isinstance(mod, str)
         }
         fighter_bays += sum(BAY_ADDING_HULL_MODS.get(mod, 0) for mod in bay_mods)
         total_wings = len(wing_list) + built_in_wing_count
@@ -513,7 +514,7 @@ def _scan_variant_validity(root: Path, result: ScanResult, vanilla_core: Path | 
 
         # S-mods and permanent mods (d-mods) cost no OP; RC8 variants may list them in hullMods too (9 of 696
         # over-budget queue variants did, 2026-09-27, e.g. brdy_stenos_event), which overcounted them.
-        built_in_mods = set(ship_json.get("builtInMods") or []) | {m for key in ("sMods", "permaMods") for m in (data.get(key) or []) if isinstance(m, str)}
+        built_in_mods = {m for spec, key in ((ship_json, "builtInMods"), (data, "sMods"), (data, "permaMods")) for m in _listed(spec, key) if isinstance(m, str)}
         hull_size = str(ship_json.get("hullSize") or "").strip().upper()
         cost_column = HULL_MOD_COST_COLUMN_BY_SIZE.get(hull_size, "cost_cruiser")
         hull_mod_total = 0.0

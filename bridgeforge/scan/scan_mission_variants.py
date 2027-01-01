@@ -19,6 +19,7 @@ from ..models import ScanResult
 from ..provider_renamed_ids import ids_in_csv
 from .scan_campaign import _declared_spec_ids
 from .scan_common import MISSION_FLEET_REFERENCE_PATTERN, _relative
+from .scan_dependencies import always_enabled_ids
 from .scan_javatext import _blank_java_comments, _blank_mod_guarded_blocks
 from .scan_json import _load_lenient_json_file
 from .scan_mission_classes import compiled_mission_members, listed_missions, mission_of
@@ -99,6 +100,7 @@ def mission_fleet_references(root: Path) -> dict[str, dict]:
     """{id: {'type': 'SHIP'|'FIGHTER_WING', 'files': [...], 'guarded': bool}} over the mod's MissionDefinition sources,
     and those of its missions that are only in a jar."""
     found: dict[str, dict] = {}
+    enabled = always_enabled_ids(root)
     sources = sorted({*(root / "src").glob("data/missions/*/MissionDefinition.java"), *(root / "data").glob("missions/*/MissionDefinition.java")})
     for source in sources:
         try:
@@ -106,7 +108,7 @@ def mission_fleet_references(root: Path) -> dict[str, dict]:
         except OSError:
             continue
         everything = _fleet_references(text)
-        unguarded = _fleet_references(_blank_mod_guarded_blocks(text))
+        unguarded = _fleet_references(_blank_mod_guarded_blocks(text, enabled))
         for name, member_type in everything:
             entry = found.setdefault(name, {"type": member_type, "files": [], "guarded": True, "tests_mods": False})
             entry["tests_mods"] = entry["tests_mods"] or "isModEnabled" in text

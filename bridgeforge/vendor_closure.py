@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 from bridgeforge.class_uses import used_by_class, used_by_source
 from bridgeforge.phase_sprites import phase_sprite_paths
-from bridgeforge.scan.scan_class_references import SPEC_CLASS_FIELDS, SYSTEM_CLASS_FIELDS, _is_external_dependency_class
+from bridgeforge.scan.scan_class_references import BEHAVIOR_CLASS_FIELDS, SPEC_CLASS_FIELDS, SYSTEM_CLASS_FIELDS, _is_external_dependency_class
 from bridgeforge.scan.scan_javatext import _blank_java_comments
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -25,8 +25,8 @@ DESCRIPTION_TYPES = {"hull": "SHIP", "weapon": "WEAPON", "shipsystem": "SHIP_SYS
 _ASSET = re.compile(r"\.(png|jpg|jpeg|ogg|wav|frag|vert|json)$", re.IGNORECASE)
 _CLASS_NAME = re.compile(r"^[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)+$")
 _FRAME = re.compile(r"^(.*?)(\d+)(\.[A-Za-z]+)$")
-# The fields of a spec that name a class: the scanner's, and two only vanilla's own files showed (9 .wpn, 4 .proj; RC10).
-_CLASS_FIELDS = frozenset({*SPEC_CLASS_FIELDS, *SYSTEM_CLASS_FIELDS, "beamEffect", "onExplosionEffect"})
+# The fields of a spec that name a class: the scanner's.
+_CLASS_FIELDS = frozenset({*SPEC_CLASS_FIELDS, *BEHAVIOR_CLASS_FIELDS, *SYSTEM_CLASS_FIELDS})
 Link = tuple[str, str, str]  # (kind, id, the field that names it)
 
 

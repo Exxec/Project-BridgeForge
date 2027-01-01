@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import threading
 from collections import OrderedDict
+from collections.abc import Collection
 from functools import lru_cache
 
 
@@ -273,6 +274,8 @@ def _call_argument_count(text: str, index: int) -> int:
 
 
 _MOD_GUARD_VARIABLE = re.compile(r"\bboolean\s+(\w+)\s*=([^;]*\bisModEnabled\s*\([^;]*);")
+_ENABLED_ID = re.compile(r'\bisModEnabled\s*\(\s*"([^"]*)"')
+_ASSIGNMENT = re.compile(r"(?<![\w.])(?:(boolean)\s+|this\.)?(\w+)\s*=(?!=)([^;{}]*)")
 _IF_BLOCK = re.compile(r"\bif\s*\(([^{};]*)\)\s*\{")
 _ENABLED_CALL = re.compile(r"[\w.()\s]*\bisModEnabled\s*\((?:[^()]|\([^()]*\))*\)")
 _BOOLEAN_COMPARISON = re.compile(r"(.*?)([!=])=\s*(true|false)", re.S)
@@ -337,18 +340,38 @@ def _guard_variables(text: str) -> dict[str, set[bool]]:
     return found
 
 
-def _blank_mod_guarded_blocks(text: str) -> str:
+def _still_as_declared(variables: dict[str, set[bool]], before: str) -> dict[str, set[bool]]:
+    """`variables` without what an assignment in `before` undid: `swp = true;` after the declaration. `swp = false;` only narrows it."""
+    kept = {name: set(needs) for name, needs in variables.items()}
+    for match in _ASSIGNMENT.finditer(before):
+        name, value = match.group(2), match.group(3).strip()
+        if name in kept and not match.group(1):
+            kept[name] -= {wanted for wanted in (True, False) if value != ("false" if wanted else "true")}
+    return kept
+
+
+def _without_checks_for(code: str, text: str, enabled: Collection[str]) -> str:
+    """`code` with each `isModEnabled` that asks for one of these mods renamed: it is always true. Ids are read from `text`, whose
+    strings are still there."""
+    for match in _ENABLED_ID.finditer(text):
+        if match.group(1) in enabled:
+            code = code[:match.start()] + "alwaysIsTrue" + code[match.start() + len("isModEnabled"):]
+    return code
+
+
+def _blank_mod_guarded_blocks(text: str, enabled: Collection[str] = ()) -> str:
     """`text` with the body of every `if (...) { }` that runs only with another mod enabled replaced by spaces (newlines kept).
 
     A mission that names `swp_gryphon_xiv_eli` inside `if (swp) { }`, `swp` being `boolean swp = ...isModEnabled("swp")`, never
     reaches the game without that mod, so its variants are not this mod's missing references (Vayra's Ship Pack and Kadur Remnant,
     REG-20261012). A block that also runs without the mod is kept: `!Global...isModEnabled("x")`, `... == false`, and
-    `a || isModEnabled("x")` (review 106.3 area 3, 2026-12-28); an `else` branch is left as it is. Call on comment-blanked text."""
-    code = _blank_java_comments(text, strings=True)  # an operator or a brace inside a string is text
+    `a || isModEnabled("x")` (review 106.3 area 3, 2026-12-28); an `else` branch is left as it is. So is a check for a mod of
+    `enabled` (the mod itself, what it requires), which always holds. Call on comment-blanked text."""
+    code = _without_checks_for(_blank_java_comments(text, strings=True), text, enabled)  # an operator or a brace inside a string is text
     variables = _guard_variables(code)
     blanked = list(text)
     for match in _IF_BLOCK.finditer(code):
-        if not _needs_other_mod(match.group(1), True, variables):
+        if not _needs_other_mod(match.group(1), True, _still_as_declared(variables, code[:match.start()])):
             continue
         end = match.end() - 1 + len(_brace_body(code, match.end() - 1)) - 1
         for index in range(match.end(), end):

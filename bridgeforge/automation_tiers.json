@@ -88,6 +88,7 @@
     "invalid-mod-info": "inspect",
     "jar-entry-unreadable": "inspect",
     "jar-class-not-parsed": "inspect",
+    "jar-entry-backslash": "inspect",
     "jar-not-listed": "decision",
     "jar-path-traversal": "inspect",
     "jar-scan-limit": "inspect",

@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from bridgeforge.scan.scan_common import MISSION_FLEET_REFERENCE_PATTERN
+from bridgeforge.scan.scan_dependencies import always_enabled_ids
 from bridgeforge.scan.scan_javatext import _blank_java_comments, _blank_mod_guarded_blocks
 from bridgeforge.scan.scan_mission_classes import compiled_mission_members, listed_missions, mission_of
 
@@ -14,10 +15,11 @@ def mission_fleet_refs(mod_root: Path) -> dict[str, list[str]]:
     mod defines) cannot see."""
     ships: set[str] = set()
     wings: set[str] = set()
+    enabled = always_enabled_ids(mod_root)
     sources = sorted((mod_root / "data" / "missions").glob("*/MissionDefinition.java")) if (mod_root / "data" / "missions").is_dir() else []
     for source in sources:
         try:
-            text = _blank_mod_guarded_blocks(_blank_java_comments(source.read_text(encoding="utf-8", errors="replace")))
+            text = _blank_mod_guarded_blocks(_blank_java_comments(source.read_text(encoding="utf-8", errors="replace")), enabled)
         except OSError:
             continue
         for fleet_id, member_type in MISSION_FLEET_REFERENCE_PATTERN.findall(text):

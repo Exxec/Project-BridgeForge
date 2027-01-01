@@ -605,6 +605,12 @@ def _load_lenient_json_file(path: Path) -> Any | None:
     return data
 
 
+def _listed(spec: dict, key: str) -> list:
+    """The key's list; a value of another type names nothing (one number here ended the whole scan)."""
+    value = spec.get(key)
+    return value if isinstance(value, list) else []
+
+
 def _csv_header(path: Path) -> list[str] | None:
     try:
         with path.open("r", encoding="utf-8-sig", newline="", errors="replace") as handle:

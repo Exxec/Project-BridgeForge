@@ -43,6 +43,10 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   warning counter in our builds of Bultach Coalition, First Persean Empire, GMDA and the retired Holy Covenant of Kemet (RC8-118; #480).
   Preparing newer author versions showed two false findings, both ended (#481): a script saved on the very fleet it keeps, and MagicLib called unused beside a
   bounty file it loads by itself.
+  Eighteen scanner files the same evening, two readers: 24 faults (`docs/reviews.d`), 22 fixed. The worst one made the automatic fixer require a library
+  that the mod checks for itself. Over 390 workspaces the answers of five changed, and following those up showed that RC10 passes over a second weapon file with
+  the same id (RC8-119). A third reader found nine faults in the repairs before the merge: the new guard check still took fourteen ordinary ways of asking for none.
+  It now answers certain, unclear or guarded, and only a certain call reaches the fixer. Left: a null check in one method excuses the same lookup in another; a plain scan says too little of a loose script that starts with a byte order mark; the compile check of every revival reports it.
   One locked folder ended `target-impact`, `dependency-graph` and `check-impact` too, and `target-impact` called such a mod CLEAN; every queue command tried on a queue with one (#473).
   `supersession` counted ships an author had commented out as content in 39 of 382 queued mods (Kingdom of Terra: 506, the game reads 226); `library-users` missed what a
   script reaches through the mod's own jar. `supersession` was not run again over the queue: its stored verdicts are of the old count.

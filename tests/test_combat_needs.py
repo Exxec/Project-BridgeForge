@@ -59,7 +59,9 @@ class EngineSlotTests(unittest.TestCase):
         # RC7 ShipHullSpecLoader (javap 2026-11-23): a non-enum style is a CUSTOM styleId; CUSTOM names one by styleId or
         # carries an inline styleSpec; an enum name needs nothing.
         self.assertEqual(engine_style_ids({"engineSlots": SLOTS}), ["FX_ENGINE", "Vectored FX"])
-        self.assertEqual(engine_style_ids({"engineSlotChanges": {"E1": {"style": "CUSTOM", "styleId": "SKIN_ENGINE"}}}), ["SKIN_ENGINE"])
+        # A skin's change is read by other code (RC10, javap 2026-12-31): `style` is the id, whatever it says, and nothing reads styleId.
+        self.assertEqual(engine_style_ids({"engineSlotChanges": {"E1": {"style": "CUSTOM", "styleId": "SKIN_ENGINE"}, "E2": {"style": "TORPEDO"},
+                                                                 "E3": {"width": 5}}}), ["CUSTOM", "TORPEDO"])
         self.assertEqual(engine_style_ids({"engineSlots": "oops"}), [])
 
 

@@ -111,7 +111,7 @@ def _read_pool(data: bytes) -> tuple[_Pool, int]:
             a = b = 0
             if tag in (7, 8, 16, 19, 20):
                 a = struct.unpack_from(">H", data, pos)[0]
-            elif tag in (9, 10, 11, 12):
+            elif tag in (9, 10, 11, 12, 17, 18):
                 a, b = struct.unpack_from(">HH", data, pos)
             pool.entries[index] = (tag, a, b)
             pool.raw[index] = data[pos:pos + _FIXED[tag]]

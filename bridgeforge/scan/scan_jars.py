@@ -34,6 +34,7 @@ class _JarNotes:
     majors: set[int] = field(default_factory=set)
     unreadable: list[str] = field(default_factory=list)  # entries whose bytes could not be read
     unparsed: list[str] = field(default_factory=list)  # classes the bytecode checks cannot read
+    backslashed: list[str] = field(default_factory=list)  # classes whose entry name has a backslash, which Java never finds
 
 
 def _scan_jars(root: Path, result: ScanResult) -> list[Path]:
@@ -47,6 +48,8 @@ def _scan_jars(root: Path, result: ScanResult) -> list[Path]:
                 _scan_open_jar(archive, jar, root, result, entry, jar in loaded)
         except (OSError, zipfile.BadZipFile, ValueError) as exc:  # ValueError: a file name flagged UTF-8 that is not
             result.add(id="unreadable-jar", category="bytecode", severity="high", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"JAR could not be inspected: {exc}", file=_relative(root, jar))
+            if jar in loaded:
+                result.migration_context.setdefault("jars_not_opened", []).append(_relative(root, jar))
         result.jars.append(entry)
         for library, pattern in LIBRARY_PATTERNS.items():
             if pattern.search(jar.name):
@@ -65,6 +68,10 @@ def _scan_open_jar(archive: zipfile.ZipFile, jar: Path, root: Path, result: Scan
     ratio = uncompressed_bytes / max(sum(item.compress_size for item in entries), 1)
     if len(entries) > MAX_JAR_ENTRIES or uncompressed_bytes > MAX_JAR_UNCOMPRESSED_BYTES or ratio > MAX_JAR_COMPRESSION_RATIO:
         result.add(id="jar-scan-limit", category="bytecode", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation=f"JAR exceeds safe scan limits ({len(entries)} entries, {uncompressed_bytes} uncompressed bytes, {ratio:.1f}:1 compression ratio).", file=_relative(root, jar))
+        if is_loaded:  # the entry list names its classes; no entry is unpacked
+            result.compiled_class_names.update(
+                item.filename[:-6].replace("/", ".") for item in entries
+                if item.filename.endswith(".class") and "\\" not in item.orig_filename and not _VERSIONED_ENTRY.match(item.filename))
         return
     if jar.stat().st_size > LARGE_BUNDLED_JAR_BYTES:
         result.add(id="large-bundled-archive", category="dependencies", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"Archive is {jar.stat().st_size} bytes. Attribute its ownership and dependency role before changing or redistributing it.", file=_relative(root, jar))
@@ -84,7 +91,11 @@ def _scan_open_jar(archive: zipfile.ZipFile, jar: Path, root: Path, result: Scan
             notes.unreadable.append(f"{item.filename}: {exc}")
             continue
         if item.filename.endswith(".class"):
-            _scan_class_entry(item.filename.replace("\\", "/"), data, jar, root, result, notes, is_loaded)
+            # Python on Windows gives `a\\B.class` as `a/B.class`; Java looks for the name as it is written and finds no class.
+            backslashed = "\\" in item.orig_filename
+            if backslashed:
+                notes.backslashed.append(item.orig_filename)
+            _scan_class_entry(item.filename.replace("\\", "/"), data, jar, root, result, notes, is_loaded and not backslashed)
     _report_bad_entries(jar, root, result, notes)
     entry["class_file_majors"] = sorted(notes.majors)
     entry["java_levels"] = sorted({_java_for_major(major) for major in notes.majors})
@@ -131,6 +142,17 @@ def _report_bad_entries(jar: Path, root: Path, result: ScanResult, notes: _JarNo
             explanation="JAR entries fail their CRC check or cannot be decompressed. Java's class loader rejects a corrupt class the first time it is needed (a crash mid-game, not at boot); rebuild or re-download the jar. The rest of the jar was scanned.",
             file=_relative(root, jar),
             evidence=first_items(notes.unreadable, 25),
+        )
+    if notes.backslashed:
+        result.add(
+            id="jar-entry-backslash",
+            category="bytecode",
+            severity="high",
+            classification="MANUAL",
+            confidence="DETERMINISTIC",
+            explanation="Class entries of this jar are named with a backslash. Java looks for `package/Class.class` and finds none of them (ClassNotFoundException), whatever a zip tool on Windows shows. Unpack the jar and pack it again with the JDK's `jar` tool.",
+            file=_relative(root, jar),
+            evidence=first_items(notes.backslashed, 25),
         )
     if notes.unparsed:
         result.add(

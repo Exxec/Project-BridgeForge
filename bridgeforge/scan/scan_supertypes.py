@@ -16,6 +16,7 @@ from .scan_once import once_per_scan
 
 _TYPE_HEADER = re.compile(r"\b(class|interface|enum)\s+(\w+)([^{;]*)\{")
 _PACKAGE = re.compile(r"^[ \t]*package\s+([\w.]+)\s*;", re.M)
+_BRACE = re.compile(r"[{}]")
 _TYPE_ARGUMENTS = re.compile(r"<[^<>]*>")
 
 
@@ -73,6 +74,27 @@ def types_in(text: str) -> list[SourceType]:
         found.append(SourceType(match.group(2), package.group(1) if package else "", match.group(1), re.search(r"\babstract\b", modifiers) is not None,
                                 _simple_names(extends.partition("extends")[2]) + interfaces, interfaces, match.end(), blank))
     return found
+
+
+def binary_names(types: list[SourceType]) -> list[str]:
+    """The full name of each type of one source that has a package, as the JVM writes it: `data.scripts.Outer$Inner`."""
+    names: list[str] = []
+    around: list[tuple[str, int]] = []  # (name, where its body ends)
+    for one in types:
+        around = [(name, end) for name, end in around if one.body < end]
+        name = f"{around[-1][0]}${one.name}" if around else f"{one.package}.{one.name}"
+        around.append((name, _body_end(one)))
+        names += [name] if one.package else []
+    return names
+
+
+def _body_end(one: SourceType) -> int:
+    depth = 1
+    for match in _BRACE.finditer(one.text, one.body):
+        depth += 1 if match.group() == "{" else -1
+        if depth == 0:
+            return match.start()
+    return len(one.text)
 
 
 @once_per_scan

@@ -1,0 +1,275 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "869aa7a3e39b45d58a188b8ecb0ccdd0d354471b",
+  "date": "2026-12-31",
+  "by": "two independent readers of the scanner files, 106.3",
+  "scope": [
+    "bridgeforge/scan/scan_sandbox.py",
+    "bridgeforge/scan/scan_references.py",
+    "bridgeforge/scan/scan_class_references.py",
+    "bridgeforge/scan/scan_hull_needs.py",
+    "bridgeforge/scan/scan_content.py",
+    "bridgeforge/scan/scan_library_users.py",
+    "bridgeforge/scan/scan_tables.py",
+    "bridgeforge/scan/scan_libraries.py",
+    "bridgeforge/scan/scan_jarchecks.py",
+    "bridgeforge/scan/scan_spec_links.py",
+    "bridgeforge/scan/scan_jars.py",
+    "bridgeforge/scan/scan_javatext.py",
+    "bridgeforge/scan/scan_interface_contracts.py",
+    "bridgeforge/scan/scan_sources.py",
+    "bridgeforge/scan/scanner.py",
+    "bridgeforge/scan/scan_supertypes.py",
+    "bridgeforge/scan/scan_data_rules.py",
+    "bridgeforge/scan/scan_fire_sounds.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "the game was not started; what it does was read from RC10's classes, and its class loader and compiler were tried alone",
+    "files listed with a diff were read in the diff and where it leads",
+    "a second reader of the repairs found nine faults in them (the library guard, a rule command's second class, file name case, flags set again, the null check, a library's own jars, enum constants) and ten no test held; all settled before the merge"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/scan/scan_library_users.py",
+      "kind": "K2",
+      "fault": "a call behind `if (has) X;`, `if (!has) return;` or `a && has` is called unguarded, and the automatic fixer then makes the library required",
+      "case": "a mod plugin that probes GraphicsLib",
+      "status": "FIXED",
+      "evidence": "tests/test_library_guards.py: test_each_way_of_asking, test_the_fixer_requires_the_library_only_when_a_call_is_plainly_unasked; tests/test_review_106_3_scan_batch.py: test_every_way_a_mod_keeps_a_call_for_when_the_library_is_there",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/scan/scan_library_users.py",
+      "kind": "K8",
+      "fault": "a call in `try` with another catch, in `synchronized`, in `if (!has)` or beside an isModEnabled is called an optional integration",
+      "case": "ShaderLib.init() after an unrelated check",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_what_only_looks_like_a_guard",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/scan/scan_class_references.py",
+      "kind": "K6",
+      "fault": "a missing beamEffect or onExplosionEffect class is not reported",
+      "case": "a beam .wpn naming a class that is not there",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_beam_effect_and_an_explosion_effect_are_classes_too",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/scan/scan_class_references.py",
+      "kind": "K7",
+      "fault": "a class after another in its file, or a nested one, is called missing",
+      "case": "class Helper {} before public class Foo; Foo$Bar",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_every_class_of_a_loose_script_the_game_finds_by_name, test_a_class_two_files_declare_is_the_one_in_the_file_of_its_name",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/scan/scan_class_references.py",
+      "kind": "K1",
+      "fault": "a jar that was not opened or is over the limits is taken as proof that its classes are missing",
+      "case": "a jar with one very compressible file",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_jar_over_the_limits_still_names_its_classes, test_a_jar_that_cannot_be_opened_proves_no_class_missing, test_a_librarys_jar_is_read_as_java_reads_it",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/scan/scan_class_references.py",
+      "kind": "K7",
+      "fault": "a second .wpn with an id already read is judged, though the game passes it over (found while checking the repairs)",
+      "case": "Another Random SWP's temp.wpn",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_second_weapon_file_with_the_same_id_is_never_used",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/scan/scan_jars.py",
+      "kind": "K7",
+      "fault": "a class whose jar entry has a backslash in its name looks fine, and Java never finds it",
+      "case": "m\\H.class",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_backslash_in_an_entry_name_hides_the_class_from_java",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/scan/scan_hull_needs.py",
+      "kind": "K6",
+      "fault": "a phase system of the mod asks images of the game's own phase hulls, and a missing one is not reported",
+      "case": "a .system with phaseHighlight _hl",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_phase_system_of_the_mod_asks_images_of_the_games_hulls",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/scan/scan_hull_needs.py",
+      "kind": "K5",
+      "fault": "a skin's engine slot is read by the .ship's rule; the game takes its style as the id itself",
+      "case": "engineSlotChanges with style CUSTOM",
+      "status": "FIXED",
+      "evidence": "tests/test_combat_needs.py: test_which_slots_name_an_engine_style",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/scan/scan_spec_links.py",
+      "kind": "K6",
+      "fault": "a missing phase cloak or travel drive system is not reported",
+      "case": "defense id of a PHASE hull",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_missing_cloak_or_travel_drive",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/scan/scan_spec_links.py",
+      "kind": "K7",
+      "fault": "a variantId in single quotes is read with its quotes, so the loadout is called missing",
+      "case": "variantId 'foo_Std'",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_loadout_named_in_single_quotes",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/scan/scan_interface_contracts.py",
+      "kind": "K8",
+      "fault": "one class with the new method hides another in the same file, or an anonymous one, that lacks it; two spellings of the old dialog method are missed",
+      "case": "two OnHitEffectPlugin classes in one file",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_each_class_of_a_file_answers_for_itself, test_the_old_dialog_method_however_its_type_is_written",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/scan/scan_sandbox.py",
+      "kind": "K4",
+      "fault": "a lambda whose type alone names a refused class is missed",
+      "case": "Predicate<java.io.File>",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_lambda_whose_type_alone_names_a_refused_class",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/scan/scan_sandbox.py",
+      "kind": "K6",
+      "fault": "a source under src/ is critical for something the jar's class excuses",
+      "case": "a throws clause",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_the_jar_answers_for_a_source_under_src",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/scan/scan_sandbox.py",
+      "kind": "K1",
+      "fault": "an unreadable source ends the scan, and a class that cannot be parsed makes a library it uses unused",
+      "case": "a locked .java",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_class_or_source_that_cannot_be_read_does_not_make_a_library_unused",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/scan/scan_content.py",
+      "kind": "K7",
+      "fault": "a wing role in small letters is accepted, and one byte that is not UTF-8 hides every wing role finding and every unregistered weapon file",
+      "case": "role fighter; a cp1252 quote",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_wing_role_as_the_game_reads_it",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "17",
+      "file": "bridgeforge/scan/scan_references.py",
+      "kind": "K6",
+      "fault": "spare .variant, .ship and .skin files the game never opens are judged, and the strip planner is told of them",
+      "case": "data/variants/a/b/old.variant",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_spare_file_the_game_never_opens_is_not_judged",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "18",
+      "file": "bridgeforge/scan/scan_references.py",
+      "kind": "other",
+      "fault": "a hull mod a skin takes away is critical when nothing defines it; the game only removes it from a list",
+      "case": "removeBuiltInMods",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_hull_mod_a_skin_takes_away_need_not_exist",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "19",
+      "file": "bridgeforge/scan/scan_references.py",
+      "kind": "other",
+      "fault": "a number where a list belongs ends the whole scan, and a text is read letter by letter",
+      "case": "hullMods: 5",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_value_of_the_wrong_type_does_not_end_the_scan",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "20",
+      "file": "bridgeforge/scan/scan_references.py",
+      "kind": "K6",
+      "fault": "a dependency's picture written with a leading slash is called missing",
+      "case": "/graphics/d.png",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_picture_of_a_dependency_written_with_a_leading_slash",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "21",
+      "file": "bridgeforge/scan/scan_fire_sounds.py",
+      "kind": "K4",
+      "fault": "weapons only in data/shipsystems/wpn are never checked",
+      "case": "a mod without data/weapons",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_weapon_only_ship_systems_use",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "22",
+      "file": "bridgeforge/scan/scan_javatext.py",
+      "kind": "K8",
+      "fault": "a check for the mod itself, for a mod it requires, or a flag that is set again hides a mission's missing ship",
+      "case": "isModEnabled of the mod's own id",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_check_for_a_mod_that_is_always_there_guards_nothing",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "23",
+      "file": "bridgeforge/scan/scan_sources.py",
+      "kind": "K8",
+      "fault": "a null check in one method marks the same lookup in another method as guarded",
+      "case": "getStarSystem(\"Foo\") in two methods",
+      "status": "LEFT",
+      "evidence": "the repair called four guarded shapes unguarded (the check in the caller, in a boolean field, in the outer method, in `if (...) return true;`), which are commoner than this fault; taken back",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "24",
+      "file": "bridgeforge/scan/scan_sources.py",
+      "kind": "K4",
+      "fault": "a loose script that starts with a byte order mark is refused by the game's compiler, and a plain scan says only that it could not be parsed",
+      "case": "Janino of RC10: invalid character 65279",
+      "status": "LEFT",
+      "evidence": "the scan with --compile-check, which every revival runs, reports it as critical; left open",
+      "settled": "2026-12-31"
+    }
+  ]
+}

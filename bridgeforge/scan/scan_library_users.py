@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .scan_classfile import _iter_jar_class_files, _parse_class_file
 from .scan_javatext import _blank_java_comments
+from .scan_library_guards import CERTAIN, UNCLEAR, library_calls_outside_guard, library_names
 from .scan_supertypes import source_types
 
 
@@ -25,36 +26,35 @@ LIBRARY_PROBE_MARKERS = {
 _PRESENCE_PROBE = re.compile(r'\b(?:loadClass|forName)\s*\(\s*"([^"]+)"')
 
 
-def _unguarded_library_users(root: Path, source_hits: list[str], library: str, dependency_id: str) -> list[str]:
-    """Source files that use a library with no sign of a guard: no isModEnabled(<id>), no loadClass/forName probe, no catch of
+def _unguarded_library_users(root: Path, source_hits: list[str], library: str, dependency_id: str, every_hit_guarded: bool = False) -> tuple[list[str], list[str]]:
+    """(source files that plainly use it unguarded, mod plugins whose guard this could not follow). Source files that use a library with no sign of a guard: no isModEnabled(<id>), no loadClass/forName probe, no catch of
     NoClassDefFoundError/LinkageError/Throwable, and no `if (...)` condition naming the library or its id (a flag the plugin
     set from its own probe). A probe elsewhere in the mod does not protect such a file: Free Stars Union's AicModPlugin probes
     ShaderLib in a try/catch, yet aic_temporalstats built a StandardLight in combat and stopped the game with
-    NoClassDefFoundError (GRP3A-20261006)."""
+    NoClassDefFoundError (GRP3A-20261006). `every_hit_guarded`: the caller found a check in, or a good reason for, every file, so only a mod
+    plugin's calls outside its own check count."""
     id_guard = re.compile(r'\bisModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
     catches = re.compile(r"catch\s*\(\s*(?:final\s+)?(?:\w+\s*\|\s*)*(?:NoClassDefFoundError|LinkageError|Throwable|Error)\b")
-    names = sorted({re.escape(dependency_id.lower()), re.escape(library.lower().replace(" ", ""))})
-    flag = re.compile(r"\bif\s*\(\s*!?\s*[\w.]*(?:" + "|".join(names) + r")", re.IGNORECASE)
     markers = LIBRARY_PROBE_MARKERS.get(library, ())
-    unguarded = []
+    unguarded: list[str] = []
+    unclear: list[str] = []
+    named = library_names(library, dependency_id)
     for relative in source_hits:
         try:
             text = _blank_java_comments((root / relative).read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue  # `unreadable-source` reports it
         probes = any(any(m.lower() in name.lower() for m in markers) for name in _PRESENCE_PROBE.findall(text))
-        if not (id_guard.search(text) or probes or catches.search(text) or flag.search(text)):
-            unguarded.append(relative)
-        elif (not id_guard.search(text) and _MOD_PLUGIN_CLASS.search(text) and not _probe_returns_early(text, markers)
-              and _library_call_outside_guard(text, markers, flag)):
+        if not (id_guard.search(text) or probes or catches.search(text) or re.search(rf"\bif\s*\([^;{{}}]*(?:{named})", text, re.IGNORECASE)):
+            unguarded += [] if every_hit_guarded else [relative]
+        elif _MOD_PLUGIN_CLASS.search(text) and not _probe_returns_early(text, markers):
             # A probe in the mod plugin does not cover a call outside any guarding block: onApplicationLoad runs at every start.
             # Only the mod plugin: a helper class's call is usually guarded by its caller, which this textual check cannot see
             # (a sweep of 300 workspaces found 3 such false hits in shader and ship system classes, 2026-10-11).
-            unguarded.append(relative)
-    return unguarded
-
-
-_GUARD_HEADER = re.compile(r"\b(?:try|catch|synchronized)\b")
+            answer = library_calls_outside_guard(text, library, dependency_id, markers)
+            unguarded += [relative] if answer == CERTAIN else []
+            unclear += [relative] if answer == UNCLEAR else []
+    return unguarded, unclear
 
 
 _MOD_PLUGIN_CLASS = re.compile(r"\bextends\s+BaseModPlugin\b")
@@ -66,38 +66,6 @@ def _probe_returns_early(text: str, markers: tuple[str, ...]) -> bool:
     for match in re.finditer(r'(?:loadClass|forName)\s*\(\s*"([^"]+)"[^{}]*\}\s*catch\s*\([^)]*\)\s*\{\s*return\s*;', text):
         if any(m.lower() in match.group(1).lower() for m in markers):
             return True
-    return False
-
-
-_IMPORT_LINE = re.compile(r"^\s*import\s+([\w.]+)\.(\w+)\s*;", re.M)
-
-
-def _library_call_outside_guard(text: str, markers: tuple[str, ...], flag: re.Pattern) -> bool:
-    """A direct use of a class the file imports from the library (`ShaderLib.init()`, `new StandardLight(...)`) that is not inside
-    a `try` block, a catch, or an `if` whose condition names the library (a flag set from the probe). Neutrino's NCModPlugin
-    probed ShaderLib in a static block yet called ShaderLib.init() unguarded in onApplicationLoad, which stopped the game at
-    startup without GraphicsLib (SMOKE-neu-20261011). Brace tracking is textual; a guard in a caller is not seen."""
-    simple = sorted({m.group(2) for m in _IMPORT_LINE.finditer(text) if any(mk.lower() in (m.group(1) + ".").lower() for mk in markers)})
-    if not simple:
-        return False
-    names = "|".join(re.escape(name) for name in simple)
-    usage = re.compile(r"(?<![\w.])(?:" + names + r")\s*\.|\bnew\s+(?:" + names + r")\b")
-    stack: list[str] = []
-    last_boundary = 0
-    for i, ch in enumerate(text):
-        if ch == "{":
-            stack.append(text[last_boundary:i])
-            last_boundary = i + 1
-        elif ch == "}":
-            if stack:
-                stack.pop()
-            last_boundary = i + 1
-        elif ch == ";":
-            statement = text[last_boundary:i]
-            if not statement.lstrip().startswith("import") and usage.search(statement):
-                if not any(_GUARD_HEADER.search(header) or flag.search(header) for header in stack):
-                    return True
-            last_boundary = i + 1
     return False
 
 

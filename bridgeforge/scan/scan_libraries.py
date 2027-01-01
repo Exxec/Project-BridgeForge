@@ -16,7 +16,7 @@ from .scan_jarchecks import _console_command_classes
 from .scan_javatext import _blank_java_comments
 from .scan_json import _emit_json_tolerance_findings, _json_encoding_finding, _load_lenient_json_file, _parse_json
 from .scan_json_load import emit_comment_load_findings
-from .scan_library_users import _GUARD_HEADER, _IMPORT_LINE, _MOD_PLUGIN_CLASS, _PRESENCE_PROBE, _library_call_outside_guard, _probe_returns_early, _unguarded_library_users, LIBRARY_PROBE_MARKERS, jar_users_without_source  # noqa: F401
+from .scan_library_users import _MOD_PLUGIN_CLASS, _PRESENCE_PROBE, _probe_returns_early, _unguarded_library_users, LIBRARY_PROBE_MARKERS, jar_users_without_source  # noqa: F401
 
 
 def _scan_metadata(root: Path, result: ScanResult) -> None:
@@ -659,13 +659,13 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                            file="mod_info.json", evidence=[f"library:{library}", f"dependency-id:{dependency_id}", "registered:customStarts.json", *first_items(sorted(users), 5)])
                 continue
         probed = _library_presence_probed(root, library)
-        unguarded_users = _unguarded_library_users(root, source_hits, library, dependency_id) if probed and not every_hit_id_guarded else []
+        unguarded_users, unclear_users = _unguarded_library_users(root, source_hits, library, dependency_id, every_hit_id_guarded) if probed or every_hit_id_guarded else ([], [])
         if unguarded_users:
             probed = False
         # The sources' guards say nothing of a jar class that ships without its source.
         optional = library_loaded_only | (_console_command_classes(root) if library == "Console Commands" else set())
         unseen = jar_users_without_source(root, library, dependency_id, tuple(prefixes), optional) if source_hits and (every_hit_id_guarded or probed) else []
-        if ((source_hits and every_hit_id_guarded) or probed) and not unseen:
+        if ((source_hits and every_hit_id_guarded) or probed) and not unseen and not unguarded_users and not unclear_users:
             result.add(id="optional-library-integration", category="dependencies", severity="info", classification="SAFE", confidence="MEDIUM",
                        explanation=("The mod probes for " + library + " at runtime (loadClass/Class.forName of its classes) before using it" if probed else f"Every source file that uses {library} checks isModEnabled(\"{dependency_id}\")") + f" and none throws when it is missing: an optional integration. RC8 runs with -noverify, so {library}'s classes are resolved only when that guarded code runs. No dependency needed; the mod works with or without {library}.",
                        file="mod_info.json", evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *first_items(source_hits, 5)])
@@ -675,7 +675,7 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         # and the fixer is a standing approval in AUTOMATION_POLICY.json. Before: 88 MANUAL findings in 229 mods.
         classification = "REVIEW"
         # With classes whose source is missing, the guards that were found keep `fix` from declaring the library by itself.
-        guard_seen = (guarded or id_checked_anywhere or bool(unseen)) and not unguarded_users
+        guard_seen = (guarded or id_checked_anywhere or bool(unseen) or bool(unclear_users)) and not unguarded_users
         result.add(
             id="undeclared-library-dependency",
             category="dependencies",
@@ -695,7 +695,9 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                 )
                 + (f" The sources that use {library} check for it, but the jar also holds classes that use it, ship without source and "
                    "show no check. Read those: if one runs without the library, it is required." if unseen else "")
+                + (f" The mod plugin checks for {library}, but this scan could not follow the check to every call. Read it: if a call also runs "
+                   "without the library, it is required." if unclear_users and not unguarded_users else "")
             ),
             file="mod_info.json",
-            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guard_seen else []), *first_items([f"jar-class-without-source:{name}" for name in unseen], 5), *(["required:throws-without"] if fails_fast_hit else []), *first_items([f"probe-present-but-unguarded-use:{u}" for u in unguarded_users], 5), *first_items(source_hits, 5), *first_items(bytecode_hits, 5)],
+            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guard_seen else []), *first_items([f"jar-class-without-source:{name}" for name in unseen], 5), *(["required:throws-without"] if fails_fast_hit else []), *first_items([f"probe-present-but-unguarded-use:{u}" for u in unguarded_users], 5), *first_items([f"guard-not-followed:{u}" for u in unclear_users], 5), *first_items(source_hits, 5), *first_items(bytecode_hits, 5)],
         )

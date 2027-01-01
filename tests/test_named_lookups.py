@@ -83,6 +83,12 @@ class NamedLookupTests(unittest.TestCase):
             _write(mod / "data" / "scripts" / "world" / "Plain.java", 'class Plain { void g(P s) { s.getSpriteName("misc", "rings1"); } }')
             self.assertEqual(self._found(mod, core, TEXTURE), [("HIGH", "texture:misc/rings1")])
 
+    def test_a_check_for_the_mod_itself_hides_nothing(self) -> None:
+        with resolved_temp_dir() as root:
+            for mod_id, count in (("m", 1), ("lib", 0)):
+                mod, core = self._case(root, f'if (g.isModEnabled("{mod_id}")) {{ s.getEntityByName("Corvus I"); }}')
+                self.assertEqual(len(self._found(mod, core, PLACE)), count)
+
     def test_a_quote_character_does_not_shift_the_strings_after_it(self) -> None:
         for character in ("'\"'", "'\\\"'", "'\\''", "'\\\\'"):
             with self.subTest(character), resolved_temp_dir() as root:

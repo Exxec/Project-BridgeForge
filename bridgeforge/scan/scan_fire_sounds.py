@@ -7,14 +7,13 @@ from ..models import ScanResult
 from .scan_common import _relative
 from .scan_json import _load_lenient_json_file
 from .scan_references import _dependency_roots
-from .scan_spec_files import spec_files
+from .scan_spec_files import spec_files, weapon_files
 
 FIRE_SOUNDS = ("fireSoundOne", "fireSoundTwo")
 # Which of them each kind of weapon uses with no null check (javap of RC10's three weapon classes, 2026-12-26). A gun's own shot is
 # checked, so only its charge-up sound counts; a missile launcher never reads fireSoundOne.
 FATAL_SOUNDS = {"beam": FIRE_SOUNDS, "projectile": ("fireSoundOne",), "missile": ("fireSoundTwo",)}
 SOUNDS = Path("data", "config", "sounds.json")
-WEAPONS = Path("data", "weapons")
 
 
 def _sound_ids(source: Path) -> set[str] | None:
@@ -36,8 +35,7 @@ def _spec(path: Path) -> dict:
 def _scan_fire_sounds(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
     """The game takes a weapon's fire sounds from its spec store when the weapon is made: null for an id nothing defines, an empty
     sound when the weapon names none."""
-    weapons = root / WEAPONS
-    if vanilla_core is None or not weapons.is_dir():
+    if vanilla_core is None or not spec_files(root, ".wpn"):
         return
     defined = [_sound_ids(source) for source in (root, vanilla_core, *_dependency_roots(root, provider_roots))]
     readable = [ids for ids in defined if ids is not None]
@@ -45,7 +43,7 @@ def _scan_fire_sounds(root: Path, result: ScanResult, vanilla_core: Path | None,
         return  # a sounds.json that cannot be read is another check's finding; what it defines is unknown
     known: set[str] = set().union(*readable)
     declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
-    for path in spec_files(root, ".wpn"):
+    for path in weapon_files(root):
         spec = {**_spec(vanilla_core / path.relative_to(root)), **_spec(path)}
         kind = str(spec.get("specClass", "")).lower()
         missing = [(key, spec[key]) for key in FATAL_SOUNDS.get(kind, ()) if isinstance(spec.get(key), str) and spec[key] not in known]
@@ -63,12 +61,11 @@ def _scan_fire_sounds(root: Path, result: ScanResult, vanilla_core: Path | None,
 def _scan_weapon_without_id(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
     """The game lays files of one path over each other, so a mod may ship a few keys for another mod's weapon. Without that mod the
     file stands alone and has no id: Dakkaholics' copy of Iron Shell's eis_dualrailgun.wpn (ROADMAP-3 104.41 c, RC10M-20261226-G9)."""
-    weapons = root / WEAPONS
-    if vanilla_core is None or not weapons.is_dir():
+    if vanilla_core is None or not spec_files(root, ".wpn"):
         return
     below = [vanilla_core, *_dependency_roots(root, provider_roots)]
     declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
-    for path in spec_files(root, ".wpn"):
+    for path in weapon_files(root):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict) or "id" in data or any("id" in _spec(source / path.relative_to(root)) for source in below):
             continue  # a file that does not parse is another check's finding

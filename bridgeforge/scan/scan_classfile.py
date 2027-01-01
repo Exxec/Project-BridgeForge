@@ -76,7 +76,7 @@ def _dependency_jar_class_names(root: Path, provider_roots: list[Path] | None = 
         provider = by_id.get(dep_id)
         if provider is None:
             continue
-        for _jar, _member, data in iter_class_files_in_jars(game_loaded_jars(Path(provider.path))):
+        for _jar, _member, data in iter_class_files_in_jars(game_loaded_jars(Path(provider.path)), java_names=True):
             info = _parse_class_file(data)
             if info is not None and info.this_class:
                 classes.setdefault(info.this_class.replace("/", "."), provider.name)
@@ -399,7 +399,7 @@ def _iter_jar_class_files(root: Path):
 
 
 def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entries: int = MAX_JAR_ENTRIES, *,
-                             skipped_entries: list[str] | None = None):
+                             skipped_entries: list[str] | None = None, java_names: bool = False):
     """Yield (jar_path, member_name, class_bytes) for readable .class members of the given jars.
 
     The one jar-walking loop behind `mod_jar_class_names` and `verify-shadow` (ROADMAP P14 item 26).
@@ -409,6 +409,7 @@ def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entr
     encrypted entry) is skipped and the rest of its jar is still read; pass `skipped_entries` to learn
     which (ROADMAP-3 93.33; the last two raised past this loop until the 94.G3 slice 2a review). Whole jars
     and single entries are kept apart, because `verify-shadow` counts the jars it checked from `unreadable`.
+    `java_names`: leave out an entry written with a backslash, which Java never finds (106.3).
     """
     for jar in jars:
         try:
@@ -419,7 +420,7 @@ def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entr
                         unreadable.append(f"{jar}: more than {max_entries} entries")
                     continue
                 for item in entries:
-                    if not item.filename.endswith(".class"):
+                    if not item.filename.endswith(".class") or java_names and "\\" in item.orig_filename:
                         continue
                     member = PurePosixPath(item.filename.replace("\\", "/"))
                     if member.is_absolute() or ".." in member.parts:

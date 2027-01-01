@@ -20,7 +20,7 @@ from .scan_once import once_per_scan
 from .scan_ships import _ship_file_index, _skin_index
 from .scan_spec_files import spec_files
 
-_VARIANT_ID = re.compile(r'^[^#\n]*?variantId"?\s*:\s*(?:"([^"\n]+)"|([^",\s}]+))', re.MULTILINE)  # not on a commented-out line
+_VARIANT_ID = re.compile(r'^[^#\n]*?variantId"?\s*:\s*(?:"([^"\n]+)"|\'([^\'\n]+)\'|([^"\',\s}]+))', re.MULTILINE)  # not on a commented-out line
 PORTRAIT_LISTS = ("player_male", "player_female", "standard_male", "standard_female")
 Link = tuple[str, str, Path, str]  # finding id, name, file, where in it
 
@@ -33,7 +33,7 @@ def _named_id(path: Path) -> str:
         return ""
     found = _VARIANT_ID.search(text)
     if found:
-        return found[1] or found[2]
+        return found[1] or found[2] or found[3]
     ident = _json(path).get("variantId")
     return ident if isinstance(ident, str) else ""
 
@@ -75,9 +75,15 @@ def _module_links(root: Path) -> Iterator[Link]:
 def _system_links(root: Path, hulls: set[str]) -> Iterator[Link]:
     table = root / "data" / "hulls" / "ship_data.csv"
     for row in game_rows(table) or [] if table.is_file() else []:
-        system, hull = (row.get("system id") or "").strip(), (row.get("id") or "").strip()
-        if system and hull in hulls:  # the game leaves out a row without a .ship file
-            yield "hull-system-missing", system, table, f"hull:{hull}"
+        hull = (row.get("id") or "").strip()
+        if hull not in hulls:  # the game leaves out a row without a .ship file
+            continue
+        # The ship's constructor also makes a system of `travel drive`, and of `defense id` when the shield is a PHASE one (javap of
+        # RC10 `Ship`, 2026-12-31).
+        phase = (row.get("shield type") or "").strip().upper() == "PHASE"
+        for column in ("system id", "travel drive", *(["defense id"] if phase else [])):
+            if system := (row.get(column) or "").strip():
+                yield "hull-system-missing", system, table, f"hull:{hull}" + ("" if column == "system id" else f" ({column})")
     for path in spec_files(root, ".skin"):
         skin = _json(path)
         named = skin.get("systemId")
@@ -93,7 +99,7 @@ SPEC_LINK_REPORTS = {
                "A station module slot names a loadout that nothing defines. The game asks for it when it shows or builds the station, and throws 'Ship "
                "hull variant [..] not found!' (RC8-95; read from the game's code, not seen in a run)."),
     "system": ("hull-system-missing",
-               "A hull names a ship system that no .system file defines. The hull loads, and the game throws 'System with id [..] not found' when the "
+               "A hull names a ship system, phase cloak or travel drive that no .system file defines. The hull loads, and the game throws 'System with id [..] not found' when the "
                "ship is built for combat (RC8-95; read from the game's code, not seen in a run)."),
 }
 

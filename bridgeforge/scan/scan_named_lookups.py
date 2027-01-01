@@ -21,6 +21,7 @@ from bridgeforge.cut_list import first_items
 from ..models import ScanResult
 from .scan_classfile import _iter_jar_class_files, iter_class_files_in_jars
 from .scan_common import _relative
+from .scan_dependencies import always_enabled_ids
 from .scan_javatext import _blank_java_comments, _blank_mod_guarded_blocks, _extract_call_arguments_text, _split_call_arguments
 from .scan_json import _load_lenient_json_file
 from .scan_references import _dependency_roots
@@ -94,6 +95,7 @@ def _uses(root: Path) -> tuple[dict[Use, set[str]], set[str], set[str]]:
     where: dict[Use, set[str]] = {}
     others: set[str] = set()
     guarded: set[str] = set()
+    enabled = always_enabled_ids(root)
     for source in sorted(root.rglob("*.java")):
         if _NOT_LOADED & set(source.relative_to(root).parts):
             continue
@@ -102,7 +104,7 @@ def _uses(root: Path) -> tuple[dict[Use, set[str]], set[str], set[str]]:
         if _GUARD in text:
             guarded.add(_relative(root, source))
         if _CALL.search(text):
-            for use in _source_uses(_blank_mod_guarded_blocks(text)):
+            for use in _source_uses(_blank_mod_guarded_blocks(text, enabled)):
                 where.setdefault(use, set()).add(_relative(root, source))
     for jar, member, data in _iter_jar_class_files(root):
         found, strings = _class_uses(data)

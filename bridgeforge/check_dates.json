@@ -374,6 +374,10 @@
    "date": "2026-12-28",
    "commit": null
   },
+  "jar-entry-backslash": {
+   "date": "2026-12-31",
+   "commit": null
+  },
   "jar-entry-unreadable": {
    "date": "2026-09-14",
    "commit": "966297c2"
