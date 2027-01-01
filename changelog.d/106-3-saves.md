@@ -1,0 +1,1 @@
+- Save checks: a `campaign.xml` that was cut off is refused by every check instead of reading as a save that needs nothing more (`save-removal` said SAFE_TO_REMOVE); `save-snapshot` refuses a linked `saves` folder; `save-removal-plan` names what it leaves out; `save-doctor --json` ends with the same exit code as without (106.3).

@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "a962f4949baad33f056c3c28dd52d8762afadc3d",
+  "date": "2026-12-31",
+  "by": "one independent reader of bridgeforge/save, 106.3",
+  "scope": [
+    "bridgeforge/save/save_compat.py",
+    "bridgeforge/save/save_content_compat.py",
+    "bridgeforge/save/save_inspect.py",
+    "bridgeforge/save/save_class_index.py",
+    "bridgeforge/save/save_doctor.py",
+    "bridgeforge/save/save_aliases.py",
+    "bridgeforge/save/save_ids.py",
+    "bridgeforge/save/save_removal_plan.py",
+    "bridgeforge/save/save_snapshot.py",
+    "bridgeforge/save/cmd_save.py",
+    "bridgeforge/save/save_fingerprint_offline.py",
+    "bridgeforge/save/save_fingerprint.py",
+    "bridgeforge/save/save_upgrade.py",
+    "bridgeforge/save/save_format_survey.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "made-up saves only; what XStream does was tried with the game's own xstream-1.4.10, the rest read from RC10's classes",
+    "save_reload_run.py was not read"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/save/save_reader.py",
+      "kind": "K4",
+      "fault": "a plain campaign.xml that was cut off reads as a save that names nothing more: SAFE_TO_REMOVE, LOADS, CLEAN and a passing release gate",
+      "case": "the file stops before the mod's objects",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_no_check_judges_a_plain_save_that_was_cut_off, test_where_a_campaign_ends",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/save/save_class_index.py",
+      "kind": "K8",
+      "fault": "a short name no plugin registers counts as provided when any class of a mod or the core ends in it; XStream cannot resolve it",
+      "case": "the new build keeps the class and drops its alias() call",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/save/save_class_index.py",
+      "kind": "K4",
+      "fault": "a class attribute whose value nobody provides is ignored, or called a possible field",
+      "case": "cl=\"nexData\", cl=\"OldIntel\"",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/save/save_class_index.py",
+      "kind": "K4",
+      "fault": "an inner class of a loose script always counts as there",
+      "case": "Foo.java without Gone, the save names Foo$Gone",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/save/save_doctor.py",
+      "kind": "K7",
+      "fault": "hulls, weapons and factions count as defined when their table row is off or a total conversion's replace list drops it; a .ship's file name counts as a hull id",
+      "case": "a .ship whose ship_data.csv row starts with #",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/save/save_class_index.py",
+      "kind": "K8",
+      "fault": "without a core a missing com.fs.* class of a mod counts as the game's, and nothing says so",
+      "case": "a mod that dropped a class of its own in com.fs.starfarer.api.impl",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/save/save_compat.py",
+      "kind": "K4",
+      "fault": "a class written as text is never looked at",
+      "case": "<java-class>gone.Handler</java-class>",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/save/save_content_compat.py",
+      "kind": "K4",
+      "fault": "an undefined id without the mod's prefix is ignored even where only an id can stand",
+      "case": "hId=\"mmabyssal\"",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/save/save_removal_plan.py",
+      "kind": "K4",
+      "fault": "a plan for a cut-off save says 0 objects, and a plan hides what was not checked and the rows past the twentieth",
+      "case": "25 objects; a cut-off save",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_no_check_judges_a_plain_save_that_was_cut_off, test_a_plan_says_what_it_leaves_out",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/save/save_aliases.py",
+      "kind": "K7",
+      "fault": "an alias registered in the plugin's superclass is not seen",
+      "case": "class Plug extends Base",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/save/save_doctor.py",
+      "kind": "K7",
+      "fault": "of two installed folders with one mod id the last by name is taken without a word",
+      "case": "two builds of one mod side by side",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/save/save_snapshot.py",
+      "kind": "other",
+      "fault": "restore writes through a linked saves folder, into a player's own saves",
+      "case": "rig/saves is a junction",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_linked_saves_folder_is_refused_and_left_alone",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/save/save_aliases.py",
+      "kind": "K4",
+      "fault": "the listeners of the sector's ListenerManager are not counted",
+      "case": "ObjectRepository, list `saved`",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "14",
+      "file": "bridgeforge/save/save_upgrade.py",
+      "kind": "K1",
+      "fault": "a chain of saves with a missing hash is VERIFIED",
+      "case": "save_out_hash: null, then no save_in_hash",
+      "status": "FIXED",
+      "evidence": "tests/test_save_upgrade.py: test_a_stage_that_records_no_hash_does_not_hide_a_broken_chain",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "15",
+      "file": "bridgeforge/save/cmd_save.py",
+      "kind": "K4",
+      "fault": "save-doctor --json ends with 0 for a save that will fail",
+      "case": "a cut-off save",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_the_doctors_exit_code_is_the_same_with_json",
+      "settled": "2026-12-31"
+    },
+    {
+      "id": "16",
+      "file": "bridgeforge/save/save_doctor.py",
+      "kind": "K4",
+      "fault": "without --cycles the doctor does not say that reference cycles were not looked for, nor that fields are not checked",
+      "case": "a save with a cycle",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "17",
+      "file": "bridgeforge/save/save_doctor.py",
+      "kind": "other",
+      "fault": "problems of one package are merged under the first owner",
+      "case": "two mods with a second class in data.scripts",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "18",
+      "file": "bridgeforge/save/save_reader.py",
+      "kind": "K1",
+      "fault": "an enabled mod whose reference cannot be resolved vanishes from the list",
+      "case": "a damaged descriptor.xml",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "19",
+      "file": "bridgeforge/save/save_class_index.py",
+      "kind": "K6",
+      "fault": "a jar entry written with a backslash counts as a class",
+      "case": "a\\Gone.class",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "20",
+      "file": "bridgeforge/save/save_inspect.py",
+      "kind": "K4",
+      "fault": "nothing compared reads as good: save-growth with one save, a fingerprint with no comparable section, a given mod the save lacks",
+      "case": "save-growth with one save",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "21",
+      "file": "bridgeforge/save/save_summary.py",
+      "kind": "other",
+      "fault": "--out may be the save's own campaign.xml",
+      "case": "save-summary SAVE --out SAVE/campaign.xml",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    },
+    {
+      "id": "22",
+      "file": "bridgeforge/save/save_doctor.py",
+      "kind": "K9",
+      "fault": "three repairs can be taken out and no test fails (the notes of save-doctor and save-scripts, a prefix shared with the core)",
+      "case": "12 mutants, 3 left",
+      "status": "OPEN",
+      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+    }
+  ]
+}
