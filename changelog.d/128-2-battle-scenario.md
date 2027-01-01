@@ -1,1 +1,0 @@
-- `battle-scenario` plays fleet battles a JSON file describes and compares the settings with the first one; what the rig cannot stage is named before a start (128.2).

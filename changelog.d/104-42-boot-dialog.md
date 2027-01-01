@@ -1,1 +1,0 @@
-- A plain start of the game (`boot-test`, `minimize-mods --boot`) ends within seconds of the game's error dialog instead of waiting for its timeout (ROADMAP-3 104.42).

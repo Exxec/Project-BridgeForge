@@ -1,1 +1,0 @@
-- `morning-report` puts the last hours on one page: each live run and how it ended, its recorded verdict, run queues, archived mods, the projects' checks, and first of all what needs a person (ROADMAP-3 129.7). `--hours`, `--write FILE` and `--offline`; exit code 1 when somebody is needed.

@@ -1,1 +1,0 @@
-- `probe-group record --accept` records the covered members of a group and names each member left out with the probe line or caught exception no acceptance covers, exiting 1, instead of refusing the whole group; a line no single member owns still stops it (98.23 m).

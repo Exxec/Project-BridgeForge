@@ -1,1 +1,0 @@
-- `suite-snapshot` records the seven projects as they are now (commits, test runs, links, contracts, game build, Java, libraries, cost) and labels the set KNOWN_GOOD only when nothing failed, is stale or was not checked (item 113.1).

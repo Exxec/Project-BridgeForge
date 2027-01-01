@@ -1,1 +1,0 @@
-- `bridgeforge evidence-audit` compares what the report, the run line, the run record, the manifest and the log say about each mod's live test, and names what is contradictory, stale, incomplete or not on this machine (124.1).

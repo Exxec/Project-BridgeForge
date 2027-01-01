@@ -1,1 +1,0 @@
-- `python -m bridgeforge.test_guard --jobs [N]` runs the full suite in N parts at once and records one result (ROADMAP-3 129.8): 10 minutes on a 36-core machine, not over an hour.

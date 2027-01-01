@@ -1,1 +1,0 @@
-- `legacy-market-condition` also reads the economy files a mod's `economy.json` lists (104.51).

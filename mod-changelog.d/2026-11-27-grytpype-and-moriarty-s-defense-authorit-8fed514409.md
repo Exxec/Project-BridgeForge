@@ -1,1 +1,0 @@
-- **Grytpype and Moriarty's Defense Authority** 0.9.9d+bf.1: revived for 0.98.5a-RC9 and archived (live validated)

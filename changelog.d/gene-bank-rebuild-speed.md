@@ -1,1 +1,0 @@
-Describing a gene builds each index of the mod and the game once instead of about 20 times, `gene bank rebuild --jobs N` describes several sources at once with the same result, and commands with `--jobs` take fewer workers by default while the machine is busy (110.6).

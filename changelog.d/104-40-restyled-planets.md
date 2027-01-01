@@ -1,1 +1,0 @@
-- Fixed: a mod that only restyles the game's own planets or stars no longer fails a live run for them (104.40).

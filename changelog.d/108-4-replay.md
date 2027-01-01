@@ -1,1 +1,0 @@
-- A failed interrupt-and-resume round keeps its half-finished state, without this machine's folders, and can be replayed (ROADMAP-3 108.4).

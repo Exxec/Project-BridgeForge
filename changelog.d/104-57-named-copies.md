@@ -1,2 +1,0 @@
-- `intake --strip-junk` and `archive-preflight` keep a file with a copy's name (`sound(1).ogg`) when the mod's own data names it (104.57).
-- New finding `startup-asset-missing`: a file missing from `sounds.json`, `settings.json` graphics or `planets.json` stops the game at start-up, so it no longer shares an id with missing sprites (104.57).

@@ -1,1 +1,0 @@
-- `balance-record` turns the played balance battles in a rig log into one versioned record and rates each setting, from weak to beyond overtuned, by a target file a person writes (ROADMAP-3 110.9 a).

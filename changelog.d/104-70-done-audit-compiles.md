@@ -1,1 +1,0 @@
-- `done-audit --vanilla-core` compiles each archive's loose scripts with javac and the game's own compiler, instead of leaving a guess, so a script a new build breaks is reported. A missing variant in a mission that no mission list names is a low finding: nobody can start that mission (104.70).

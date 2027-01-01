@@ -1,1 +1,0 @@
-- The live harness finds a New Game dialog's options by their text colour and clicks them where they stand, so a short option is no longer missed (item 104.43).

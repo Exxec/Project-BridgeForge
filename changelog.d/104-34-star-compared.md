@@ -1,1 +1,0 @@
-- Fixed: `star-type-undefined` no longer reports a star type that a mod's code only compares with (104.34).

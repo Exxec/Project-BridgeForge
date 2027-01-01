@@ -1,1 +1,0 @@
-- `bridgeforge recovery-rehearsal` does once a month what a lost disk or a killed night would ask for: it restores parts of the newest snapshot into a throwaway folder and makes workspaces from them, cuts off a small run queue and lets it go on, names the archives no snapshot holds and the dependencies that have moved on, and lists what stays handwork (118.2).

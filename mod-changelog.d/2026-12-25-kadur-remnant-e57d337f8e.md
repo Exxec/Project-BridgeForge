@@ -1,1 +1,0 @@
-- **Kadur Remnant** 3.2.3support6+bf.3: revived for 0.98.5a-RC10 and archived (live validated)

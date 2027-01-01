@@ -1,1 +1,0 @@
-- `balance-verdict --from-log` records what a person said with a key while playing: one verdict per setting, tied to the build and the mod's exact files (129.1).

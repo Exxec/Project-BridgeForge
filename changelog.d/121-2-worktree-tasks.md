@@ -1,1 +1,0 @@
-- `bridgeforge worktree take ITEM --by WHO` gives a task its own working folder and records whose it is; `worktree preview` and `worktree retire --yes` remove finished ones, each judged again just before (121.2).

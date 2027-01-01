@@ -1,1 +1,0 @@
-- Live tests: the New Game fallback presses a green story-point Confirm instead of the teal Cancel beside it (104.44).

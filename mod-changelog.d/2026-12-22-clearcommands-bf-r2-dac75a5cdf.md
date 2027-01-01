@@ -1,1 +1,0 @@
-- **ClearCommands [BF r2]** 1.0.e+bf.2: revived for 0.98.5a-RC10 and archived (live validated)

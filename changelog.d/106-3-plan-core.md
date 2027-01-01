@@ -1,1 +1,0 @@
-- `vendor-copy --plan` says STALE when the game folder the plan was made with is gone; before, it dropped the plan's MISSING styles and sounds (ROADMAP-3 106.3).

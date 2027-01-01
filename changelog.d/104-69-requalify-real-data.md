@@ -1,1 +1,0 @@
-- `requalify` names a locked workspace and goes on instead of stopping. Recording one mod of a group run again keeps the run's other mods in its record; `evidence-audit` no longer calls the ones dropped before that contradictory when the run's manifest names them with the same files (104.69).

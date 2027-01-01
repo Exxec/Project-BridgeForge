@@ -1,1 +1,0 @@
-- `tools/package_smoke.py` installs the wheel and the source package in clean environments and uses them without the checkout; it runs weekly and before a release (115.1).

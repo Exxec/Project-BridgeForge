@@ -1,1 +1,0 @@
-- `suite-finish` writes a handoff with the open ends of every worktree, and `suite-start` says whether each is still as it was left, with what is under way, what can start and what waits for the owner (120.2).

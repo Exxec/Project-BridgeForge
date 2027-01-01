@@ -1,1 +1,0 @@
-- **Better Deserving Smods!** 1.64+bf.1: revived for 0.98.5a-RC10 and archived (live validated)

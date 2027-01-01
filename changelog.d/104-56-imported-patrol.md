@@ -1,1 +1,0 @@
-- Probe 0.3.18: a faction whose import list names none of its own ships is a warning, not a failure: the test patrol now also asks for the faction's own ships (104.56).

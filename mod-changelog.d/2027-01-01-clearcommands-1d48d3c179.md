@@ -1,1 +1,0 @@
-- **ClearCommands** 1.0.g: revived for 0.98.5a-RC10 and archived (live validated)

@@ -1,1 +1,0 @@
-- **Exotica Technologies** 1.5.1+bf.1: RC10: Upgrade's addImageWithText call relinked (recompiled from hand-fixed decompiled source)

@@ -1,1 +1,0 @@
-- `probe-group duel` confirms that each battle starts: it clicks Continue until the mission list is back, retries a battle that did not begin once, and stops with a picture instead of waiting out the battle time (ROADMAP-3 104.65).

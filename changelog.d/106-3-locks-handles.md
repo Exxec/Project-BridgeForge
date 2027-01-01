@@ -1,1 +1,0 @@
-- `who-locks` and `rig-doctor` say that open files could not be read when one process holds millions of handles, instead of ending with a traceback.
