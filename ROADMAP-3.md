@@ -47,6 +47,8 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   that the mod checks for itself. Over 390 workspaces the answers of five changed, and following those up showed that RC10 passes over a second weapon file with
   the same id (RC8-119). A third reader found nine faults in the repairs before the merge: the new guard check still took fourteen ordinary ways of asking for none.
   It now answers certain, unclear or guarded, and only a certain call reaches the fixer. Left: a null check in one method excuses the same lookup in another; a plain scan says too little of a loose script that starts with a byte order mark; the compile check of every revival reports it.
+  The fourteen save files again, 2026-12-31 and 2027-01-01, two readers: 22 faults and, in their repairs, eleven more (`docs/reviews.d`); 32 fixed. The worst one: every
+  check but the doctor read a cut-off save as one that needs nothing more, and `save-removal` said SAFE_TO_REMOVE.
   One locked folder ended `target-impact`, `dependency-graph` and `check-impact` too, and `target-impact` called such a mod CLEAN; every queue command tried on a queue with one (#473).
   `supersession` counted ships an author had commented out as content in 39 of 382 queued mods (Kingdom of Terra: 506, the game reads 226); `library-users` missed what a
   script reaches through the mod's own jar. `supersession` was not run again over the queue: its stored verdicts are of the old count.
@@ -706,7 +708,9 @@ proposals the owner took the five recommended first ("Yes they sound good"). The
   pass's record step; an interrupted run is played again, a failed one is not. After review: each step is written down first, so a queue that died does what it owes; what a run started ends with it; `report`, `live-queue`
   and `regress` have `--strict`, because they end with 0 also for a FAIL. Tests: `test_run_queue.py`. Not done: `live-queue` itself behind the gate for each group; the first real evening's queue.
   Seen 2026-12-29: queues of a diagnosis with its follow-up, a mod-list bisection and trial battles ran on Test1 and put the rig back; tonight's queue has six runs.
-  Status: NEEDS-LIVE (a whole night's queue on Test1)
+  Live 2027-01-01: a night's queues of ten runs (a playtest rehearsal, six groups of newer versions, three Salvor save runs) ran from midnight to 00:49 and put the rig back. One
+  Salvor run that stopped on a library's dialog read PASSED, because its command ends with 0 for an incomplete run: a plan can now name the text that proves a pass (`pass_says`).
+  Status: DONE 2027-01-01 (#483)
 - 128.4 (M) **Build RevenantLib against the target and list who uses what.** Compile it against the target core, correct its game version, and keep a table of revived mods by the classes and methods they call, so
   that a change names the mods to test again. The owning change is made in RevenantLib. Uses 110.8 and 111.1. Test: a removed method names its callers.
   Built 2026-12-29: `bridgeforge library-users LIBRARY [--against NEW]` (`library_users.py`, `library_changes.py`), for any library with a jar. Every use is looked up in both versions as Java does: a call through
