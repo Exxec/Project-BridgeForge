@@ -123,6 +123,7 @@ SHARED_CODE = {
     "bridgeforge/scan/scan_class_references.py": "lists the classes a mod's data names",
     "bridgeforge/scan/scan_classfile.py": "reads class files",
     "bridgeforge/scan/scan_common.py": "holds names the checks share",
+    "bridgeforge/scan/scan_dependencies.py": "names the mods a mod requires",
     "bridgeforge/scan/scan_game_version.py": "reads the core's version",
     "bridgeforge/scan/scan_javatext.py": "reads Java source",
     "bridgeforge/scan/scan_json_load.py": "blanks the comments of mod_info.json when a fixer adds to its replace list",

@@ -73,12 +73,17 @@ _ENUM = re.compile(r"\benum\s+\w+[^{;]*\{")
 _CASE = re.compile(r"\bcase\s+([A-Z]\w*)\s*(?=:|->|,)")
 _SINGLE_IMPORT = re.compile(r"(?m)^\s*import\s+[\w.]+\.(\w+)\s*;")
 _SOURCE_DIRS = ("src", "jars/src", "src/src", "jars/source", "source")
-# Read whether or not a jar holds the class, as before 106.3; the folders added then leave a class in a jar to the jar check.
-_ALWAYS_READ = ("data/scripts/", "src/")
+# Read whether or not a jar holds the class; a source of the build folders leaves a class in a jar to the jar check (`src/` too
+# since 2026-12-31: a class named only in a `throws` clause is harmless in the jar and was called refused in its source).
+_ALWAYS_READ = ("data/scripts/",)
 # Packages of libraries seen bundled whole with classes the game refuses (Done/, 2026-12-28): JOML in Fast Engine Rendering and
 # Pearson Exotronics, the Kotlin runtime in LazyLib 3.0.0.
 _BUNDLED_LIBRARY_PREFIXES = {"org/joml/": "JOML", "kotlin/": "Kotlin runtime", "kotlinx/": "Kotlin runtime"}
 _LIBRARY_NAME = re.compile(r"(?:org/joml|kotlinx?)/[\w/$]*")
+
+
+_METHOD_TYPE, _INVOKE_DYNAMIC = 16, 18  # constant pool tags
+_DESCRIPTOR_CLASS = re.compile(r"L([\w/$]+);")
 
 
 def game_refuses(name: str) -> bool:
@@ -94,11 +99,27 @@ def sandbox_forbidden(referenced_classes: Iterable[str], data: bytes | None = No
     which the JVM loads for it. With the class's bytes, a class named only in a method's `throws` clause is left out: the
     JVM never loads one for that."""
     elements = {name.lstrip("[").removeprefix("L").removesuffix(";") if name.startswith("[") else name for name in referenced_classes}
+    if data is not None:
+        elements |= _lambda_types(data)
     refused = sorted(name for name in elements if game_refuses(name))
     if refused and data is not None:
         idle = _named_only_in_throws(data)
         refused = [name for name in refused if name not in idle]
     return refused
+
+
+def _lambda_types(data: bytes) -> set[str]:
+    """Classes named only in the type of a lambda or method reference: the JVM loads them when it links one (RC10's script class
+    loader, tried 2026-12-31). Empty when the class cannot be read."""
+    from ..atlas.atlas_classfile import ClassFormatError, _read_pool
+
+    try:
+        pool, _pos = _read_pool(data)
+        types = [pool.text(a) for tag, a, _b in pool.entries.values() if tag == _METHOD_TYPE]
+        types += [pool.text(pool.entries[b][2]) for tag, _a, b in pool.entries.values() if tag == _INVOKE_DYNAMIC]
+    except (struct.error, IndexError, KeyError, ClassFormatError):  # `jar-class-not-parsed` names such a class
+        return set()
+    return {name for descriptor in types for name in _DESCRIPTOR_CLASS.findall(descriptor)}
 
 
 def _named_only_in_throws(data: bytes) -> set[str]:
@@ -282,7 +303,10 @@ def _unreached_library_classes(root: Path) -> set[str]:
     waiting: set[str] = set()
     for _jar, _member, data in _iter_jar_class_files(root):
         info = _parse_class_file(data)
-        if info is None or info.this_class == "module-info":  # a module's list of packages; nothing loads through it
+        if info is None:  # it may use the library: what its bytes name counts
+            waiting |= set(_LIBRARY_NAME.findall(data.decode("latin-1").replace(".", "/")))
+            continue
+        if info.this_class == "module-info":  # a module's list of packages; nothing loads through it
             continue
         # Every constant: a class entry, a field's or method's type, and a string that names a class for Class.forName.
         named = {name for value in info.utf8_values for name in _LIBRARY_NAME.findall(value.replace(".", "/"))}
@@ -304,7 +328,10 @@ def _library_names_in_sources(root: Path, classes: set[str]) -> set[str]:
     """Library classes the mod's own sources name; `import org.joml.*;` names the whole package. The library's own sources do not count."""
     found: set[str] = set()
     for source in sorted(root.rglob("*.java")):
-        text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace")).replace(".", "/")
+        try:
+            text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace")).replace(".", "/")
+        except OSError:
+            continue  # `unreadable-source` reports it
         package = re.search(r"(?m)^\s*package\s+([\w/]+)", text)
         if package and _library_of(package.group(1) + "/"):
             continue

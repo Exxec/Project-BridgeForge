@@ -122,6 +122,10 @@ class ScanTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(len(_findings({"Manager.java": OWN_FLEET, f"{name}.java": other % name})), 1)
 
+    def test_a_nested_class_named_with_its_outer_class_is_followed(self) -> None:
+        stored = {"A.java": AUGMENT, "P.java": STORE_BY_NEW.replace("new Augment(", "new data.scripts.Holder.Augment(")}
+        self.assertEqual([f["class"] for f in saved_object_findings(stored)], ["Augment"])
+
     def test_pure_function_reports_how_the_class_is_saved(self) -> None:
         found = saved_object_findings({"A.java": AUGMENT, "P.java": STORE_BY_NEW})
         self.assertEqual(found[0]["how"], "stored in a memory or customData")

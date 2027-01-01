@@ -10,7 +10,7 @@ from .scan_class_references import (  # noqa: F401
     _EXTERNAL_DEPENDENCY_PREFIXES, _collect_csv_column_class_refs, _is_external_dependency_class, _scan_data_class_references_missing)
 from .scan_common import _relative
 from .scan_dependencies import _dependency_roots
-from .scan_json import _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
+from .scan_json import _listed, _load_lenient_json_file, _read_csv_rows, _read_csv_rows_lenient
 from .scan_ships import _csv_id_index, _ship_file_index, _skin_index, _wpn_type_size_index
 from .scan_spec_files import spec_files
 
@@ -85,24 +85,22 @@ def _scan_unresolved_content_references(root: Path, result: ScanResult, vanilla_
         if isinstance(ident, str) and ident.strip() and ident not in known:
             missing[kind].setdefault(ident, set()).add(where)
 
-    data = root / "data"
-    for path in sorted(data.rglob("*")) if data.is_dir() else []:
-        if path.suffix.lower() not in (".variant", ".ship", ".skin"):
-            continue
+    for path in sorted(path for suffix in (".variant", ".ship", ".skin") for path in spec_files(root, suffix)):
         spec = _load_lenient_json_file(path)
         if not isinstance(spec, dict):
             continue
         where = _relative(root, path)
-        for key in ("hullMods", "permaMods", "sMods", "builtInMods", "removeBuiltInMods"):
-            for ident in spec.get(key) or []:
+        # Not removeBuiltInMods: the game only takes those ids out of a list (javap of RC10 `ShipHullSpecLoader`, 2026-12-31).
+        for key in ("hullMods", "permaMods", "sMods", "builtInMods"):
+            for ident in _listed(spec, key):
                 check("hullmod", ident, hull_mods, where)
         for key in ("wings", "builtInWings"):
-            for ident in spec.get(key) or []:
+            for ident in _listed(spec, key):
                 if key == "builtInWings" and isinstance(ident, str) and ident not in wings and ident in hull_mods:
                     misplaced.append((where, ident))  # a hull mod under the wings key (The Nomads' nom_komodo_p)
                     continue
                 check("wing", ident, wings, where)
-        for group in spec.get("weaponGroups") or []:
+        for group in _listed(spec, "weaponGroups"):
             if isinstance(group, dict) and isinstance(group.get("weapons"), dict):
                 for ident in group["weapons"].values():
                     check("weapon", ident, weapons, where)
@@ -326,7 +324,7 @@ def _report_asset_reference_missing(result: ScanResult, root: Path, vanilla_core
         return
     # RC8 resolves graphics and sounds across every enabled mod: a declared dependency's file is found (34.25,
     # 2026-10-04: the Interstellar Imperium and Mayasuran expansions' art was in the installed base mods).
-    if any((Path(dep) / candidate).is_file() for dep in result.migration_context.get("dependency_roots") or []):
+    if any(_asset_exists(candidate, Path(dep), None) for dep in result.migration_context.get("dependency_roots") or []):
         return
     if vanilla_core is None:
         result.add(

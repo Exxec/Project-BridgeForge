@@ -6,6 +6,16 @@ from pathlib import Path
 from .scan_once import once_per_scan
 
 
+def always_enabled_ids(root: Path) -> frozenset[str]:
+    """The mod's own id and those of the mods it requires: the game does not start it without them, so a check for one guards nothing."""
+    from ..mod_files import read_mod_info
+
+    info = read_mod_info(root) or {}
+    required = info.get("dependencies")
+    entries = [info, *(required if isinstance(required, list) else [])]
+    return frozenset(entry["id"] for entry in entries if isinstance(entry, dict) and isinstance(entry.get("id"), str))
+
+
 def _dependency_roots(root: Path, provider_roots: list[Path] | None) -> list[Path]:
     """Every folder, in any provider root, that provides one of the mod's declared dependencies, or one of theirs: the game loads them
     all together. All copies count

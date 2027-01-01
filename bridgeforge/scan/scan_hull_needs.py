@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from ..models import ScanResult
 from .scan_dependencies import _dependency_roots
 from .scan_faction_files import dependencies_seen
-from .scan_json import _load_lenient_json_file
+from .scan_json import _listed, _load_lenient_json_file
 from .scan_spec_files import spec_files
 
 HULL_STYLES = "data/config/hull_styles.json"
@@ -72,13 +72,14 @@ def files_named(definition: object) -> list[str]:
 
 
 def engine_style_ids(spec: object) -> list[str]:
-    """The engine style ids a `.ship`'s engine slots, or a `.skin`'s `engineSlotChanges`, name (RC8-52)."""
+    """The engine style ids a `.ship`'s engine slots, or a `.skin`'s `engineSlotChanges`, name (RC8-52). A skin's `style` is the id
+    itself, `CUSTOM` and the enum's names too: that reader knows no enum and no `styleId` (javap of RC10, 2026-12-31)."""
     if not isinstance(spec, dict):
         return []
-    slots = list(spec.get("engineSlots") or []) if isinstance(spec.get("engineSlots"), list) else []
+    slots = _listed(spec, "engineSlots")
     changes = spec.get("engineSlotChanges")
-    slots += list(changes.values()) if isinstance(changes, dict) else []
-    found = set()
+    changed = [slot.get("style") for slot in changes.values() if isinstance(slot, dict)] if isinstance(changes, dict) else []
+    found = {style for style in changed if isinstance(style, str) and style}
     for slot in slots:
         style = slot.get("style") if isinstance(slot, dict) else None
         if not isinstance(style, str) or not style:
@@ -137,6 +138,7 @@ def phase_sprite_gaps(root: Path, others: list[Path], other_indexes: list | None
 
     indexes = [light_index(root), *([light_index(other) for other in others] if other_indexes is None else other_indexes)]
     systems = phase_systems(indexes)
+    roots = [root, *others]
     defined = {ident for index in indexes for ident in index.system}
     gaps = []
     for ident, spec in sorted({**indexes[0].ship, **indexes[0].skin}.items()):
@@ -148,8 +150,24 @@ def phase_sprite_gaps(root: Path, others: list[Path], other_indexes: list | None
                          "reason": f"{why}, so its phase sprites cannot be checked"})
             continue
         for relative, reason in phase_sprite_paths(ident, indexes, systems):
-            if not _held(relative, [root, *others]):
+            if not _held(relative, roots):
                 gaps.append({"finding": "hull-phase-sprite-missing", "file": file, "hull": ident, "path": relative, "reason": reason})
+    return [*gaps, *_gaps_in_other_hulls(roots, indexes, systems)]
+
+
+def _gaps_in_other_hulls(roots: list[Path], indexes: list, systems: dict[str, tuple[str, str]]) -> list[dict]:
+    """The images a phase system of this mod's own asks of the game's and the dependencies' hulls: the game makes them for every
+    phase hull with a PHASE shield, whoever defines it (javap of RC10 `SpecStore`, 2026-12-31)."""
+    from ..phase_sprites import phase_sprite_paths
+
+    own = indexes[0]
+    theirs = sorted({ident for index in indexes[1:] for ident in (*index.ship, *index.skin)} - {*own.ship, *own.skin})
+    gaps = []
+    for system in sorted(set(systems) & set(own.system)):
+        file = own.system[system].relative_to(roots[0]).as_posix()
+        for ident in theirs:
+            gaps += [{"finding": "hull-phase-sprite-missing", "file": file, "hull": ident, "path": relative, "reason": reason}
+                     for relative, reason in phase_sprite_paths(ident, indexes, {system: systems[system]}) if not _held(relative, roots)]
     return gaps
 
 
@@ -218,7 +236,7 @@ def _unread(roots: list[Path]) -> set[str]:
 def scan_hull_needs(root: Path, result: ScanResult, vanilla_core: Path | None, provider_roots: list[Path] | None = None) -> None:
     """The gaps above for the mod's own hulls. A file that does not parse, and a hull whose base or system is defined nowhere, are
     other checks' findings."""
-    if vanilla_core is None or not (own_hull_files(root) or (root / HULL_STYLES).is_file()) or not (Path(vanilla_core) / HULL_STYLES).is_file():
+    if vanilla_core is None or not (own_hull_files(root) or spec_files(root, ".system") or (root / HULL_STYLES).is_file()) or not (Path(vanilla_core) / HULL_STYLES).is_file():
         return
     from ..phase_sprites import light_index
 

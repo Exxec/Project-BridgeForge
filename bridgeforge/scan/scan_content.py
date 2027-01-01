@@ -9,14 +9,16 @@ from dataclasses import dataclass
 from functools import lru_cache
 from bridgeforge.cut_list import first_items
 from ..models import ScanResult
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from .scan_campaign import _declared_spec_ids
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
 from .scan_json import _csv_first_column_ids, _emit_json_tolerance_findings, _json_encoding_finding, _json_trailing_data_finding, _load_lenient_json_file, _parse_json, _repair_missing_commas, _unverified_json_syntax_finding
 from .scan_json_load import emit_comment_load_findings
 from .scan_missions import _is_mission_source
-from .scan_spec_files import specs_in
+from .scan_once import once_per_scan
+from .scan_spec_files import SPEC_FOLDERS, spec_files, specs_in
+from .scan_supertypes import binary_names, types_in
 
 
 def _scan_assets(root: Path, result: ScanResult) -> None:
@@ -68,9 +70,9 @@ def _report_broken_json(root: Path, result: ScanResult, path: Path, text: str, e
 def _scan_spec_files(root: Path, result: ScanResult) -> None:
     """Starsector's other JSON-like files: trailing data (content after the root never loads), comments the game cannot read, and a
     file no parser gets through, which every other check passes over in silence. Their other tolerances are routine and checked
-    elsewhere. A .faction that does not parse is `faction-file-unparsed`; outside data/ the game reads none of them."""
-    for suffix in ("*.faction", "*.ship", "*.skin", "*.variant", "*.wpn", "*.proj", "*.system"):
-        for path in sorted(root.rglob(suffix)):
+    elsewhere. A .faction that does not parse is `faction-file-unparsed`; of the others only those the game reads are judged (RC8-100)."""
+    for suffix in (".faction", *SPEC_FOLDERS):
+        for path in sorted(root.rglob("*.faction")) if suffix == ".faction" else spec_files(root, suffix):
             try:
                 text = path.read_text(encoding="utf-8-sig", errors="replace")
             except OSError:
@@ -79,7 +81,7 @@ def _scan_spec_files(root: Path, result: ScanResult) -> None:
             try:
                 _, tolerances = _parse_json(text)
             except json.JSONDecodeError as exc:
-                if suffix != "*.faction" and path.relative_to(root).parts[0] == "data":
+                if suffix != ".faction":
                     _report_broken_json(root, result, path, text, exc)
                 continue
             if "trailing-data" in tolerances:
@@ -209,11 +211,10 @@ def _scan_wing_roles(root: Path, result: ScanResult) -> None:
         return
     relative = _relative(root, path)
     try:
-        with path.open("r", encoding="utf-8-sig", newline="") as handle:
-            rows = list(csv.DictReader(handle))
-    except (OSError, UnicodeDecodeError, csv.Error):
+        rows = list(csv.DictReader(io.StringIO(_read_as_the_game(path, newline="")[0], newline="")))
+    except (OSError, csv.Error):
         return
-    # RC8's com.fs.starfarer.api.loading.WingRole enum (javap, 2026-09-14): BOMBER, FIGHTER, INTERCEPTOR,
+    # The game compares the text as it is written: `fighter` stops it too (javap of RC10 `loading.D`, Enum.valueOf, 2026-12-31). RC8's com.fs.starfarer.api.loading.WingRole enum (javap, 2026-09-14): BOMBER, FIGHTER, INTERCEPTOR,
     # ASSAULT, SUPPORT. ASSAULT was wrongly treated as removed; Vacuum's ASSAULT wings load live (VAC-R003).
     allowed = {"FIGHTER", "INTERCEPTOR", "BOMBER", "ASSAULT", "SUPPORT"}
     evidence: list[dict[str, str | int]] = []
@@ -221,12 +222,12 @@ def _scan_wing_roles(root: Path, result: ScanResult) -> None:
         wing_id = (row.get("id") or "").strip()
         if not wing_id or wing_id.startswith("#"):
             continue
-        role = (row.get("role") or "").strip().upper()
+        role = (row.get("role") or "").strip()
         evidence.append({"line": index, "id": wing_id, "role": role})
         if not role:
             result.add(id="fighter-wing-role-missing", category="fighters", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="A fighter wing has no role in data/hulls/wing_data.csv. Starsector requires a recognized role before the wing can load; choose the intended fighter, interceptor, bomber, or support behavior and runtime-test the wing.", file=relative, evidence=[f"line:{index}", f"wing:{wing_id}"])
         elif role not in allowed:
-            result.add(id="fighter-wing-role-invalid", category="fighters", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="A fighter wing role is not recognized by the target profile. Use a documented role and verify combat behavior; BridgeForge will not guess the intended tactical role.", file=relative, evidence=[f"line:{index}", f"wing:{wing_id}", f"role:{role}", f"allowed:{','.join(sorted(allowed))}"])
+            result.add(id="fighter-wing-role-invalid", category="fighters", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="A fighter wing role is not recognized by the target profile. Use a documented role and verify combat behavior; BridgeForge will not guess the intended tactical role." + (" The game wants it in capitals." if role.upper() in allowed else ""), file=relative, evidence=[f"line:{index}", f"wing:{wing_id}", f"role:{role}", f"allowed:{','.join(sorted(allowed))}"])
     result.migration_context["fighter_wing_roles"] = evidence
 
 
@@ -234,23 +235,22 @@ def _registered_csv_ids(path: Path) -> set[str] | None:
     if not path.is_file():
         return None
     try:
-        with path.open("r", encoding="utf-8-sig", newline="") as handle:
-            rows = csv.reader(handle)
-            header = next(rows, [])
-            normalized = [cell.strip().lower() for cell in header]
-            if "id" not in normalized:
-                return None
-            id_index = normalized.index("id")
-            registered: set[str] = set()
-            for row in rows:
-                first_value = next((cell.strip() for cell in row if cell.strip()), "")
-                if first_value.startswith("#") or id_index >= len(row):
-                    continue
-                identifier = row[id_index].strip()
-                if identifier:
-                    registered.add(identifier)
-            return registered
-    except (OSError, UnicodeDecodeError, csv.Error):
+        rows = csv.reader(io.StringIO(_read_as_the_game(path, newline="")[0], newline=""))
+        header = next(rows, [])
+        normalized = [cell.strip().lower() for cell in header]
+        if "id" not in normalized:
+            return None
+        id_index = normalized.index("id")
+        registered: set[str] = set()
+        for row in rows:
+            first_value = next((cell.strip() for cell in row if cell.strip()), "")
+            if first_value.startswith("#") or id_index >= len(row):
+                continue
+            identifier = row[id_index].strip()
+            if identifier:
+                registered.add(identifier)
+        return registered
+    except (OSError, csv.Error):
         return None
 
 
@@ -320,8 +320,16 @@ def _scan_content_graph(root: Path, result: ScanResult) -> None:
     }
 
 
+def _in_its_own_file(name: str, file: str) -> bool:
+    """The source file carries the name of the class, or of the class around it: the only file the game looks in for it."""
+    return name.rpartition(".")[2].split("$", 1)[0] == PurePosixPath(file).stem
+
+
+@once_per_scan
 def _source_class_index(root: Path) -> dict[str, str]:
-    """{class: its source}. When a class has two, the one under data/ is given, since the game compiles that one."""
+    """{class: its source}, for every class a file declares, a nested one as `Outer$Inner` (the name data and the JVM use). When a
+    class has two, the one under data/ is given, since the game compiles that one, and there the one in the file of its name
+    (FuzzyPack declares weaponbuff in weaponbuff.java and in small.java)."""
     names: dict[str, str] = {}
     for path in sorted(root.rglob("*.java")):
         if "disabled_files" in path.relative_to(root).parts:
@@ -330,13 +338,11 @@ def _source_class_index(root: Path) -> dict[str, str]:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        package = re.search(r"^\s*package\s+([\w.]+)\s*;", text, re.M)
-        # Comments blanked: "// Only class allowed to import ..." came before Flu-X NexCompat's declaration.
-        declared = re.search(r"\b(?:public\s+)?(?:class|interface|enum)\s+(\w+)", _blank_java_comments(text, strings=True))
-        if package and declared:
-            name = f"{package.group(1)}.{declared.group(1)}"
-            if not names.get(name, "").startswith("data/"):
-                names[name] = _relative(root, path)
+        for name in binary_names(types_in(text)):
+            file = _relative(root, path)
+            rank = (file.startswith("data/"), _in_its_own_file(name, file))
+            if name not in names or rank > (names[name].startswith("data/"), _in_its_own_file(name, names[name])):
+                names[name] = file
     return names
 
 

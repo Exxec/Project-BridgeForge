@@ -224,9 +224,12 @@ def _lookup_null_guarded(text: str, method: str, name: str, position: int | None
 
     A local variable's check counts only in its own method, and, with `position` (the lookup asked about), only for a lookup
     in that method: a check of another method's variable of the same name is not this one's (review 106.3 area 3,
-    2026-12-28). A field's check counts anywhere in the file."""
+    2026-12-28), nor is one of the lookup itself in another method, unless
+    that method hands the answer on (`return s.getStarSystem("x") != null`). A field's check counts anywhere in the file."""
     call = re.escape(method) + r'\s*\(\s*"' + re.escape(name) + r'"\s*\)'
-    if re.search(call + r"\s*[!=]=\s*null|null\s*[!=]=\s*[^;]*" + call, text):
+    here = (0, len(text)) if position is None else _enclosing_method_span(text, position, _ANY_METHOD_SIGNATURE_PATTERN)
+    inline = rf"(?:{call}\s*[!=]=\s*null|null\s*[!=]=\s*[^;]*{call})"
+    if re.search(inline, text[slice(*here)]) or re.search(r"\breturn\b[^;{}]*" + inline, text):
         return True
     for match in re.finditer(r"\b([A-Za-z_$][\w$]*)\s*=\s*[^;=]*" + call, text):
         variable = re.escape(match.group(1))

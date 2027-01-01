@@ -23,6 +23,22 @@ def specs_in(folder: Path, suffix: str) -> list[Path]:
     return sorted(found)
 
 
+def weapon_files(root: Path) -> list[Path]:
+    """The .wpn files whose content counts: of two with one `id`, the game keeps the first it reads and passes the other over
+    (RC8-119), whatever that one names."""
+    from .scan_json import _load_lenient_json_file
+
+    kept, ids = [], set()
+    for path in spec_files(root, ".wpn"):
+        spec = _load_lenient_json_file(path)
+        ident = spec.get("id") if isinstance(spec, dict) else None
+        if isinstance(ident, str) and ident in ids:
+            continue
+        ids.add(ident)
+        kept.append(path)
+    return kept
+
+
 def spec_files(root: Path, suffix: str) -> list[Path]:
     """The files of this kind the game reads from one mod, or from its own folder."""
     return [path for folder in SPEC_FOLDERS[suffix] for path in specs_in(Path(root) / folder, suffix)]

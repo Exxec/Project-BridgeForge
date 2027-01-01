@@ -73,7 +73,7 @@ def _hints(value: object) -> set[str]:
 def hull_facts(ident: str, indexes: list, _depth: int = 0) -> dict | None:
     """The effective sprite, ship system, defense id, shield type and hints of hull `ident`. A skin takes its base hull's
     facts and its own `spriteName`, `systemId`, `addHints` and `removeHints`. None when no index defines the hull."""
-    from bridgeforge.scan.scanner import _load_lenient_json_file
+    from bridgeforge.scan.scan_json import _listed, _load_lenient_json_file
 
     for index in indexes:
         if ident in index.ship:
@@ -91,8 +91,8 @@ def hull_facts(ident: str, indexes: list, _depth: int = 0) -> dict | None:
             if base is None:
                 return None
             # The game's skin loader removes hints, then adds them (review of slice 21, javap of ShipHullSpecLoader).
-            hints = (base["hints"] - _hints(" ".join(map(str, spec.get("removeHints") or [])))) | _hints(
-                " ".join(map(str, spec.get("addHints") or [])))
+            hints = (base["hints"] - _hints(" ".join(map(str, _listed(spec, "removeHints"))))) | _hints(
+                " ".join(map(str, _listed(spec, "addHints"))))
             sprite = spec.get("spriteName")
             system = spec.get("systemId")
             return {**base, "sprite": sprite if isinstance(sprite, str) and sprite else base["sprite"],

@@ -21,9 +21,10 @@ _MEMORY_VAR_SET = re.compile(r"\b(\w+)\s*\.\s*set\s*\(")
 _REGISTER = re.compile(r"\.\s*(addListener|addScript|addEveryFrameScript)\s*\(")
 # `fleet.addScript(new Coward(fleet))`: the script is saved inside the very fleet it keeps, as the game's own
 # `fleet.addScript(new DisposableAggroAssignmentAI(fleet, ...))` does, so it ties nothing to the save that was not there.
-_OWN_FLEET_SCRIPT = re.compile(r"^\s*(\w+)\s*\.\s*addScript\s*\(\s*new\s+(\w+)\s*\(\s*\1\s*[,)]")
+_OWN_FLEET_SCRIPT = re.compile(r"^\s*(\w+)\s*\.\s*addScript\s*\(\s*new\s+(?:\w+\s*\.\s*)*(\w+)\s*\(\s*\1\s*[,)]")
 _ON_OWN_FLEET = "registered with addScript on the fleet it keeps"
-_NEW = re.compile(r"\bnew\s+(\w+)\s*(?:<[^>]*>)?\s*\(")
+# `new Outer.Inner(...)` names the class Inner.
+_NEW = re.compile(r"\bnew\s+(?:\w+\s*\.\s*)*(\w+)\s*(?:<[^>]*>)?\s*\(")
 _DECL = re.compile(r"\b([A-Z]\w*)(?:<[^<>;=()]*>)?\s+(\w+)\s*(?:=|;|,|\))")
 _CLASS = re.compile(r"\b(?:class|interface)\s+(\w+)")
 _MODIFIERS = {"public", "protected", "private", "static", "final", "transient", "volatile"}

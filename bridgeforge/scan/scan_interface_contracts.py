@@ -42,29 +42,43 @@ def _lacking(one: SourceType, name: str, method: re.Pattern, base: str | None, t
     return _left_without(one, name, method, base, types) if one.abstract else [one.name]
 
 
+_ANONYMOUS = re.compile(r"\bnew\s+[\w.]+\s*\(\s*\)\s*\{")
+
+
+def _anonymous_without(blank: str, interface: str, method: re.Pattern) -> int:
+    """How many `new Interface() { ... }` bodies of the source lack the method."""
+    bodies = (match.end() - 1 for match in re.finditer(rf"\bnew\s+(?:[\w.]+\.)?{interface}\s*\(\s*\)\s*\{{", blank))
+    return sum(1 for opening in bodies if not method.search(blank, opening, _closing_brace(blank, opening) + 1 or len(blank)))
+
+
 def _scan_interface_contracts(root: Path, text: str, relative: str, result: ScanResult) -> None:
     """The three contract findings of one source. A commented-out method is not there, an interface may stand anywhere in the
     `implements` list, and an abstract class may leave a method to its subclasses, if they have it (RC8-67; review 106.3 area 3,
     2026-12-28)."""
-    if not re.search(r"\bimplements\b|\bCustomUIPanelPlugin\b", text):
+    if not re.search(r"\bimplements\b|\bCustomUIPanelPlugin\b", text) and not _ANONYMOUS.search(text):
         return
     blank = _blank_java_comments(text, strings=True)
     declared = types_in(text)
     for contract_id, contract in TARGET_INTERFACE_CONTRACTS.items():
-        if not contract["implements"].search(blank) or contract["method"].search(blank):
+        interface, method = contract.get("interface", contract_id), contract["method"]
+        anonymous = _anonymous_without(blank, interface, method)
+        named = contract["implements"].search(blank) is not None
+        if not named and not anonymous:
             continue
-        interface = contract.get("interface", contract_id)
-        implementers = [one for one in declared if interface in one.interfaces]
+        # Each class by its own body: one with the method says nothing of another in the same file (106.3, 2026-12-31).
+        implementers = [one for one in declared if interface in one.interfaces and not method.search(own_members(one))]
+        if method.search(blank) and not implementers and not anonymous:
+            continue
         # A class extending RC8's base class inherits the method (javap 2026-10-05: BaseHullMod has
         # showInRefitScreenModPickerFor/isSModEffectAPenalty, BaseShipSystemScript all six overrides).
         # Grytpype & Moriarty's hull mods "extends BaseHullMod implements HullModEffect" were flagged.
         base = _INTERFACE_BASE_CLASSES.get(interface)
-        if not implementers and base and re.search(r"\bextends\s+(?:[\w.]+\.)?" + base + r"\b", blank):
+        if not implementers and not anonymous and base and re.search(r"\bextends\s+(?:[\w.]+\.)?" + base + r"\b", blank):
             continue
         types = source_types(root) if implementers else {}
         old_name = contract_id.partition(".")[2]
-        lacking = [name for one in implementers for name in _lacking(one, old_name, contract["method"], base, types)]
-        if implementers and not lacking:
+        lacking = [name for one in implementers for name in _lacking(one, old_name, method, base, types)]
+        if implementers and not lacking and not anonymous:
             continue
         inheriting = sorted(set(lacking) - {one.name for one in implementers})
         result.add(
@@ -75,7 +89,7 @@ def _scan_interface_contracts(root: Path, text: str, relative: str, result: Scan
             confidence="DETERMINISTIC",
             explanation=f"This source implements Starsector's {interface} but lacks the 0.98a-required {contract['signature']}. It will fail Janino/Javac loading before the mod can start. {contract['suggestion']}",
             file=relative,
-            evidence=[interface, contract["signature"], *first_items([f"subclass:{name}" for name in inheriting], 5)],
+            evidence=[interface, contract["signature"], *first_items([f"subclass:{name}" for name in inheriting], 5), *([f"anonymous:{anonymous}"] if anonymous else [])],
         )
     panels = custom_ui_blocks_without_callback(root, blank)
     if panels:
@@ -90,7 +104,7 @@ def _scan_interface_contracts(root: Path, text: str, relative: str, result: Scan
             file=relative,
             evidence=[f"{len(panels)} plugin block(s) missing buttonPressed(Object)", *[f"superclass-not-seen:{name}" for name in unseen]],
         )
-    if CUSTOM_DIALOG_DELEGATE_PATTERN.search(blank) and re.search(r"\bcreateCustomDialog\s*\(\s*CustomPanelAPI\s+\w+\s*\)", blank):
+    if CUSTOM_DIALOG_DELEGATE_PATTERN.search(blank) and re.search(r"\bcreateCustomDialog\s*\(\s*(?:final\s+)?(?:[\w.]+\.)?CustomPanelAPI\s+\w+\s*\)", blank):
         result.add(
             id="legacy-custom-dialog-delegate-signature",
             category="source-api",

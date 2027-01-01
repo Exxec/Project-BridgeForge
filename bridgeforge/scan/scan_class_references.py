@@ -1,7 +1,7 @@
 """Classes named in mod data that the game cannot find when it loads that data (moved out of scan_references, ROADMAP-3 106.3, E6)."""
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -9,12 +9,12 @@ from ..game_csv import game_rows
 from ..models import ScanResult
 from .scan_classfile import _dependency_jar_class_names, game_loaded_jars, iter_class_files_in_jars
 from .scan_common import _relative
-from .scan_content import _source_class_index
+from .scan_content import _in_its_own_file, _source_class_index
 from .scan_dependencies import _dependency_roots
 from .scan_faction_files import dependencies_seen
 from .scan_jarchecks import _vanilla_api_jar_class_info, _vanilla_loose_script_fqns
 from .scan_json import _load_lenient_json_file
-from .scan_spec_files import spec_files
+from .scan_spec_files import spec_files, weapon_files
 
 _EXTERNAL_DEPENDENCY_PREFIXES = ("org.lazywizard", "org.magiclib", "org.dark", "lunalib", "exerelin")
 # (file, field): the tables and lists whose classes the game loads while it starts (RC8-94), or for weapons as they are read.
@@ -27,7 +27,10 @@ CLASS_KEYS = ((_ENTITIES, "pluginClass"), ("data/config/battle_objectives.json",
               ("data/campaign/terrain.json", "plugin"), ("data/campaign/events.json", "script"))
 # The fields of a .system, and of a .wpn or .proj, whose classes this check judges; vendor_closure.py follows the same ones.
 SYSTEM_CLASS_FIELDS = ("statsScript", "aiScript")
-SPEC_CLASS_FIELDS = ("onHitEffect", "everyFrameEffect", "onFireEffect")
+# beamEffect and, in a .proj's behaviorSpec, onExplosionEffect go to the same class loader as everyFrameEffect (javap of RC10
+# `WeaponSpecLoader` and the behaviorSpec reader, 2026-12-31; RC8-94).
+SPEC_CLASS_FIELDS = ("onHitEffect", "everyFrameEffect", "onFireEffect", "beamEffect")
+BEHAVIOR_CLASS_FIELDS = ("onExplosionEffect",)
 Reference = tuple[str, str, str]  # file, field, class
 
 
@@ -73,10 +76,12 @@ def _table_references(root: Path) -> list[Reference]:
 def _spec_references(root: Path) -> list[Reference]:
     references: list[Reference] = []
     groups = ((spec_files(root, ".system"), SYSTEM_CLASS_FIELDS),
-              *((spec_files(root, suffix), SPEC_CLASS_FIELDS) for suffix in (".wpn", ".proj")))
+              (weapon_files(root), SPEC_CLASS_FIELDS), (spec_files(root, ".proj"), SPEC_CLASS_FIELDS))
     for paths, fields in groups:
         for path in paths:
-            references += [(_relative(root, path), field, value) for field, value in _named(_load_lenient_json_file(path), fields)]
+            spec = _load_lenient_json_file(path)
+            behavior = _named(spec.get("behaviorSpec"), BEHAVIOR_CLASS_FIELDS) if isinstance(spec, dict) else ()
+            references += [(_relative(root, path), field, value) for field, value in (*_named(spec, fields), *behavior)]
     # .skill files name their effect classes under effectGroups[].effects[].script (Ironclads' ordnance_expert.skill named
     # data.characters.skills.scripts.OrdnanceExpertEffect1, a 0.7.2 vanilla loose script RC8 no longer has: Fatal
     # 'Error loading [...]' at startup, GRP10L-20261005).
@@ -142,11 +147,11 @@ def _entities_never_loaded(root: Path, vanilla_core: Path | None, provider_roots
 
 
 def _loadable_sources(root: Path, sources: dict[str, str]) -> set[str]:
-    """The source classes the game compiles by itself: those at the path their package names. A source under src/ is for the build
-    alone."""
+    """The source classes the game compiles by itself: those at the path their package names, in the file of their outermost class
+    (RC10's Janino finds `Foo` and `Foo$Bar` in Foo.java, not a second class beside them). A source under src/ is for the build alone."""
     from ..system_reachability import loadable_source
 
-    return {name for name, file in sources.items() if loadable_source(root, root / file)}
+    return {name for name, file in sources.items() if _in_its_own_file(name, file) and loadable_source(root, root / file)}
 
 
 def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]:
@@ -168,7 +173,7 @@ def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]
         waiting += _dependency_roots(provider, provider_roots)
         names |= {member.removesuffix(".class").replace("/", ".") for _jar, member, _data in iter_class_files_in_jars(game_loaded_jars(provider))}
         names |= {name for name, file in _source_class_index(provider).items()
-                  if file.startswith("data/") and loadable_source(provider, provider / file)}  # what the game can find by name
+                  if file.startswith("data/") and _in_its_own_file(name, file) and loadable_source(provider, provider / file)}  # what the game can find by name
     return names
 
 
@@ -195,6 +200,7 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
         found |= set(_vanilla_api_jar_class_info(vanilla_core)) | set(_vanilla_loose_script_fqns(vanilla_core))
     beyond: set[str] | None = None  # read only when a class is still missing
     reported = set((result.migration_context.get("configured_class_integrity") or {}).get("source_only") or [])
+    unread = result.migration_context.get("jars_not_opened") or []
     unloaded = _entities_never_loaded(root, vanilla_core, provider_roots)
     for reference in game_class_references(root):
         class_name = reference[2]
@@ -217,12 +223,21 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
         if _is_external_dependency_class(class_name) and not _library_was_read(class_name, beyond or set()):
             _report_unverified(result, reference, "external")
             continue
+        if unread and class_name not in sources:
+            _report_unverified(result, reference, "jar", unread)
+            continue
         _report_missing(result, reference, sources.get(class_name), vanilla_core is not None, _is_external_dependency_class(class_name))
 
 
-def _report_unverified(result: ScanResult, reference: Reference, why: str) -> None:
+def _report_unverified(result: ScanResult, reference: Reference, why: str, jars: Sequence[str] = ()) -> None:
     file, field, class_name = reference
     external = why == "external"
+    if why == "jar":
+        result.add(
+            id="data-class-reference-missing", category="content", severity="low", classification="UNKNOWN", confidence="LOW",
+            explanation="This class was found nowhere, but a jar of this mod could not be opened (`unreadable-jar`) and may hold it.",
+            file=file, evidence=[f"field:{field}", f"class:{class_name}", *(f"jar-not-opened:{jar}" for jar in jars)])
+        return
     result.add(
         id="data-class-reference-missing", category="content", severity="low", classification="UNKNOWN", confidence="LOW",
         explanation=("This class reference matches a known third-party library/mod API package (LazyLib, MagicLib, org.dark, LunaLib, Nexerelin). "

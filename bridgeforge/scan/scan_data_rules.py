@@ -10,6 +10,7 @@ from pathlib import Path
 from .scan_common import _relative
 from .scan_faction_files import _loaded_faction_paths, dependencies_seen
 from .scan_json import _csv_header, _load_lenient_json_file, _parse_json
+from .scan_spec_files import SPEC_FOLDERS, spec_files
 
 
 # Banner forms only. A bare, case-insensitive "broken" also matched the real mod name "Broken Star"
@@ -346,9 +347,12 @@ def _scan_json_duplicate_key(root: Path, result: ScanResult, vanilla_core: Path 
     dependencies = [Path(folder) for folder in result.migration_context.get("dependency_roots") or []]
     loaded_factions = _loaded_faction_paths(root, vanilla_core, dependencies)
     all_seen = dependencies_seen(root, dependencies)
+    read = {path for suffix in SPEC_FOLDERS for path in spec_files(root, suffix)}
     for path in sorted(root.rglob("*")):
         if path.suffix.lower() not in _DUPLICATE_KEY_SUFFIXES or not path.is_file():
             continue
+        if path.suffix.lower() in SPEC_FOLDERS and path not in read:
+            continue  # a spare the game never opens (RC8-100)
         listed = (path.suffix.lower() != ".faction" or loaded_factions is None
                   or path.relative_to(root).as_posix().lower() in loaded_factions)
         if not listed and all_seen:
