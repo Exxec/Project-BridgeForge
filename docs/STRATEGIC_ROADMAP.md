@@ -18,7 +18,7 @@ Proposed 2026-10-17 for owner review. Read [VISION.md](VISION.md) for the destin
 This document sets direction over approximately 12-24 months; it does not allocate dates or imply approved staffing.
 S1-S4 are substantial product releases, not proposed Semantic Versioning numbers or calendar quarters.
 
-Factual status 2026-10-18 (no change of direction): S1-S4 themselves are not implemented. The item 75 contracts this document
+Factual status 2026-10-18 (no change of direction): S1-S4 themselves were not implemented then; S1 has since been accepted (above). The item 75 contracts this document
 reuses (R1 run manifests, R2 scan registry, R5 `revise`, R6, R8) and DOC-001 were implemented offline that day with live gates
 pending; see [ROADMAP_STATUS](ROADMAP_STATUS.md).
 
@@ -278,4 +278,5 @@ as enabling work, with a bounded budget chosen from real capacity, not another c
 
 Human approval is required for release/cohort scope, support commitments, semantic deviations, save-changing repairs,
 license/distribution decisions, target expansion and any changed autonomy policy. This proposal starts no implementation.
-The next substantial objective is specified in [NEXT_MILESTONE.md](NEXT_MILESTONE.md).
+Its first objective, S1, is specified in [NEXT_MILESTONE.md](NEXT_MILESTONE.md) and done; the
+[roadmap board](ROADMAP_BOARD.md) lists the open work.

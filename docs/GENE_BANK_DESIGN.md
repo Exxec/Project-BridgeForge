@@ -35,13 +35,13 @@ and `gene bank rebuild` must give the same root hash from those sources on any m
    rewritten on every put, so it carries the describer that last produced it.
 3. **Core build.** The closure depends on what the core defines, so one mod described against two cores gives two
    identities. Each record names the core it was described against, by the build that core reports (`target show`), and
-   the bank indexes by it. The first slices use the target core (0.98.5a-RC7).
+   the bank indexes by it. The first slices use 0.98.5a-RC7, the target core then.
 4. **Current and history.** `entries.json` holds, for each line of `sources.json`, the records its last put produced. A
    record no line holds any more is history: it stays in the bank and is verified, but it is outside the ROOT. A re-described
    gene whose manifest changed therefore never overwrites the old record, and a source changed and changed back makes its
    first record current again (review 2026-11-23).
 
-## Store layout (under `data_root()/Genes/`, gitignored like `Done/`)
+## Store layout (under `data_root()/Genes/` for RC7 and `Genes-0.98.5a-RC10/` for RC10, gitignored like `Done/`)
 
 ```
 Genes/
@@ -129,8 +129,8 @@ through `zipsafe`.
        since the plan is an error. The report counts distinct manifests and distinct identities: a manifest carries the
        mod's version, so two releases of one feature are two manifests but one identity.
      - **One bank holds one build** (`checked_build`). A line stored under a wrong build could never be rebuilt, and no
-       command removes a line (review of slice 2b). Re-banking on a new build (0.98.5a-RC9, ROADMAP-3 98.6) is a second
-       bank, or rebuild learning one core per build.
+       command removes a line (review of slice 2b). A new build gets a second bank in its own folder
+       (ROADMAP-3 98.6: RC10, done 2026-12-23).
      - A rebuild that turns a stored source into a refusal lists it as newly refused, and the CLI exits 1.
    - **Test1 becomes the bank's home.** `Done/` lives there, so once it holds a `Done/` source, a rebuild on White_Legion
      refuses the missing source, as it should. Slice 2's rebuild check is in place against an empty folder, both on

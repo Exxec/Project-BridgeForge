@@ -15,7 +15,7 @@ writes that marker, only into an isolated rig whose `starsector-core` is a junct
 
 - `mod_info.json` — id `bridgeforge_probe`, `gameVersion` `0.98a-RC8`, no dependencies.
 - `src/com/bridgeforge/probe/*.java` — the compiled mod: `BfProbeModPlugin` (entry point),
-  `RigGate`, `ProbeFiles`, `ProbeLog`, `ProbeConfig`, `CampaignProbeScript`, `BfProbeCombatPlugin`.
+  `RigGate`, `ProbeFiles`, `ProbeLog`, `ProbeConfig`, `CampaignProbeScript`, `BfProbeCombatPlugin` and others.
 - `jars/bridgeforge-probe.jar` — built output (regenerate with the build command below; not
   committed by hand-edit).
 - `data/missions/bfprobe_combat/` — the combat probe mission: `descriptor.json` plus a **loose**
@@ -38,7 +38,7 @@ writes that marker, only into an isolated rig whose `starsector-core` is a junct
     --install-release
 ```
 
-This (`bridgeforge/probe_mod_build.py`):
+This (`bridgeforge/probe/probe_mod_build.py`):
 
 1. Compiles `probe-mod/src/**/*.java` with `javac --release 17` against `starfarer.api.jar` plus
    the sibling jars whose types the public API surface reaches into (`json.jar` for `org.json.*`,
@@ -108,10 +108,10 @@ main `README.md` / `docs/REVIVAL_ASSURANCE_PLAN.md` for the full command).
 
 No `java.lang.reflect.*`, `java.io.File*`, or `java.nio.file.*` symbol is referenced anywhere in
 the compiled jar — verified mechanically in `tests/test_probe_mod_build.py` by reusing
-`bridgeforge/jar_audit.py`'s own class-file constant-pool parser (the same one `jar-audit`
-already trusts) against the built jar's 13 classes.
+`bridgeforge/bytecode/jar_audit.py`'s own class-file constant-pool parser (the same one `jar-audit`
+already trusts) against the built jar's classes.
 
-## Save round-trip: spike result (MANUAL, stays T3)
+## Save round-trip: first spike result (superseded by the next section)
 
 Checked whether any public API method or a Console Commands command could trigger a save or a
 load programmatically:
@@ -125,10 +125,8 @@ load programmatically:
   `*Save*`/`*Load*`-named class in the jar is `ConsoleFont$FontLoader`, a font resource loader
   unrelated to campaign saves.
 
-**Conclusion: save/load is UI-driven only** (the Save/Load screens), with no public or
-Console-Commands-scripted trigger found. Per the plan, this stays `MANUAL`/T3: a human still
-clicks Save and Load once per revived mod. Nothing about this blocks P3's campaign/combat probes,
-which never need a save round-trip themselves.
+**Conclusion then: save/load is UI-driven only** (the Save/Load screens). That was wrong for saving:
+`CampaignUIAPI.cmdSave()` saves (RC8-30), and the harness clicks Continue to load. The next section uses both.
 
 ## Save-and-reload fingerprint (opt-in, ROADMAP 75 R6)
 
@@ -156,28 +154,27 @@ attributed only through the config's own factions, patched factions and `mod_sys
 of an arbitrary market or fleet.
 
 Harness: `probe-group live <ID> --save-reload` plays the normal live run (the drive also waits for the `fingerprint|save` line), then starts the
-game a second time under manifest `<ID>-reload`, clicks Continue (RC8-29) and waits for the compare line (`bridgeforge/save_reload_run.py`).
+game a second time under manifest `<ID>-reload`, clicks Continue (RC8-29) and waits for the compare line (`bridgeforge/save/save_reload_run.py`).
 Manual fallback if the click path fails: start the rig game yourself, press Continue (or Load Game and pick the newest save), then run
 `run-manifest check` on that log; `milestones.reload_after_save` is read from the log, never set by hand. The campaign is paused after a
 load (RC8-28), which does not matter here: the compare runs in `onGameLoad`, before any tick.
 
-## Salvor profile (ROADMAP-3 item 78.5, not yet bumped)
+## Salvor profile (ROADMAP-3 item 78.5)
 
 `SalvorProfile` folds Salvor's rig probe (`tools/java/salvor_rig_probe`) into this mod. Selection: the mod folder holds
 `data/config/bf_probe_profile.json` = `{"profile":"salvor"}` (read with `SettingsAPI.loadJSON(path, "bridgeforge_probe")`; no file APIs,
 no common file). Only Salvor's `rig-build-probe --bridgeforge DIR` writes it; BridgeForge's builds and `releases/` never do
-(`bridgeforge/probe_salvor_profile.py`). When selected, `BfProbeModPlugin` skips every BridgeForge check (campaign probe, perf, scenario,
+(`bridgeforge/probe/probe_salvor_profile.py`). When selected, `BfProbeModPlugin` skips every BridgeForge check (campaign probe, perf, scenario,
 fingerprint, rig gate: the marker is the gate), and only this runs: on load it logs `salvor-rig|INFO|load|newGame=<b>|ts=<ts>`, a
 `DayCountScript` (shared with `SaveReloadStage`) waits `-Dsalvor.rig.days=N` (default 3) in-game days, then logs `salvor-rig|INFO|days|N` and,
 with `-Dsalvor.rig.mode=save`, `save|requested` plus `cmdSave()` (RC8-30), else `session|complete` (reload, the default); `afterGameSave`
 logs `save|done|ts=<ts>`. Verified at compile time against RC8 `starfarer.api.jar`: `SettingsAPI.loadJSON(String,String)`,
-`BaseModPlugin.afterGameSave`, `CampaignUIAPI.cmdSave`, `Clock.getElapsedDaysSince/getTimestamp`. Needs a live run.
+`BaseModPlugin.afterGameSave`, `CampaignUIAPI.cmdSave`, `Clock.getElapsedDaysSince/getTimestamp`. First run with all four stages observed: Salvor run 5ab0895d on 0.98.5a-RC10, 2027-01-01 (launch, load, save, reload).
 
-## What still needs a live rig run
+## Live runs
 
-Everything above compiles and self-checks outside the game (`javac`, deterministic jar packing,
-sandbox-clean bytecode scan, `probe-config` writing into a junctioned fixture rig). None of it has
-run inside Starsector yet. See the main repo's final report for the exact command sequence.
+The probe runs in every `probe-group live` run on the rig; 0.3.20 played on 0.98.5a-RC10 on 2026-12-29. Where a
+section above or below says that something has not run in the game, only that part has not.
 
 ## Raid scenario mod (`raid-mod/bf_raid`, ROADMAP item 73 G6)
 

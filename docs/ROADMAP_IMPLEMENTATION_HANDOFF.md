@@ -14,7 +14,7 @@ New names in the contracts that are listed as implemented here now exist in the 
 | R7 status reconciliation | Initial table in `ROADMAP_STATUS.md`; the per-sub-item audit of item 70 is still open | `ROADMAP_STATUS.md` |
 | R8 restore exercise | Implemented offline. `snapshot-restore-check`; best verdict RESTORED_OFFLINE | `tests/test_snapshot_restore.py` |
 
-Live acceptance of each row is the numbered list in `LOCAL_HANDOFF.md` section 0b; none of it has been run.
+Live acceptance of each row is the numbered list in `LOCAL_HANDOFF.md` section 0b; each item there says whether it has been run.
 Owner: "ok add/modify roadmap with these recommendations and if possible a plan on how to implement for other agent."
 This authorizes roadmap/specification changes. It does not approve publishing, archiving untested revisions,
 changing gameplay, editing real saves or widening the existing unattended-action policy.

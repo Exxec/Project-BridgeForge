@@ -35,158 +35,41 @@ Cloud sessions have no Starsector install, no test rig, no Windows, and no acces
 local session can pick it up. Each entry says what to run, what "done" looks like, and which
 roadmap item it closes. Delete an entry once it is done (the roadmap keeps the history).
 
-## Test1: `src-to-jar` for the RC10 queue's `jar-source-not-rebuilt` mods (2026-12-19)
+## Current entry point: the 0.98.5a-RC10 target (2026-12-17)
 
-Owner 2026-12-19: "Yes to all i will open a second copy on white legion to run." Decision 5 of the RC10 queue revive
-(`bridgeforge-state/revive-rc10-20261219/SUMMARY.md` on Test1): 17 queue mods ship source newer than their jar
-(`jar-source-not-rebuilt`). For the 13 below, `src-to-jar`'s proof needs the core of the build each mod declares, which Test1
-lacked. (The other four, Exigency-0.8, ICE, Vacuum and Void-Tec, are not part of this entry.)
-
-**White_Legion step: done 2026-12-19.** The core jars (no art or data) are on Test1 in
-`bridgeforge-state\reference-cores\<build>\starsector-core\` (gitignored; never commit Fractal Softworks files): 0.7.2a
-(reports 0.7.2a-RC3), 0.8.1a (0.8.1a-RC8), 0.95.1a (0.95.1a-RC6). SHA-256 matched on both sides. The folder's `README.md`
-has the hashes and the dry-run table. **White_Legion has no 0.95a core**: every drive and Downloads were searched. Its
-installs are 0.6.2a, 0.7.2a, 0.8.1a, 0.9a, 0.9.1a, 0.95.1a, 0.98.5a-RC9 and 1.0.0rc1. 0.95.1a is not 0.95a
-(`reference_core_for_game_version`).
-
-**Command form.** The proof compiles against `--reference-core`; `--vanilla-core` is the target. It proves against the jar
-in `original/` by default (92.33). Set TMP/TEMP/TMPDIR away from the locked `%TEMP%\bridgeforge-helpers-exxec\` (100.17).
-`--lib` takes the declared libraries' jars (LazyLib, MagicLib, GraphicsLib, Nexerelin from `_rig-0985a\mods`):
-
-    bridgeforge src-to-jar "In operation/<M>" --jar <jar> --vanilla-core C:\Games\Starsector-0.98.5a-RC10\starsector-core
-      --reference-core bridgeforge-state\reference-cores\<build>\starsector-core --source-root <src> --lib <jar> ...
-
-**Dry runs, 2026-12-19** (from White_Legion over SSH, never `--apply`; with 100.24's proof, which compares code rather than
-the compiler's constant-pool layout; before it, all 13 that ran were refused):
-
-| Declared build | Mod (jar, source root) | Dry run | What next |
-|---|---|---|---|
-| 0.8.1a | Tore-Up-Plenty (`jars/tup.jar`, `src`) | PASS, 5 sources | `--apply` |
-| 0.95.1a | Gensoukyou-Daze (`jars/Gensoukyou_Daze.jar`, `src`) | PASS, 1 source | `--apply` |
-| 0.95.1a | Neutrino-Corporation-Nostalgia-Edition (`jars/NeutrinoJAR.jar`, `src`) | PASS, 6 sources | `--apply` |
-| 0.95.1a | Polaris-Prime (`jars/Polaris_Prime.jar`, `src`) | PASS, 2 sources | `--apply` |
-| 0.95.1a | Arkships (`jars/Arkships.jar`, `jars/src`) | REFUSED: 4 of 7 classes differ in code (branch sense, StringBuilder order) | owner: another compiler or changed source |
-| 0.95.1a | Tritachyon (`jars/TT+.jar`, `src`) | REFUSED: `YunruTTP_Nuwa` really differs (545 vs 331 lines, negated coordinates) | source newer than the jar; owner |
-| 0.7.2a | AI-War (`jars/AIWarSS.jar`, `jars/src`) | REFUSED: src imports `data.scripts.hullmods`, in neither src nor jar | src is not the jar's source; owner |
-| 0.95.1a | Traverser-Design-Bureau (`jars/TraverserDesignBureau.jar`, `jars/src`) | REFUSED: needs `kentington.capturecrew` | a Capture Crew jar for `--lib`, then re-run |
-| 0.95a | KIND-STRANGER-Artefact, -Disassemble-Reassemble, -Tiandong-Heavy-Industries, Orbital-Manipulation-and-Maintenance (`jar/FreitagCorporation.jar`), Tyrador-Safeguard-Coalition | not run: no 0.95a core | a 0.95a core, or the owner rules |
-
-**Then on Test1**, once 100.24 is merged and pulled: `--apply` the four PASS mods, then `revive ... --vanilla-core @target
---apply --draft-report`, and a `+bf` bump (or `mod-changelog add` for a mod already bumped since its last archive).
-
-**Done when:** each of the 13 is either rebuilt with a passing proof or reported with its reason; the reference cores stay
-in `bridgeforge-state/reference-cores/` for later proofs.
-
-## Current entry point: the 0.98.5a-RC9 target (2026-11-25)
-
-Revivals target 0.98.5a-RC9, the 0.98.5a hotfix (owner 2026-11-25; CLAUDE.md "Target", ROADMAP-3 item 98).
-- **White_Legion:** RC9 replaced RC7 in `Starsector985a`; its registry names RC9 as the target.
-- **Test1:** RC9 is at `C:\Games\Starsector-0.98.5a-RC9`, beside RC7, which stays for the comparison and the gene bank.
-  `_rig-0985a` links to RC9 (98.5, 2026-11-25); `_rig-genes` stays on RC7 for the gene bank (98.6).
-- **What is open:** the catalogue found 346 of 350 archives CLEAN. Four archives call renamed obfuscated internals (98.4).
-  Neutrino Corporation and Station Augments are ported (+bf.3). Wide Horizons needs no port: its author
-  released 1.5.1b for RC9, taken in on Test1, and the owner decides how to keep it. The author of United Aurora Federation
-  released 0.8.4c1 for RC9; it is not taken in, and whether to take it is also the owner's choice. 94.G3 slice 2 is done on
-  RC7; the RC9 re-bank is 98.6.
-- **Live runs: paused** (owner 2026-11-26, about 20:05: "Pause live testing temporarily"). When they resume: about 10
-  minutes without input on Test1's desktop before each run (owner, about 18:15: "Wait until Test1 is idle"), with the
-  per-second input recorder alongside (98.13). Queued: Neutrino's fresh run, then its archive (owner: yes); Station
-  Augments' save-reload re-run.
-- **The rig, updated 2026-11-26** (owner: "Match my RC8 install"): Fast Rendering 1.0.3, Prepatcher 0.18.9, LunaLib 2.1.0,
-  MagicLib 1.6.1, Nexerelin 0.12.3 and GraphicsLib 1.12.3, the versions in the owner's RC8 install. The old versions are in
-  `_rig-0985a\_addons\retired-20261126\`. Not yet live-run; archives validated earlier ran with the old libraries.
-  **Prepatcher on RC9 (corrected 2026-11-26, javap):** stock 0.18.9 does not fail to match on Windows RC9. RC9's
-  `CombatEngine.getResults()` returns `combat/B/D`, which is the Linux 0.98.5a-RC8 table's name for it, so the stock
-  detector loads the Linux RC8 table. Offline, the agent then stops with unmapped optimizer targets. A rig-only jar with
-  an RC9 table is built (98.14), not proven. Which jar the rig uses waits for the owner, and no live run until then.
-- **Live state 2026-11-26 (98.4):** Neutrino passed on RC9 (RC9NC-LIVE2), and fighters carrying its ported drone AI flew.
-  The menu exit of 2026-11-25 did not reproduce in three runs; its cause is unknown. Station Augments passed its standard
-  run and the shunt check (control RC9SA-SHUNTCTL fails it, port RC9SA-SHUNT passes; station modules unproven). Its
-  save-reload gate run RC9SA-SR ended LIVE_STUCK: the game saved and exited 15 s into the campaign with no harness input.
-  The owner ruled one re-run. Neutrino's archive waits for its fresh run. A Mikohime (Java 28) launcher like the owner's
-  is not set up on the rig yet.
-
-The section below is the RC7 entry point of 2026-11-17, kept for its machine notes; where it says RC7 is the target, read
-RC9.
-
-## Previous entry point: the 0.98.5a-RC7 target (2026-11-17)
-
-Revivals target 0.98.5a-RC7; RC8 is the previous target and the reference (CLAUDE.md "Target"). The command sequence is in
+Revivals target 0.98.5a-RC10 (CLAUDE.md "Target", ROADMAP-3 item 100). The [roadmap board](ROADMAP_BOARD.md) lists what is open.
+`bridgeforge live status` says whether live testing is paused. The command sequence is in
 [the revival guide](BRIDGEFORGE_REVIVAL_GUIDE.md) section 0a. Run `bridgeforge target show` on a machine before a session: it
 prints `target_core_reports`, the build the core itself reports (ROADMAP-3 92.40).
 
 **Machines.**
-- **Test1** holds the main archive (`Done/`, `In operation/`) and the 0.98.5a rig `In operation\_rig-0985a`, a junction to
-  `C:\Games\Starsector-0.98.5a-RC7` (RC7). `C:\Games\Starsector-0.98.5a-RC3` really is RC3, and `_rig` stays on RC8. Its
+- **Test1** holds the main archive (`Done/`, `In operation/`) and the 0.98.5a rig `In operation\_rig-0985a`, whose core
+  links to `C:\Games\Starsector-0.98.5a-RC10` (100.3). It runs Fast Rendering v1.0.10 with StarsectorPrepatcher 0.23.0, as every
+  live run does (93.42). `_rig-genes` stays on RC7 and `_rig` on RC8. `C:\Games\Starsector-0.98.5a-RC3` really is RC3. The
   licence key has been stored since the owner supplied it on 2026-11-17 (93.20); `rig-doctor`'s `launcher_prefs` confirms it
   is present without reading it. Nobody reads, prints or copies the key.
-- **White_Legion** has RC7 at `C:\Program Files (x86)\Fractal Softworks\Starsector985a` and no rig; its `Done/` and older
-  workspaces are empty folder skeletons (92.24). Development runs there, live tests on Test1.
+- **White_Legion** has RC9 at `C:\Program Files (x86)\Fractal Softworks\Starsector985a` (seen 2026-12-26, 98.23); its `Done/`
+  and older workspaces were empty folder skeletons in 2026-11 (92.24). Live tests run on Test1.
 - Move workspaces between them as a zip with UTF-8 names and compare names byte for byte, not only file counts and hashes:
-  `tar | ssh tar` turned Eridani's CJK file names into mojibake (92.40; 93.6 and 93.18 are open). [2026-11-23: 93.6, 93.18 and the rest of 92.40 were closed as covered on 2026-11-22; the Test1 procedure and the memory mirror cover them.]
-- `Done/` keeps only the latest archive of each mod (owner 2026-11-17): the seven older copies are in
-  `Done/_replaced-2026-11-17/` on Test1, with a README (96.0).
+  `tar | ssh tar` turned Eridani's CJK file names into mojibake (92.40).
+- `Done/` keeps only the latest archive of each mod (owner 2026-11-17); older copies are in
+  `Done/_replaced-<date>/` on Test1 (96.0).
 
 **Live runs on Test1.** Games start in the logged-on user's session, as one-off interactive scheduled tasks: a game started
-over SSH never shows. Delete each task after its run, because a `/SC ONCE /ST 23:59` task fires again at 23:59 (93.7). The
-2026-11-17 runs started the game directly through local wrappers in `bridgeforge-state/live-wrappers/` (a 1920x1440 window
-moved up): the harness still clicks the launcher (93.21), and its click positions need a 1920x1440 window, larger than
-Test1's 1920x1080 desktop (93.22). 95.4 built this into `probe-group smoke|live|live-queue --direct` and retired the
-wrappers on 2026-11-19 (P954-DIRECT-0985a-20261119, LIVE_DONE). Leave the mouse alone during a run, report
-each group before the next `install` (93.29), and record or archive only on the owner's word. Records written on 2026-11-17
+over SSH never shows. Delete each task after its run, because a `/SC ONCE /ST 23:59` task fires again at 23:59 (93.7). Start
+the game with `probe-group smoke|live|live-queue --direct` (95.4): the click positions need a 1920x1440 window, larger than
+Test1's 1920x1080 desktop, so the window is moved up (93.22). Leave the mouse alone during a run, and record and archive
+every run that passes (the owner's standing word of 2026-12-21). Records written on 2026-11-17
 before 96.5 A1 say "RC8" for runs on the RC7 rig. A1 fixed the code that day; by the owner's rule, the older records stay as
 they are.
-
-**Runs still to do.**
-1. **First live run with the canSkipTutorial pin (93.28).** `probe-group live` on the 0.98.5a rig. Done: the run gets past
-   New Game's tutorial choice, and the owner's `canSkipTutorial` is as before afterwards (absent stays absent).
-2. **[2026-11-23: done, 96.2 is complete: all six archives are LIVE_VALIDATED on the RC7 rig, 2026-11-19.]** **The abandoned archives the catalogue flagged (96.2).** Kadur Remnant (the gated `jar-call-signature-changed` fixer),
-   Broken Star (`relink`), Vayra's Sector (`reportSuccess(int)`: the argument decided from vanilla's own callers, which pass
-   the bounty's level; 91.1, 95.14), YunruCore (`hullmod:low_maintenance` now collides with an RC7 hull mod: rename or keep,
-   the owner's call with the evidence), Neutrino Corporation 1.8.9 and Station Augments (hand ports of calls into obfuscated
-   game internals). Each: `restore-from-done`, fix, live test on Test1, `bump-version`, then `probe-group record ... --accept
-   --archive --refresh` on the owner's word (the `bridgeforge-revive` skill). Station Augments' archive is the hand-placed
-   copy of item 19 below, which `restore-from-done` refuses. AoTD is skipped (active upstream); Nightcross is superseded.
-3. **Live testing is paused (owner 2026-11-17).** When it resumes:
-   - Every run uses Fast Rendering and Prepatcher (93.42): `run-j25-frpp.bat` through the wrappers, and each install with
-     `--also-enable starsector_prepatcher`. Check that Test1's desktop is idle first.
-   - United Aurora Federation is done: UAFR2-LIVE-0985a-20261117 fought both combat rounds (93.37's start check and retry
-     held live). Report: PASS, FATAL=0, MOD-ERROR=0, only the owner's two accepted ids. It is recorded LIVE_VALIDATED and
-     archived on the owner's word ("Go ahead and archive", 2026-11-17). The archive note's credit line ends in ".." because
-     the author string already ends with a period: cosmetic, to fix in the credit-line code.
-   - Bultach is done: SR8-LIVE-0985a-20261117 passed and is recorded LIVE_VALIDATED. It is archived to `Done/` under the
-     owner's "archive all"; the archive gate passed after 93.41 and 93.44. SR5 could not be re-recorded, and SR6 and SR7
-     failed (93.49, 93.50).
-     - Before SR8 the rig's 14 old save folders were moved to `_rig-0985a\saves-aside-20261118`; nothing was deleted.
-     - SR8 reached the main menu, the campaign and both combat rounds, on the repo at 8e1ff8e (JDK 25, FR + Prepatcher).
-     - One passing run does not prove the saves caused SR7.
-   - G1R-LIVE-0985a-20261117 fought Eridani's, Musashi's and Scrapyard's round-2 hulls and passed (93.39). Owner
-     2026-11-17: Eridani's and Scrapyard's archives stay as they are.
-   - JDK 27 (93.43) is set up on Test1 but is not the default: `run-j27-frpp.bat`, chosen with `BF_RIG_BAT=run-j27-frpp.bat`.
-     Make one comparison run against JDK 25. Then make it the wrappers' default, with JDK 25 as the fallback. [2026-11-23: the comparison run is skipped until a Prepatcher release supports RC7 (owner 2026-11-22, 93.43); the wrappers were retired 2026-11-19.]
-
-4. **Archived OP trims (92.20)**, on Test1 (it needs the full `Done/`): classify each `variant-op-over-budget` trim as
-   REGRESSION or AUTHORED against the mod's reference core, and restore the AUTHORED ones as `+bf.N` revisions.
-5. **Catalogue again after the ports:** `target-impact` RC8 -> RC7 over `Done/` (the `bridgeforge-catalogue` skill). The first
-   run (2026-11-17, 175 archives) gave CLEAN 167, BREAKS 4, RELINK 3, REVIEW 1.
-
-## Entry point of the documentation audit, 2026-10-18
-
-Read [INDEX.md](INDEX.md), [ROADMAP_STATUS.md](ROADMAP_STATUS.md) and the strategic documents before selecting new work.
-The 2026-10-12 snapshot below is dated history, not a fresh inventory or an instruction to repeat completed runs.
-Zorg bf.10 and EPTA 2.1.3+bf.2 acceptance remains pending in the owner follow-up section; this audit performed no live test.
-S1-S4 and item 75 extensions remain proposals/specifications unless separately evidenced.
-
-**DOC-001 fixed 2026-10-18:** `archive --refresh` and group `--archive --refresh` now move the old archive to
-`Done/_replaced-<date>/` and restore it if the new write fails (`tests/test_archive_preserves.py`). Not yet exercised on a
-real `Done/` archive: the first real refresh is the check (old bytes under `_replaced-*`, new archive complete).
 
 ## Exotica 2.1.1-RC4 live test (ROADMAP item 87.7, 2026-10-26)
 
 Build: `In operation/Exotica-Technologies-2.1.1-RC4/builds/ExoticaTechnologies-2.1.1-RC4.zip` (LazyLib, MagicLib, LunaLib;
 Console Commands for `et_listmultimoduleships true`). Static checks done: bytecode diff (only the 8 delegated methods
-changed), `-Xverify:all` load of every rewritten class, 11 offline tree checks (`scratch/rc4-check/`). LIVE TEST NOT PERFORMED.
-Run the test plan in `In operation/Exotica-Technologies/reports/EXOTICA_2.1.1-RC3_MULTIMODULE_DIAGNOSIS.md` on RC4 and on
+changed), `-Xverify:all` load of every rewritten class, 11 offline tree checks (`scratch/rc4-check/`).
+**Live runs done 2026-10-26:** EXO-RC4-LIVE-20261026 ended LIVE_DONE, and RC3-fix2 failed the two checks it was expected to
+fail. Left is the owner's own refit session, parked 2026-11-23 (87.7). For it, run the test plan in `In operation/Exotica-Technologies/reports/EXOTICA_2.1.1-RC3_MULTIMODULE_DIAGNOSIS.md` on RC4 and on
 RC3-fix2 side by side: FullMetalSalvo on the last identical module (Trails of Tooth and Claw Drivershack, UAF Charlotte),
 an exotic on the Flourish root then its undershield (Emergent Threats IX), 2-3 copies of one ship in combat, and the
 AlphaSubcore count after install/uninstall on different identical modules. Done when RC4 shows no clobbering, anchoring or
@@ -195,7 +78,7 @@ bleed where RC3 does, and the log has no ModuleSlotFix "stock module variant" wa
 
 ## 0b. Item 73 / 75 implementation: what still needs this machine (2026-10-18)
 
-**Note 2026-11-23:** this is the RC8-era list of 2026-10-18, kept for history. The target has been 0.98.5a-RC7 since 2026-11-15; live testing runs on the second machine (Test1) with the `probe-group live` harness, not on this machine; ROADMAP-3 is the authority for what is open. Items below that ROADMAP-3 shows done or closed: 96.2 (the ports, done 2026-11-19), 93.6 and 93.18 (closed as covered 2026-11-22) and the JDK 27 comparison (skipped, 93.43). Nothing below was deleted.
+**Note 2026-11-23:** this is the RC8-era list of 2026-10-18, kept for history. The target is now 0.98.5a-RC10; live testing runs on Test1 with the `probe-group live` harness; ROADMAP-3 is the authority for what is open. Items below that ROADMAP-3 shows done or closed: 96.2 (the ports, done 2026-11-19), 93.6 and 93.18 (closed as covered 2026-11-22) and the JDK 27 comparison (skipped, 93.43). Nothing below was deleted.
 
 **Project Go follow-up 2026-10-19 (owner: "Repeat for all next phases if able").** Translation schema alignment is
 implemented offline. Runtime manifests now record observed selected-Java version, and run records support an explicit
@@ -207,7 +90,8 @@ NOT_TESTED. JSON-key consumer semantics/P8.10 are still open. Details and artifa
 `docs/REMAINING_PHASES_STATUS.md`. None of these static checks closes a live, owner-review or release gate.
 **Project Go runtime gates (owner 2026-10-20):** deferred to the session after next; no translated Go candidate exists yet (FlowerGod is BLOCKED_REVIEW).
 
-Built and unit-tested offline; nothing below has been run. Order matters: R1 first, because acceptance now needs it.
+Built and unit-tested offline on 2026-10-18. An entry that has been run since says so; order matters: R1 first, because
+acceptance needs it.
 
 1. **R1 run binding (live proof).** `rig-up <rig> --mods <id> --probe-config`, then `probe-group live <TESTID>` (prepares and
    releases the run manifest), then `probe-group record <TESTID> --accept --note "..."`. Done: `live_status` CURRENT with
@@ -311,7 +195,7 @@ Updated 2026-09-27 after the first local pass (ROADMAP P15 item 13): P1, R2, G4 
 tooling entries are done and removed; G2's content expectation and R2's BDS command were wrong.
 Every long command now prints `[n/total]` progress and resumes if interrupted (P15 item 12).
 
-## 0. Resume here: where the 2026-10-12 session stopped
+## 0. Where the 2026-10-12 session stopped (history)
 
 **State (2026-10-12).** `probe-group plan` lists nothing left; `Done/` holds 153 archives (`Done/MASTER_LOG.md` is from 2026-10-11).
 Probe is 0.2.27. A full regression pass (`probe-group regress`, 39 groups, REG-20261012) found three archived mods whose missions
@@ -353,7 +237,7 @@ The existing `probe-group live TESTID` driver can perform its supported default/
 unsupported/custom UI flows and visual/gameplay judgments still require a person. A driver finishing is evidence only
 for paths it actually observed, not every feature or an existing-save upgrade.
 A launch that dies at startup ends by itself in seconds (read `<TESTID>.triage.txt` and `<TESTID>.windows.txt`). `record`
-reads the probe config the last `install` wrote, so record before installing the next group. If the audit blocks an archive,
+reads the probe config the run kept beside its manifest (93.29). If the audit blocks an archive,
 `bridgeforge audit-shipped "In operation\<Ws>"` lists each UNEXPLAINED difference; explain with `audit-explain <Ws> <files>
 --reason "<evidence>"` (`--auto` first). Recording writes `MOD_CHANGELOG.md` and `bridgeforge/release_policy.json`: do not run
 the test suite while it does (hermeticity check), then commit them.
@@ -372,9 +256,8 @@ the test suite while it does (hermeticity check), then commit them.
 - Workspaces get locked to non-admin sessions (twice: `Done\` zips and 14 workspaces; cause unknown). If `probe-group plan` says
   "Access is denied", run `tools\unlock-workspaces.ps1 -Apply` from an Administrator PowerShell (dry run without `-Apply`).
 - Existing archive handling is path-specific: ordinary group `record --archive` calls the move-aside path;
-  standalone `archive` refuses a collision unless a replacement mode is requested. `--refresh` now moves the old archive
-  aside (DOC-001, fixed 2026-10-18; see the note at the top of this file), but its first use on a real `Done/` archive is still
-  the check. Preserve earlier artifacts.
+  standalone `archive` refuses a collision unless a replacement mode is requested. `--refresh` moves the old archive
+  aside (DOC-001, fixed 2026-10-18). Preserve earlier artifacts.
 - Edit code with the Write/Edit tools: `\n`, `\\` and `\"` inside shell heredoc Python are unescaped and corrupted files again
   and again. Run `python -m bridgeforge docs-index` after adding a check, and do not edit tracked files while the suite runs.
 - Provider sources: `probe-group plan` with `--provider-source` set to the real install stages MagicLib 1.5.6 over the rig's 1.5.7
@@ -471,15 +354,3 @@ python -m bridgeforge revenantlib-check "In operation\RevenantLib"
 ```
 `revenantlib-check` PASS 2026-09-27; `rig-doctor` has nothing to check until RevenantLib is installed in
 the rig (`prepare-test`). Done when `rig-doctor` shows `revenantlib_contract` PASS.
-
-## Owner mod follow-up, 2026-10-17 (ROADMAP 74)
-
-Acceptance steps: [Zorg18 and EPTA follow-up](OWNER_MOD_FOLLOWUP_2026-10-17.md). Test the working copies on the isolated rig, including a copied existing Zorg save with save/reload and an EPTA campaign-map visual check. LIVE TEST NOT PERFORMED; existing archives remain the previously shipped versions.
-
-## Roadmap implementation handoff, 2026-10-17 (item 75)
-
-Start with [current status](ROADMAP_STATUS.md) and [R1-R8 implementation contracts](ROADMAP_IMPLEMENTATION_HANDOFF.md).
-These are specifications, not implemented CLI features. Next agent: inspect dirty state, define shared input/evidence
-schemas, implement R2/A2 and R1, then R4/R3 eligibility reporting. E2 stays off until its prerequisites pass.
-R1 needs a real rig positive/negative drift test; R6 needs copied-save load/save/reload; R8 needs an isolated restore.
-Do not treat this document update or the proxy harness as completion of any of those live gates.

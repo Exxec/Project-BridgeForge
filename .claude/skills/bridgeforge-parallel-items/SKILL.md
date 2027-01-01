@@ -29,7 +29,7 @@ Start each builder with the Agent tool, `isolation: "worktree"`, `run_in_backgro
 - house rules by name: safeio writes, tests first, `uvx ruff@0.17.5 check .`, CLI golden and `docs-index` regenerated,
   changelog fragment, ROADMAP-3 Done note, module ceiling 800 lines, Edit/Write rather than Python heredocs;
 - the interpreter: `c:/Decrypt/Starsector/Project BridgeForge/.venv/Scripts/python.exe`, run from the worktree;
-- **not** the full suite (3.5 hours locally; CI runs it), only the touched test modules plus `test_cli_golden` and
+- **not** the full suite (about 10 minutes with `--jobs`, and several at once share the machine; CI runs it), only the touched test modules plus `test_cli_golden` and
   `test_checks_index`;
 - commit with the roadmap subject and the attribution line, **do not push**;
 - a report under 300-400 words: branch, worktree, hash, files, tests, decisions for the owner.
@@ -77,8 +77,8 @@ or `git stash push -u -m <tag>` and `git stash apply <sha>`.
 
 Per item, after its fixes: push with `--no-verify` only under the owner's standing push authorisation and only while the
 local pre-push hook trips on unrelated gitignored workspace files (say so in the PR); open the PR in the owner's layout
-(TEST STEPS / BEFORE FIX / AFTER FIX / EXPECTED BEHAVIOR) naming the review and what it caught; watch CI. Never merge:
-merging is the owner's. Tell the owner the merge order when PRs stack.
+(TEST STEPS / BEFORE FIX / AFTER FIX / EXPECTED BEHAVIOR) naming the review and what it caught; watch CI.
+Merge as in `bridgeforge-pr` step 8 once every check is green. Merge stacked PRs in order, the lowest first.
 
 ## 7. Report to the owner
 

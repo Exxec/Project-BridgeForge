@@ -65,6 +65,8 @@ tests that hold a limit (module size, silent handlers, duplicated functions, uns
 
 ## 4. The full suite
 
+On White_Legion (on Test1 the JDK is the main checkout's `In operation\_rig\jdk-25.0.4.1+1`):
+
 ```bash
 export JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-25.0.4.101-hotspot"
 export PATH="/c/Program Files/Eclipse Adoptium/jdk-25.0.4.101-hotspot/bin:$PATH"

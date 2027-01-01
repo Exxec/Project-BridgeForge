@@ -9,6 +9,8 @@
   had overwritten. A run's own `<TESTID>.manifest.json` already binds its mods and files.
 - Fix: read membership from the run's manifest (rig state only when no manifest exists), and say "same findings as accepted
   run X" when a FAIL matches the workspace's accepted baseline (the EPTA comparison with EPTA213-20261013 was done by hand).
+- **Fixed:** 93.29 (2026-11-27): each run keeps its own probe config beside its manifest, and `report` and `record` read that
+  (`run_manifest.run_inputs`), not the rig's current one.
 
 ### LIVE-002 — A total conversion that replaces `data/missions/mission_list.csv` fails the live driver
 
@@ -17,7 +19,8 @@
   `campaign|END`, but `probe-group live` exited 1 because the combat stage could not start.
 - Fix: when the enabled mods replace mission_list.csv and the probe mission is absent, record the combat stage NOT_TESTED
   with that reason instead of failing the run.
-- See also: ROADMAP-3 item 88.21 describes the same problem (the staged `mission_list.csv` differs from the candidate by the probe's own row); it is proposed, not started, so this entry stays open.
+- **Fixed:** 88.21, built as 104.22 (2026-12-22, #359): `install` adds the probe's row to such a mod's own list in the rig, and
+  `record` accepts a staged copy that differs by that row only (`tests/test_probe_mission_row.py`).
 
 ### LIVE-004 — `rig-up` leaves stale files from earlier revisions in the rig copy
 
@@ -87,16 +90,13 @@
   `Done/_failed-<date>/`, the earlier archive is moved back, and the ArchiveError states where each one is. CLI help for
   `archive --refresh` and `probe-group record --refresh` no longer says delete. Tests: `tests/test_archive_preserves.py`
   (old bytes survive success and an injected failure, `-N` suffix on a conflicting destination, unsafe targets refused) and
-  `tests/test_probe_group.py::test_record_refresh_replaces_an_earlier_archive_only_when_asked` (group path). Not
-  live-tested against a real Done/ archive; the S1 candidate/acceptance qualification still applies.
+  `tests/test_probe_group.py::test_record_refresh_replaces_an_earlier_archive_only_when_asked` (group path). Used
+  on real Done/ archives since 2026-11-19 (`Done/_replaced-*`).
 
 ## Resolved in the historical "1.0 hardening" tranche
 
-The tranche name below is historical, not a claim that package version 1.0 has been released. The current package
-identifies as 0.4.2; latest published tool release is the 0.2.0 pre-release (checked 2026-10-21). It was the 0.4.0 pre-release
-from 2026-11-17 (`docs/RELEASE_0_4_0.md`), then 0.4.1, a full release (`docs/RELEASE_0_4_1.md`),
-which fixes the four security problems 0.4.0's receipt lists, and since 2026-11-18 it is 0.4.2, a full release
-(`docs/RELEASE_0_4_2.md`).
+The tranche name below is historical, not a claim that package version 1.0 has been released. The
+[README](README.md) names the current package version and the newest published release.
 
 | ID | Resolution |
 | --- | --- |

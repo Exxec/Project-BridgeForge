@@ -10,7 +10,7 @@ SWAP.
   the scanner's `content-reference-unresolved` and `source-import-unresolved` findings, plus declared
   dependencies that no visible mod provides.
 - **Candidates:** each visible mod is ranked by how much of that set it defines.
-  - EXACT: all of it, targeting 0.98a.
+  - EXACT: all of it, and made for the target's series (0.98.5a today; a 0.98a mod does not count).
   - PARTIAL: some of it. Starsector has no id aliasing, so the rest means editing the mod's data.
 - **Footprint:** how many ids and classes lean on the dependency, and in how many files.
 - **Dependency workspace:** if the dependency is itself in `In operation`, its revival status and MANUAL
@@ -21,9 +21,9 @@ SWAP.
 ## The four courses
 
 The tool picks the smallest set of visible mods that together provide the needed ids (a greedy cover;
-ties go to mods targeting 0.98a, then to declared dependencies). Each provider in the set is:
+ties go to mods made for the target's series, then to declared dependencies). Each provider in the set is:
 
-- **current:** it targets 0.98a;
+- **current:** it is made for the target's series;
 - **revivable:** an outdated workspace here, with 15 MANUAL findings or fewer;
 - **heavy:** outdated, and either not a workspace, not scanned, or over 15 MANUAL. Ids that only a heavy
   provider has count as unprovided.

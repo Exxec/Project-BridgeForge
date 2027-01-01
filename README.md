@@ -2,11 +2,11 @@
 
 Offline, evidence-first tooling for reviving legacy Starsector mods: inspect preserved inputs, apply authorized
 repairs on copies, escalate judgment, and qualify candidates with separate static, package and live evidence.
-Revivals target Starsector 0.98.5a-RC9 / Java 17 (the 0.98.5a hotfix, since 2026-11-25); 0.98.5a-RC7 and 0.98a-RC8, the previous targets, are the reference builds
+Revivals target Starsector 0.98.5a-RC10 / Java 17 (the second 0.98.5a hotfix, since 2026-12-17); 0.98.5a-RC9, 0.98.5a-RC7 and 0.98a-RC8, the previous targets, are the reference builds
 (`bridgeforge target show`). A clean scan or successful compile is not proof that a mod loads, preserves its features
 or is safe for existing saves.
 
-**Version status, checked 2026-11-18:** this checkout identifies as 0.4.2 (the bundled probe mod is 0.3.3). The newest published release is
+**Version status, checked 2026-11-18:** this checkout identifies as 0.4.2 (the bundled probe mod is 0.3.20). The newest published release is
 [0.4.2](https://github.com/Exxec/Project-BridgeForge/releases/tag/v0.4.2), a full release, like
 [0.4.1](https://github.com/Exxec/Project-BridgeForge/releases/tag/v0.4.1) before it (earlier ones are pre-releases). 0.4.1
 fixed four security problems found in 0.4.0: do not use 0.4.0 on mods you do not trust. 0.3.0 was tagged but never published.
@@ -18,9 +18,9 @@ given wheel, use the docs at its tag.
 
 Start with the [documentation index](docs/INDEX.md), [revival guide](docs/BRIDGEFORGE_REVIVAL_GUIDE.md),
 [CLI reference](docs/COMMANDS.md) and [roadmap board](docs/ROADMAP_BOARD.md) (generated from ROADMAP-3's `Status:` lines).
-The proposed long-term direction is in [VISION](docs/VISION.md), [STRATEGIC_ROADMAP](docs/STRATEGIC_ROADMAP.md)
-and [NEXT_MILESTONE](docs/NEXT_MILESTONE.md); these are proposals, not implementation claims. Claude sessions also use
-the project skills in `.claude/skills/`: the commit and pull-request routine, one mod from intake to archive, and
+The long-term direction is in [VISION](docs/VISION.md), [STRATEGIC_ROADMAP](docs/STRATEGIC_ROADMAP.md)
+and [NEXT_MILESTONE](docs/NEXT_MILESTONE.md); each page's first lines say what is done. Claude sessions also use
+the project skills in `.claude/skills/`, among them the commit and pull-request routine, one mod from intake to archive, and
 cataloguing `Done/` against a new game build.
 
 Requires Python 3.15+. From a source checkout, create a virtual environment, activate it, then install:
@@ -32,12 +32,13 @@ python -m pip install -e ".[archives]"
 python -m bridgeforge --help
 ```
 
-Run the checks before committing (full suite takes several minutes; CI runs it on Windows and Ubuntu with Python 3.15):
+Run the checks before committing (the full suite takes about 10 minutes with `--jobs`; CI runs it on Windows and Ubuntu with Python 3.15):
 
 ```powershell
-python -m pip install ruff "setuptools>=68" # lint and the real-backend packaging regression
-ruff check .
-python -m bridgeforge.test_guard           # full suite; also fails if the checkout changed
+python -m pip install "setuptools>=68"     # for the real-backend packaging regression
+uvx ruff@0.17.5 check .                    # lint; pyproject.toml refuses any other ruff version
+python tools/type-check.py
+python -m bridgeforge.test_guard --jobs    # full suite; also fails if the checkout changed
 python -m bridgeforge docs-index --check   # docs/COMMANDS.md and docs/CHECKS.md are generated
 ```
 
@@ -63,10 +64,10 @@ unresolved owner/agent packets, then group live runs (`probe-group`) and `archiv
 applied unattended. Live acceptance, archiving and publication remain separate gates, and acceptances and archiving are
 the owner's decisions. See the guide before applying or launching anything. `archive --refresh` and
 `probe-group record --archive --refresh` move the previous archive to `Done/_replaced-<date>/` and put it back if the
-new write fails (DOC-001, fixed 2026-10-18; [BUGS.md](BUGS.md)); this has been tested offline and not yet exercised on a
-real `Done/` archive.
+new write fails (DOC-001, fixed 2026-10-18; [BUGS.md](BUGS.md)); it has been used on real
+`Done/` archives since 2026-11-19.
 
-**Trust gates added 2026-10-18 (offline; live runs pending).** Acceptance of a live run now needs a run manifest that binds
+**Trust gates added 2026-10-18, used in live runs since 2026-11.** Acceptance of a live run now needs a run manifest that binds
 the run to the staged rig files (`run-manifest prepare|release|check`, `accept --rig`, `probe-group record --accept`).
 Scan freshness is judged by input content through `scan-registry.json` (`finding-stats --rescan-stale`). A revision is
 prepared, tested and then finalized without changing the tested bytes (`revise prepare|finalize`). Auto-acceptance of agent
@@ -74,13 +75,13 @@ changes is report-only: `escalation run --auto-accept` refuses until its prerequ
 command sequence are in the [revival guide](docs/BRIDGEFORGE_REVIVAL_GUIDE.md) section 12; status per item is in
 [ROADMAP_BOARD](docs/ROADMAP_BOARD.md).
 
-**Added 2026-10-21 (offline unless stated).** `archive` and `revise finalize` now run `dropped-features` (what the older tree had
+**Added 2026-10-21.** `archive` and `revise finalize` now run `dropped-features` (what the older tree had
 that `working/` lacks, minus `reports/REMOVALS.json`; record deliberate removals with `remove`) and a content-parity audit, and
 refuse unexplained drops unless `--allow-unexplained REASON` is given. `gates.json` holds each repo's open live gates
 (`gates check|lint|record`); `board --live-pending --repos DIR...` turns them into one rig session plan. `decision apply DRAFT`
 runs the ticked actions of an owner decision draft, `hygiene` is a read-only preflight for agent sessions, `merge-train PR...`
 merges stacked pull requests in order (it skips ones already merged), and `atlas api-usage|save-risk|libraries|migrations|exemplars`
-and `api how` give static research over indexed mods. None of this is live-proven; see the
+and `api how` give static research over indexed mods, which is no proof of behaviour in the game; see the
 [revival guide](docs/BRIDGEFORGE_REVIVAL_GUIDE.md) section 12b.
 
 **Added 2026-11-15 to 2026-11-17 (ROADMAP-3 items 89-96).** A game-build registry: `target show|set|export`, and
@@ -92,7 +93,7 @@ raw folders and `--strip-junk`; `src-to-jar` rebuilds a jar from its edited sour
 reproduces it; `close` also marks a `Done/` archive SUPERSEDED or NOT_REVIVABLE, which `done-audit` and `target-impact` then
 list instead of checking; `rig-doctor` checks the launcher preferences an unattended run needs (the licence key for
 presence only, never read). The six-mod batch, United Aurora Federation and Sunrider ran live on the 0.98.5a rig on
-2026-11-17, started through local wrapper scripts; the harness's own direct start is still open (ROADMAP-3 95.4). See the
+2026-11-17, started through local wrapper scripts; `probe-group live --direct` has replaced those (ROADMAP-3 95.4). See the
 [revival guide](docs/BRIDGEFORGE_REVIVAL_GUIDE.md) sections 0a, 2c, 6b, 12c and 12d.
 
 Project Go extraction observations can be joined to exact selected candidate bytes with the read-only
@@ -133,11 +134,11 @@ Vacuum's local layout and outstanding live gates are recorded in
 
 The following is a separate implemented workflow. `workspace` creates `original-reference/`, `working-copy/`
 and `workspace-manifest.json`; convention-layout `intake` uses `original/` and `working/`. Their workspace-only
-commands are not interchangeable. Convergence is proposed under strategic S1; it has not been implemented.
+commands are not interchangeable. The `case` commands (strategic S1) read both layouts.
 
 ```powershell
 py -3 -m bridgeforge workspace C:\path\to\OldMod --output C:\work\OldMod-bridgeforge
-py -3 -m bridgeforge plan C:\work\OldMod-bridgeforge --target-starsector 0.98a-RC8
+py -3 -m bridgeforge plan C:\work\OldMod-bridgeforge --target-starsector 0.98.5a-RC10
 py -3 -m bridgeforge apply C:\work\OldMod-bridgeforge --approve metadata-target-starsector-version
 ```
 

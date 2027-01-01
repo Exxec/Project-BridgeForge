@@ -88,7 +88,8 @@ working roots and explicitly supplied working paths outside
 Known root entrypoint/generated files, SWEEP Markdown and reserved `_` directories
 are ignored. No auto-move/delete or exhaustive filesystem/reference audit is implied.
 
-Promotion, Vacuum's safe move and v0.2.0 release hygiene remain the next P12 tranche.
+The next P12 tranche is done: [promotion](P12_PROMOTION.md), [Vacuum's move](P12_VACUUM_LAYOUT.md) and the
+[v0.2.0 release](RELEASE_0_2_0.md).
 
 ## Dependency evidence on the board (2026-09-25)
 
