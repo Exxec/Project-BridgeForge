@@ -44,7 +44,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   Preparing newer author versions showed two false findings, both ended (#481): a script saved on the very fleet it keeps, and MagicLib called unused beside a
   bounty file it loads by itself.
   Eighteen scanner files the same evening, two readers: 24 faults (`docs/reviews.d`), 22 fixed. The worst one made the automatic fixer require a library
-  that the mod checks for itself. Over 390 workspaces the answers of eight changed, and following those up showed that RC10 passes over a second weapon file with
+  that the mod checks for itself. Over 390 workspaces the answers of five changed, and following those up showed that RC10 passes over a second weapon file with
   the same id (RC8-119). A third reader found nine faults in the repairs before the merge: the new guard check still took fourteen ordinary ways of asking for none.
   It now answers certain, unclear or guarded, and only a certain call reaches the fixer. Left: a null check in one method excuses the same lookup in another; a plain scan says too little of a loose script that starts with a byte order mark; the compile check of every revival reports it.
   One locked folder ended `target-impact`, `dependency-graph` and `check-impact` too, and `target-impact` called such a mod CLEAN; every queue command tried on a queue with one (#473).

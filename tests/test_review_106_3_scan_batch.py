@@ -207,8 +207,8 @@ class HullTests(unittest.TestCase):
 
     def test_weapon_slots_of_the_wrong_type_under_a_partial_hull(self) -> None:
         with resolved_temp_dir() as root:
-            self.assertEqual(findings(root, ("content-reference-unresolved",), {"data/hulls/big.ship": '{"weaponSlots":[{"id":"WS 1"}]}'},
-                                      library={"data/hulls/big.ship": hull("big", weaponSlots=5)}), [])
+            write_all(make_core(root / "core"), {"data/hulls/big.ship": hull("big", weaponSlots=5)})
+            self.assertEqual(findings(root, ("content-reference-unresolved",), {"data/hulls/big.ship": '{"weaponSlots":[{"id":"WS 1"}]}'}), [])
 
     def test_a_missing_cloak_or_travel_drive(self) -> None:
         head = "name,id,system id,shield type,defense id,travel drive\n"

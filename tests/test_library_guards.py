@@ -69,6 +69,7 @@ NOT_FOLLOWED = {  # a person reads these: the library may be needed, or the chec
     "an unknown condition": (f"if (x) {{ {USE} }}", ""),
     "leaves for a reason unknown": (f"if (!ready()) return;\n{USE}", ""),
     "helper called for a reason unknown": ("if (x) go();", f"void go() {{ {USE} }}"),
+    "helper that asks something else": ("go();", f"void go() {{ if (x) {{ {USE} }} }}"),
     "helper no one here calls": ("", f"public static void go() {{ {USE} }}"),
     "a chain that only asks second": (f"if (x) {{ }} else if (!{ON}) {{ return; }}\n{USE}", ""),
     "anonymous class in the plugin": ("", f"Object o = new Runnable() {{ public void run() {{ {USE} }} }};"),
