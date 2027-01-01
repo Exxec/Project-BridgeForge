@@ -17,7 +17,7 @@ CYCLE = f"""<CampaignEngine z="0">
 <e>
 <st>$SA_stationAugmentListMemId</st>
 <list z="3">
-<station cl="Entity" z="4">
+<station cl="BaseCampaignEntity" z="4">
 <market cl="PCMarket" z="5">
   {INNER}
 </market>
@@ -30,7 +30,7 @@ CYCLE = f"""<CampaignEngine z="0">
 </CampaignEngine>
 """
 # A reference to the memory from OUTSIDE any PCMarket nested in it is ordinary sharing, not the cycle.
-SHARED = CYCLE.replace(INNER, "<other>x</other>").replace("</CampaignEngine>", '<holder cl="Entity" z="9"><memory cl="Memory" ref="2"></memory></holder>\n</CampaignEngine>')
+SHARED = CYCLE.replace(INNER, "<other>x</other>").replace("</CampaignEngine>", '<holder cl="BaseCampaignEntity" z="9"><memory cl="Memory" ref="2"></memory></holder>\n</CampaignEngine>')
 
 
 def _save(root: Path, body: str) -> Path:

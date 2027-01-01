@@ -316,7 +316,8 @@ def parse_descriptor(save: Path | str) -> dict[str, Any]:
 
     `descriptor.xml` is small; this is the one place in this module that uses a full-DOM parse
     (see module docstring). Returns `all_mods_ever_enabled` (every `spec` ever recorded) and
-    `enabled_mods` (the `ref=`-resolved subset actually enabled for this save).
+    `enabled_mods` (the `ref=`-resolved subset actually enabled for this save). `unresolved_mods` counts the enabled entries that
+    name no mod because what they refer to is not there.
     """
     descriptor = descriptor_xml_path(save)
     try:
@@ -337,17 +338,21 @@ def parse_descriptor(save: Path | str) -> dict[str, Any]:
                 specs_by_z[z] = info
 
     enabled_mods: list[dict[str, Any]] = []
+    unresolved = 0
     enabled_el = root.find("enabledMods")
     if enabled_el is not None:
         for entry in enabled_el.findall("EnabledModData"):
             spec = entry.find("spec")
             if spec is None:
+                unresolved += 1
                 continue
             ref = spec.get("ref")
             if ref and ref in specs_by_z:
                 enabled_mods.append(specs_by_z[ref])
             elif spec.find("id") is not None:  # written in place: XStream refers back only to what it has written before
                 enabled_mods.append(_parse_spec(spec))
+            else:
+                unresolved += 1
 
     return {
         "save_dir": str(resolve_save_dir(save)),
@@ -356,6 +361,7 @@ def parse_descriptor(save: Path | str) -> dict[str, Any]:
         "game_version": _text(root, "gameVersion"),
         "all_mods_ever_enabled": list(specs_by_z.values()),
         "enabled_mods": enabled_mods,
+        "unresolved_mods": unresolved,
     }
 
 

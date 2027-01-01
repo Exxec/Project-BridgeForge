@@ -7,7 +7,7 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-from bridgeforge.game_csv import game_ids
+from bridgeforge.game_csv import game_ids, game_rows
 from bridgeforge.scan.scan_json import _csv_header
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -45,19 +45,20 @@ def _table_ids(path: Path, unread: list[str], must_have_ids: bool = True) -> set
 
 
 def _declared_and_stems(directory: Path, suffix: str, key: str, unread: list[str]) -> set[str]:
-    """The id each file declares, and its file name without the suffix: a save made by code may use either."""
+    """The id each file declares. Its file name without the suffix counts too for a variant, which a save made by code may name by either,
+    and for a file that declares none."""
     declared = re.compile(rf'"?\b{key}\b"?\s*:\s*"([^"]+)"')
     ids: set[str] = set()
     for path in sorted(directory.rglob(f"*{suffix}")) if directory.is_dir() else ():
         if not path.is_file():
             continue
-        ids.add(path.stem)
         try:
             found = declared.search(path.read_text(encoding="utf-8-sig", errors="replace"))
         except OSError as exc:
             unread.append(f"{path.name} cannot be read ({type(exc).__name__}): only its file name counts")
+            ids.add(path.stem)
             continue
-        ids |= {found.group(1)} if found else set()
+        ids |= ({found.group(1)} if found else set()) | (set() if found and suffix != ".variant" else {path.stem})
     return ids
 
 
@@ -76,6 +77,50 @@ def _json_ids(directory: Path, pattern: str, key: str, unread: list[str]) -> set
 
 def faction_file_ids(directory: Path) -> set[str]:
     return _json_ids(directory, "*.faction", "id", [])
+
+
+_SPEC_TABLES = {  # kind: spec files, the key of their id, the table that must have a row for them
+    "hull": ("*.ship", "hullId", "data/hulls/ship_data.csv"),
+    "weapon": ("*.wpn", "id", "data/weapons/weapon_data.csv"),
+}
+_FACTIONS = "data/world/factions/factions.csv"
+
+
+class LoadedContent:
+    """The ids the game has after loading the core (first) and the save's mods together. A `.ship` or `.wpn` without a row in
+    ship_data.csv or weapon_data.csv is dropped (RC8-123), a faction exists when a factions.csv lists its file, and a table a mod's
+    `replace` list names counts only as far as that mod has it (RC8-78)."""
+
+    def __init__(self, folders: list[Path]) -> None:
+        from bridgeforge.conversion_checks import replace_list
+
+        self.folders = [Path(folder) for folder in folders]
+        self.replaced = {name: folder for folder in self.folders[1:] for name in replace_list(folder)}
+
+    def _tables(self, name: str) -> list[Path]:
+        owner = self.replaced.get(name)
+        return [folder / name for folder in ([owner] if owner is not None else self.folders)]
+
+    def _rows(self, name: str) -> set[str]:
+        return set().union(*(game_ids(path) for path in self._tables(name)))
+
+    def ids(self) -> dict[str, set[str]]:
+        found = {"hullmod": self._rows("data/hullmods/hull_mods.csv"), "wing": self._rows("data/hulls/wing_data.csv")}
+        for kind, (pattern, key, table) in _SPEC_TABLES.items():
+            specs = set().union(*(_json_ids(folder / "data", pattern, key, []) for folder in self.folders))
+            found[kind] = specs & self._rows(table)
+        found["hull"] |= set().union(*(_json_ids(folder / "data", "*.skin", "skinHullId", []) for folder in self.folders))
+        return found
+
+    def factions(self) -> set[str]:
+        listed = {str(row.get("faction") or "").strip().replace("\\", "/") for path in self._tables(_FACTIONS) for row in game_rows(path) or ()}
+        ids: set[str] = set()
+        for name in listed - {""}:
+            for folder in self.folders:
+                data = _load_lenient_json_file(folder / name) if (folder / name).is_file() else None
+                if isinstance(data, dict) and isinstance(data.get("id"), str):
+                    ids.add(data["id"].strip())
+        return ids
 
 
 def collect_mod_id_universe(mod_dir: Path, unread: list[str] | None = None) -> dict[str, set[str]]:

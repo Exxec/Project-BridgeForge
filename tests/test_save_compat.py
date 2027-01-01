@@ -66,6 +66,8 @@ def write_jar(path: Path, members: dict[str, bytes]) -> None:
 
 SAVE_HEADER = '<?xml version="1.0" ?>\n<CampaignEngine z="1">\n<sc z="2">\n'
 SAVE_FOOTER = "</sc>\n</CampaignEngine>\n"
+# The saves below hold short names, which only a plugin can register. This plugin is in no jar, so every short name of a class counts.
+MOD_INFO = '{"id":"mymod","name":"My Mod","version":"1.0","modPlugin":"data.scripts.mymod.InNoJar"}'
 
 
 class SaveCompatLoadsTests(unittest.TestCase):
@@ -73,7 +75,7 @@ class SaveCompatLoadsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             mod_dir = root / "mod"
-            _write(mod_dir / "mod_info.json", '{"id":"mymod","name":"My Mod","version":"1.0"}')
+            _write(mod_dir / "mod_info.json", MOD_INFO)
             write_jar(
                 mod_dir / "jars" / "mymod.jar",
                 {
@@ -108,7 +110,7 @@ class SaveCompatLoadsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             mod_dir = root / "mod"
-            _write(mod_dir / "mod_info.json", '{"id":"mymod"}')
+            _write(mod_dir / "mod_info.json", MOD_INFO)
             write_jar(
                 mod_dir / "jars" / "mymod.jar",
                 {"data/scripts/mymod/MyModPlugin.class": build_class_file("data/scripts/mymod/MyModPlugin")},
@@ -163,7 +165,7 @@ class SaveCompatInnerClassTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             mod_dir = root / "mod"
-            _write(mod_dir / "mod_info.json", '{"id":"mymod"}')
+            _write(mod_dir / "mod_info.json", MOD_INFO)
             write_jar(
                 mod_dir / "jars" / "mymod.jar",
                 {
@@ -206,7 +208,7 @@ class SaveCompatVanillaAliasTests(unittest.TestCase):
             root = Path(directory)
             mod_dir = root / "mod"
             vanilla_dir = root / "vanilla"
-            _write(mod_dir / "mod_info.json", '{"id":"mymod"}')
+            _write(mod_dir / "mod_info.json", MOD_INFO)
             write_jar(
                 mod_dir / "jars" / "mymod.jar",
                 {"data/scripts/mymod/MyModPlugin.class": build_class_file("data/scripts/mymod/MyModPlugin")},
@@ -289,7 +291,7 @@ class SaveCompatLargeFileStreamingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             mod_dir = root / "mod"
-            _write(mod_dir / "mod_info.json", '{"id":"mymod"}')
+            _write(mod_dir / "mod_info.json", MOD_INFO)
             write_jar(
                 mod_dir / "jars" / "mymod.jar",
                 {"data/scripts/mymod/MyModPlugin.class": build_class_file("data/scripts/mymod/MyModPlugin")},

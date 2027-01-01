@@ -3,18 +3,26 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from bridgeforge import cli
 from bridgeforge.save import save_removal_plan
-from bridgeforge.save.save_compat import check_save_compat
+from bridgeforge.save.save_class_index import ModClassIndex
+from bridgeforge.save.save_compat import check_save_compat, compare_builds
 from bridgeforge.save.save_content_compat import check_save_content, removal_safety
-from bridgeforge.save.save_inspect import audit_scripts, inspect_save
-from bridgeforge.save.save_reader import SaveTruncatedError, root_is_closed
+from bridgeforge.save.save_doctor import diagnose
+from bridgeforge.save.save_ids import LoadedContent
+from bridgeforge.save.save_inspect import audit_scripts, growth_trend, inspect_save, save_provenance
+from bridgeforge.save.save_reader import SaveTruncatedError, parse_descriptor, root_is_closed
 from bridgeforge.save.save_snapshot import SaveSnapshotError, snapshot_restore, snapshot_tag
-from tests.support import link_dir, resolved_temp_dir, write_text as _write
+from bridgeforge.save.save_summary import redacted_summary
+from tests.save_fixtures import write_jar, write_mod_class_jar, write_mod_data
+from tests.support import javac_path, link_dir, resolved_temp_dir, write_text as _write
+from tests.test_save_review import _core, _kinds, _mod, _run, _save as _campaign
 
 DESCRIPTOR = "<SaveGameData><characterName>A</characterName><gameVersion>0.98.5a-RC10</gameVersion></SaveGameData>"
 WHOLE = '<CampaignEngine z="0">\n<list>\n<mm.P z="1"></mm.P>\n<st>mm_ship</st>\n</list>\n</CampaignEngine>\n'
@@ -55,6 +63,246 @@ class CutOffTests(unittest.TestCase):
                 for more in ([], ["--json"]):
                     with self.subTest(name, more=more), contextlib.redirect_stdout(io.StringIO()):
                         self.assertEqual(cli.main(["save-doctor", str(save), "--mods", str(root / "mods"), *more]), code)
+
+
+class NameTests(unittest.TestCase):
+    """Which names of a save the installed classes answer for."""
+
+    def _built(self, root: Path, folder: str, register: str) -> Path:
+        """Mod `m`: `Plug extends Base`, and Base runs `register` on the XStream it is given."""
+        javac = javac_path()
+        if javac is None:
+            self.skipTest("no javac")
+        sources = {"com/thoughtworks/xstream/XStream": "package com.thoughtworks.xstream; public class XStream { public void alias(String n, Class c) {} }",
+                   "m/Yard": "package m; public class Yard {}", "m/Plug": "package m; public class Plug extends Base {}",
+                   "m/Base": "package m; public class Base { public void configureXStream(com.thoughtworks.xstream.XStream x) { %s } }" % register}
+        for name, text in sources.items():
+            _write(root / folder / f"{name}.java", text)
+        out = root / folder / "classes"
+        subprocess.run([javac, "-proc:none", "-d", str(out), *(str(root / folder / f"{name}.java") for name in sources)], check=True, capture_output=True)
+        mod = root / folder / "mods" / "m"
+        _write(mod / "mod_info.json", json.dumps({"id": "m", "version": "1.0", "jars": ["m.jar"], "modPlugin": "m.Plug"}))
+        write_jar(mod / "m.jar", {f"m/{name}.class": (out / "m" / f"{name}.class").read_bytes() for name in ("Yard", "Plug", "Base")})
+        return mod
+
+    def test_a_name_registered_in_the_plugins_superclass_counts_until_it_is_dropped(self) -> None:
+        with resolved_temp_dir() as root:
+            old, new = self._built(root, "old", 'x.alias("Yard", Yard.class);'), self._built(root, "new", "")
+            save = _campaign(root, '<x cl="Yard" z="2"></x>', (("m", "1.0"),))
+            self.assertEqual(check_save_compat(save, old, mods_dir=old.parent)["status"], "LOADS")
+            kept = check_save_compat(save, new, mods_dir=new.parent)  # the class is still there; only alias() is gone
+            self.assertEqual((kept["status"], [row["reference"] for row in kept["missing"]]), ("WILL_FAIL", ["Yard"]))
+            self.assertEqual(compare_builds(save, old, new)["dropped_in_new"], ["m.Yard"])
+            self.assertEqual((_kinds(diagnose(save, old.parent)), _kinds(diagnose(save, new.parent))), ([], ["CLASS_MISSING"]))
+
+    def test_a_class_attribute_nobody_provides_is_a_problem_and_xstreams_own_names_are_none(self) -> None:
+        with resolved_temp_dir() as root:
+            core = _core(root)
+            _mod(root, "a", ("a.P",))
+            for name, kinds in (("nexData", ["CLASS_UNRESOLVED"]), ("OldIntel", ["CLASS_UNRESOLVED"]), ("linked-hash-map", []), ("a.P", []), ("st", [])):
+                with self.subTest(name):
+                    save = _campaign(root, f'<x cl="{name}" z="2"></x>', (("a", "1.0"),))
+                    self.assertEqual(_kinds(diagnose(save, root / "mods", core)), kinds)
+
+    def test_an_inner_class_of_a_script_must_be_in_its_text(self) -> None:
+        with resolved_temp_dir() as root:
+            mod = _mod(root, "a")
+            _write(mod / "data/scripts/Foo.java", "package data.scripts;\npublic class Foo {\n  // class Gone {}\n  static class Kept {}\n}\n")
+            index = ModClassIndex(mod)
+            there = {name: index.provides(f"data.scripts.Foo{name}") for name in ("", "$Kept", "$Gone", "$1")}
+        self.assertEqual(there, {"": True, "$Kept": True, "$Gone": False, "$1": True})
+
+    def test_without_a_core_a_class_of_the_games_packages_is_not_settled(self) -> None:
+        package = "com.fs.starfarer.api.impl.campaign."
+        with resolved_temp_dir() as root:
+            mod = _mod(root, "a", (package + "Mine",))
+            save = _campaign(root, f'<x cl="{package}Mine" z="2"></x>\n<x cl="{package}Dropped" z="3"></x>', (("a", "1.0"),))
+            blind, told = check_save_compat(save, mod, mods_dir=root / "mods"), check_save_compat(save, mod, mods_dir=root / "mods", vanilla_core=_core(root))
+            doctor = diagnose(save, root / "mods")
+        self.assertEqual((blind["status"], [row["reference"] for row in blind["limitations"]]), ("LOADS_WITH_LIMITATIONS", [package + "Dropped"]))
+        self.assertIn("no core was given", blind["limitations"][0]["reason"])
+        self.assertEqual((told["status"], [row["reference"] for row in told["missing"]]), ("WILL_FAIL", [package + "Dropped"]))
+        self.assertTrue(any(package + "Dropped" in note for note in doctor["skipped"]))
+
+    def test_a_class_written_as_text_is_looked_up(self) -> None:
+        with resolved_temp_dir() as root:
+            core = _core(root)
+            _mod(root, "a", ("a.P",))
+            for body, kinds in (("<java-class>gone.Handler</java-class>", ["CLASS_UNRESOLVED"]), ("<java-class>[La.Gone;</java-class>", ["CLASS_MISSING"]),
+                                ('<k cl="java-class">gone.Handler</k>', ["CLASS_UNRESOLVED"]), ("<java-class>a.P</java-class><java-class>[I</java-class>", [])):
+                with self.subTest(body):
+                    self.assertEqual(_kinds(diagnose(_campaign(root, body, (("a", "1.0"),)), root / "mods", core)), kinds)
+
+    def test_a_backslash_in_an_entrys_name_is_no_folder(self) -> None:
+        with resolved_temp_dir() as root:
+            mod = _mod(root, "a", ("a.P", "a.Gone"))
+            jar = mod / "jars" / "mod.jar"
+            jar.write_bytes(jar.read_bytes().replace(b"a/Gone.class", b"a\\Gone.class"))
+            self.assertEqual(ModClassIndex(mod).canonical, {"a.P"})
+
+
+class ContentTests(unittest.TestCase):
+    """Which ids the game has after loading."""
+
+    FACTION = ('<Faction z="2">\n<id>pirates</id>\n<knownShips z="3">\n<st>mm_ship</st>\n</knownShips>\n'
+               '<secondaryColorSegmentsOverride>0</secondaryColorSegmentsOverride>\n</Faction>')
+
+    def _tables(self, root: Path) -> tuple[Path, Path]:
+        core, mod = _core(root), _mod(root, "mm")
+        write_mod_data(mod, hulls=("mm_ship",), weapons=("mm_gun",), factions=("mmf",))
+        _write(core / "data/world/factions/factions.csv", "faction\ndata/world/factions/pirates.faction\n")
+        _write(mod / "data/world/factions/factions.csv", "faction\ndata/world/factions/mmf.faction\n")
+        _write(core / "data/hulls/ship_data.csv", "name,id\nWolf,wolf\n")
+        _write(mod / "data/hulls/ship_data.csv", "name,id\nShip,mm_ship\nNo file,mm_rowonly\n")
+        _write(mod / "data/weapons/weapon_data.csv", "name,id\nGun,mm_gun\n")
+        return core, mod
+
+    def test_a_file_without_its_row_and_a_row_without_its_file_define_nothing(self) -> None:
+        with resolved_temp_dir() as root:
+            core, mod = self._tables(root)
+            content = LoadedContent([core, mod])
+            self.assertEqual((content.ids()["hull"], content.ids()["weapon"], content.factions()), ({"wolf", "mm_ship"}, {"mm_gun"}, {"pirates", "mmf"}))
+            save = _campaign(root, self.FACTION, (("mm", "1.0"),))
+            self.assertEqual(_kinds(diagnose(save, root / "mods", core)), [])
+            for name, text in (("hulls/ship_data", "name,id\n#Ship,mm_ship\n"), ("weapons/weapon_data", "name,id\n#Gun,mm_gun\n"),
+                               ("world/factions/factions", "faction\n#data/world/factions/mmf.faction\n")):
+                _write(mod / "data" / f"{name}.csv", text)
+            off = LoadedContent([core, mod])
+            self.assertEqual((off.ids()["hull"], off.ids()["weapon"], off.factions()), ({"wolf"}, set(), {"pirates"}))
+            self.assertEqual(_kinds(diagnose(save, root / "mods", core)), ["FACTION_LIST_UNDEFINED"])
+
+    def test_a_hull_is_known_by_the_id_in_its_file_not_by_the_files_name(self) -> None:
+        with resolved_temp_dir() as root:
+            core, mod = self._tables(root)
+            _write(mod / "data/hulls/mm_ship.ship", '{"hullId":"mm_other"}')
+            self.assertEqual(LoadedContent([core, mod]).ids()["hull"], {"wolf"})
+            save = _campaign(root, '<savedVariant z="2" hId="mm_ship"></savedVariant>\n<savedVariant z="3" hId="mm_other"></savedVariant>', (("mm", "1.0"),))
+            result = check_save_content(save, mod, vanilla_core=core, mods_dir=root / "mods")
+        self.assertEqual([row["id"] for row in result["missing"]], ["mm_ship"])
+
+    def test_a_total_conversion_replaces_the_games_table(self) -> None:
+        with resolved_temp_dir() as root:
+            core, mod = self._tables(root)
+            _write(mod / "mod_info.json", json.dumps({"id": "mm", "version": "1.0", "replace": ["data/hulls/ship_data.csv", "data/world/factions/factions.csv"]}))
+            content = LoadedContent([core, mod])
+            self.assertEqual((content.ids()["hull"], content.factions()), ({"mm_ship"}, {"mmf"}))
+
+    def test_an_id_without_the_mods_prefix_is_named_where_only_an_id_can_stand(self) -> None:
+        with resolved_temp_dir() as root:
+            core, mod = _core(root), _mod(root, "mm")
+            write_mod_data(mod, hulls=("mmreaver",))
+            body = '<savedVariant z="2" hId="mmreaver"></savedVariant>\n<savedVariant z="4" hId="%s"></savedVariant>\n<st>nothing</st>'
+            for hull, status, ids in (("mmabyssal", "REVIEW", ["mmabyssal"]), ("wolf", "LOADS", [])):
+                with self.subTest(hull):
+                    save = _campaign(root, body % hull, (("mm", "1.0"),))
+                    result = check_save_content(save, mod, vanilla_core=core, mods_dir=root / "mods")
+                    self.assertEqual((result["status"], result["undeclared_ids"]), (status, ids))
+                    self.assertEqual(check_save_content(save, mod)["undeclared_ids"], [], "the other mods are not known")
+
+    def test_a_prefix_the_core_has_too_makes_no_id_the_mods(self) -> None:
+        with resolved_temp_dir() as root:
+            core, mod = _core(root), _mod(root, "mm")
+            write_mod_data(core, hulls=("mm_wolf",))
+            write_mod_data(mod, hulls=("mm_ship",))
+            save = _campaign(root, '<savedVariant z="2" hId="mm_ship"></savedVariant>\n<savedVariant z="3" hId="mm_gone"></savedVariant>', (("mm", "1.0"),))
+            result = check_save_content(save, mod, vanilla_core=core, mods_dir=root / "mods")
+        self.assertEqual((result["status"], result["missing"], result["open_ids"]), ("REVIEW", [], ["mm_gone"]))
+
+
+class SaidTests(unittest.TestCase):
+    """What a check did not look at is said, and nothing compared is no good answer."""
+
+    def test_two_folders_with_one_id_are_named(self) -> None:
+        with resolved_temp_dir() as root:
+            for folder in ("new", "old"):
+                _write(root / "mods" / folder / "mod_info.json", '{"id":"a","version":"1.0"}')
+                write_mod_class_jar(root / "mods" / folder, ["a.P"])
+            save = _campaign(root, '<x cl="a.P" z="2"></x>', (("a", "1.0"),))
+            notes = diagnose(save, root / "mods")["skipped"]
+            compat = check_save_compat(save, root / "mods" / "new", mods_dir=root / "mods")["notes"]
+        for said in (notes, compat):
+            self.assertTrue(any("installed more than once (new, old)" in note for note in said), said)
+
+    def test_the_doctor_says_what_it_does_not_look_for(self) -> None:
+        with resolved_temp_dir() as root:
+            _mod(root, "a", ("a.P",))
+            args = ("save-doctor", str(_campaign(root, "<x>1</x>", (("a", "1.0"),))), "--mods", str(root / "mods"))
+            plain, asked = _run(*args)[1], _run(*args, "--cycles")[1]
+        self.assertIn("only class names are checked", plain)
+        self.assertIn("MEMORY_CYCLE", plain)
+        self.assertIn("only class names are checked", asked)
+        self.assertNotIn("were not looked for", asked)
+
+    def test_the_second_classes_of_two_mods_keep_their_owners(self) -> None:
+        with resolved_temp_dir() as root:
+            for name in "ab":
+                _write(_mod(root, name) / f"data/scripts/F{name}.java", f"package data.scripts;\npublic class F{name} {{ }}\nclass H{name} {{ }}\n")
+            save = _campaign(root, '<x cl="data.scripts.Ha" z="2"></x>\n<x cl="data.scripts.Hb" z="3"></x>', (("a", "1.0"), ("b", "1.0")))
+            rows = diagnose(save, root / "mods", _core(root))["problems"]
+        self.assertEqual([(row["class"], row["owners"], row["classes"]) for row in rows],
+                         [("CLASS_IN_SCRIPT", ["a"], ["data.scripts.Ha"]), ("CLASS_IN_SCRIPT", ["b"], ["data.scripts.Hb"])])
+
+    def test_an_enabled_mod_that_cannot_be_told_is_counted(self) -> None:
+        with resolved_temp_dir() as root:
+            mod = _mod(root, "a", ("a.P",))
+            save = _campaign(root, '<x cl="a.P" z="2"></x>\n<y cl="gone.P" z="3"></y>', (("a", "1.0"),))
+            text = (save / "descriptor.xml").read_text(encoding="utf-8")
+            _write(save / "descriptor.xml", text.replace("</enabledMods>", '<EnabledModData z="98"><spec ref="999"></spec></EnabledModData><EnabledModData z="99"></EnabledModData></enabledMods>'))
+            self.assertEqual(parse_descriptor(save)["unresolved_mods"], 2)
+            self.assertTrue(any("2 enabled mod(s) of the save cannot be told" in note for note in diagnose(save, root / "mods")["skipped"]))
+            _write(save / "campaign.xml", (save / "campaign.xml").read_text(encoding="utf-8").replace("gone.P", "a.Gone"))
+            result = check_save_compat(save, mod, mods_dir=root / "mods")  # the class may be that mod's, so it is not called dropped
+        self.assertEqual((result["status"], result["missing"]), ("LOADS_WITH_LIMITATIONS", []))
+        self.assertIn("cannot be told", " ".join(result["notes"]))
+
+    def test_the_listeners_of_the_listener_manager_are_counted(self) -> None:
+        saved = '<saved z="5">\n<a.L z="6"></a.L>\n<a.L z="7"></a.L>\n</saved>'
+        with resolved_temp_dir() as root:
+            mod = _mod(root, "a", ("a.L",))
+            listeners = _campaign(root, f'<listenerManager z="2">\n<listeners z="3">\n{saved}\n</listeners>\n</listenerManager>')
+            self.assertEqual(audit_scripts(listeners, mod)["status"], "DUPLICATES_FOUND")
+            entities = _campaign(root, f'<LocationToken z="2">\n<o z="3">\n{saved}\n</o>\n</LocationToken>')
+            self.assertEqual(audit_scripts(entities, mod)["status"], "CLEAN")
+
+    def test_nothing_compared_is_unknown(self) -> None:
+        with resolved_temp_dir() as root:
+            mod, other = _mod(root, "a", ("a.P",)), _mod(root, "b", ("b.P",))
+            one = _campaign(root, '<x cl="a.P" z="2"></x>', (("a", "1.0"),))
+            none = _campaign(root, "<x>1</x>", (("a", "1.0"),), name="none")
+            self.assertEqual(growth_trend([one], mod_dir=mod)["status"], "UNKNOWN")
+            self.assertEqual(growth_trend([one, one], mod_dir=mod)["status"], "OK")
+            self.assertEqual(growth_trend([none, one], mod_dir=mod)["status"], "UNKNOWN")
+            provenance = save_provenance(one, mod_dirs=[mod, other])
+            self.assertIn("not enabled in the save, so not compared: b", provenance["reasons"])
+
+    def test_a_fingerprint_with_nothing_to_compare_is_no_pass(self) -> None:
+        with resolved_temp_dir() as root:
+            save = _campaign(root, "", (("a", "1.0"),))
+            log = root / "p.log"
+            _write(log, "BF-PROBE|0.3.20|fingerprint|INFO|save|cmdSave returned true;ts=1\n")
+            with contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(_run("save-fingerprint", str(save), "--compare", str(log))[0], 1)
+        self.assertIn("no section could be compared", said.getvalue())
+
+    def test_a_summary_is_never_written_into_the_save(self) -> None:
+        with resolved_temp_dir() as root:
+            mod = _mod(root, "a", ("a.P",))
+            save = _campaign(root, '<x cl="a.P" z="2"></x>', (("a", "1.0"),))
+            before = (save / "campaign.xml").read_bytes()
+            with self.assertRaisesRegex(ValueError, "inside the save"):
+                redacted_summary(save, mod, out_path=save / "campaign.xml")
+            self.assertEqual((save / "campaign.xml").read_bytes(), before)
+
+    def test_a_listed_jar_that_is_not_there_is_said(self) -> None:
+        with resolved_temp_dir() as root:
+            mod = _mod(root, "a", ("a.P",))
+            _write(mod / "mod_info.json", '{"id":"a","version":"1.0","jars":["jars/mod.jar","jars/gone.jar"]}')
+            save = _campaign(root, "<x>1</x>", (("a", "1.0"),))
+            self.assertTrue(any("jars/gone.jar" in note for note in diagnose(save, root / "mods")["skipped"]))
+            self.assertIn("jars/gone.jar", " ".join(audit_scripts(save, mod)["notes"]))
+            _write(mod / "mod_info.json", '{"id":"a","version":"1.0","jars":["jars/gone.jar"]}')
+            (mod / "jars" / "mod.jar").unlink()
+            self.assertEqual(audit_scripts(save, mod)["status"], "UNKNOWN", "no class was there to look for")
 
 
 class PlanTests(unittest.TestCase):

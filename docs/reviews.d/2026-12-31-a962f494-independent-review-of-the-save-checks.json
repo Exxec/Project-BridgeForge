@@ -42,8 +42,9 @@
       "kind": "K8",
       "fault": "a short name no plugin registers counts as provided when any class of a mod or the core ends in it; XStream cannot resolve it",
       "case": "the new build keeps the class and drops its alias() call",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_name_registered_in_the_plugins_superclass_counts_until_it_is_dropped",
+      "settled": "2027-01-01"
     },
     {
       "id": "3",
@@ -51,8 +52,9 @@
       "kind": "K4",
       "fault": "a class attribute whose value nobody provides is ignored, or called a possible field",
       "case": "cl=\"nexData\", cl=\"OldIntel\"",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_class_attribute_nobody_provides_is_a_problem_and_xstreams_own_names_are_none",
+      "settled": "2027-01-01"
     },
     {
       "id": "4",
@@ -60,8 +62,9 @@
       "kind": "K4",
       "fault": "an inner class of a loose script always counts as there",
       "case": "Foo.java without Gone, the save names Foo$Gone",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_an_inner_class_of_a_script_must_be_in_its_text",
+      "settled": "2027-01-01"
     },
     {
       "id": "5",
@@ -69,8 +72,9 @@
       "kind": "K7",
       "fault": "hulls, weapons and factions count as defined when their table row is off or a total conversion's replace list drops it; a .ship's file name counts as a hull id",
       "case": "a .ship whose ship_data.csv row starts with #",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_file_without_its_row_and_a_row_without_its_file_define_nothing, test_a_total_conversion_replaces_the_games_table, test_a_hull_is_known_by_the_id_in_its_file_not_by_the_files_name",
+      "settled": "2027-01-01"
     },
     {
       "id": "6",
@@ -78,8 +82,9 @@
       "kind": "K8",
       "fault": "without a core a missing com.fs.* class of a mod counts as the game's, and nothing says so",
       "case": "a mod that dropped a class of its own in com.fs.starfarer.api.impl",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_without_a_core_a_class_of_the_games_packages_is_not_settled",
+      "settled": "2027-01-01"
     },
     {
       "id": "7",
@@ -87,8 +92,9 @@
       "kind": "K4",
       "fault": "a class written as text is never looked at",
       "case": "<java-class>gone.Handler</java-class>",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_class_written_as_text_is_looked_up",
+      "settled": "2027-01-01"
     },
     {
       "id": "8",
@@ -96,8 +102,9 @@
       "kind": "K4",
       "fault": "an undefined id without the mod's prefix is ignored even where only an id can stand",
       "case": "hId=\"mmabyssal\"",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_an_id_without_the_mods_prefix_is_named_where_only_an_id_can_stand",
+      "settled": "2027-01-01"
     },
     {
       "id": "9",
@@ -115,8 +122,9 @@
       "kind": "K7",
       "fault": "an alias registered in the plugin's superclass is not seen",
       "case": "class Plug extends Base",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_name_registered_in_the_plugins_superclass_counts_until_it_is_dropped",
+      "settled": "2027-01-01"
     },
     {
       "id": "11",
@@ -124,8 +132,9 @@
       "kind": "K7",
       "fault": "of two installed folders with one mod id the last by name is taken without a word",
       "case": "two builds of one mod side by side",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_two_folders_with_one_id_are_named",
+      "settled": "2027-01-01"
     },
     {
       "id": "12",
@@ -143,8 +152,9 @@
       "kind": "K4",
       "fault": "the listeners of the sector's ListenerManager are not counted",
       "case": "ObjectRepository, list `saved`",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_the_listeners_of_the_listener_manager_are_counted",
+      "settled": "2027-01-01"
     },
     {
       "id": "14",
@@ -172,8 +182,9 @@
       "kind": "K4",
       "fault": "without --cycles the doctor does not say that reference cycles were not looked for, nor that fields are not checked",
       "case": "a save with a cycle",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_the_doctor_says_what_it_does_not_look_for",
+      "settled": "2027-01-01"
     },
     {
       "id": "17",
@@ -181,8 +192,9 @@
       "kind": "other",
       "fault": "problems of one package are merged under the first owner",
       "case": "two mods with a second class in data.scripts",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_the_second_classes_of_two_mods_keep_their_owners",
+      "settled": "2027-01-01"
     },
     {
       "id": "18",
@@ -190,8 +202,9 @@
       "kind": "K1",
       "fault": "an enabled mod whose reference cannot be resolved vanishes from the list",
       "case": "a damaged descriptor.xml",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_an_enabled_mod_that_cannot_be_told_is_counted",
+      "settled": "2027-01-01"
     },
     {
       "id": "19",
@@ -199,8 +212,9 @@
       "kind": "K6",
       "fault": "a jar entry written with a backslash counts as a class",
       "case": "a\\Gone.class",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_backslash_in_an_entrys_name_is_no_folder",
+      "settled": "2027-01-01"
     },
     {
       "id": "20",
@@ -208,8 +222,9 @@
       "kind": "K4",
       "fault": "nothing compared reads as good: save-growth with one save, a fingerprint with no comparable section, a given mod the save lacks",
       "case": "save-growth with one save",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_nothing_compared_is_unknown, test_a_fingerprint_with_nothing_to_compare_is_no_pass",
+      "settled": "2027-01-01"
     },
     {
       "id": "21",
@@ -217,8 +232,9 @@
       "kind": "other",
       "fault": "--out may be the save's own campaign.xml",
       "case": "save-summary SAVE --out SAVE/campaign.xml",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_summary_is_never_written_into_the_save",
+      "settled": "2027-01-01"
     },
     {
       "id": "22",
@@ -226,8 +242,9 @@
       "kind": "K9",
       "fault": "three repairs can be taken out and no test fails (the notes of save-doctor and save-scripts, a prefix shared with the core)",
       "case": "12 mutants, 3 left",
-      "status": "OPEN",
-      "evidence": "demonstrated by the reader on made-up files; to be repaired on this branch"
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_listed_jar_that_is_not_there_is_said, test_a_prefix_the_core_has_too_makes_no_id_the_mods",
+      "settled": "2027-01-01"
     }
   ]
 }

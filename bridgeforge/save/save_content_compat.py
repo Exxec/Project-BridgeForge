@@ -63,9 +63,8 @@ id to match; a prefix the core's ids share is no evidence), the data-id analogue
 A prefix is a guess at the owner, so such an id is `missing` only when nobody else can own it: a mods folder is given (`mods_dir`), every
 mod the save ever had is in it and could be read, and neither the core nor another mod has the prefix. Otherwise it is listed under
 `unattributed_prefix_matches`, with `id_place` true (`open_ids` names those), and the status is REVIEW.
-A token matching no prefix either is not reported at all (most `<st>` strings are not data ids;
-enumerating every unattributable string would be too noisy to be useful), which is a narrower
-stance than `save_compat`'s `limitations` bucket and is intentional here.
+A token matching no prefix either is reported only where nothing but an id can stand (`undeclared_ids`); most `<st>` strings are not
+data ids, and enumerating every unattributable string would be too noisy to be useful.
 """
 
 NO_IDS = "the mod declares no data id"
@@ -99,15 +98,16 @@ class _ContentScan:
         self.present: dict[str, dict] = {}
         self.missing: dict[str, dict] = {}
         self.unattributed: dict[str, dict] = {}
+        self.undeclared: dict[str, dict] = {}
 
     def feed(self, element: Element) -> None:
         for value, place, entry in element_values(element):
             if value in self.own or place and value in self.other:
                 self._feed_own(value, place, entry, element)
-            elif value in self.elsewhere or not (place or entry) or "_" not in value:
+            elif value in self.elsewhere or not (place or entry):
                 continue
-            else:
-                self._feed_unknown(value, place, element)
+            elif not ("_" in value and self._feed_unknown(value, place, element)) and place == LISTED and self.owner_known:
+                self._add(self.undeclared, value, element)
 
     def _feed_own(self, value: str, place: Place, entry: bool, element: Element) -> None:
         if not place and is_plain_word(value):
@@ -116,7 +116,8 @@ class _ContentScan:
         elif place or entry or not value.isdigit():
             self._add(self.present, value, element, category="other" if value in self.other else _categorize(value, self.universe))
 
-    def _feed_unknown(self, value: str, place: Place, element: Element) -> None:
+    def _feed_unknown(self, value: str, place: Place, element: Element) -> bool:
+        """Whether the name was settled: as generated, as the mod's, or as one with its prefix."""
         # Starsector can save a market ship under its generated <hull>_Hull variant id, and a damaged one under its generated
         # <hull>_default_D hull id (a sound Nomads save, 2026-12-29). Neither has a file, but the base hull is present and the game
         # rebuilds it.
@@ -124,19 +125,22 @@ class _ContentScan:
         prefix = value.split("_", 1)[0] + "_"
         if hull in self.hulls:
             self._add(self.present, value, element, category="generated_variant" if value.endswith("_Hull") else "generated_hull")
-        elif hull != value and hull in self.elsewhere or prefix not in self.prefixes or not place and prefix in self.shared_prefixes:
-            return
+        elif hull != value and hull in self.elsewhere:
+            return True
+        elif prefix not in self.prefixes or not place and prefix in self.shared_prefixes:
+            return False
         elif place and self.owner_known and prefix not in self.shared_prefixes:
             self._add(self.missing, value, element)
             self.effect_unknown &= place != LISTED
         else:
             self._add(self.unattributed, value, element, id_place=False)
             self.unattributed[value]["id_place"] |= place != NO_PLACE
+        return True
 
     def status(self) -> str:
         if self.missing and not self.effect_unknown:
             return "WILL_FAIL"
-        if self.missing or any(row["id_place"] for row in self.unattributed.values()):
+        if self.missing or self.undeclared or any(row["id_place"] for row in self.unattributed.values()):
             return "REVIEW"
         return "LOADS" if self.present else "UNKNOWN"
 
@@ -203,6 +207,9 @@ def _scan(save: Path, mod_dir: Path, vanilla_core: Path | None, mods_dir: Path |
         # places (runtime-created market ids, memory keys...): reported for review, never a load failure on their own.
         "unattributed_prefix_matches": _rows(scan.unattributed),
         "open_ids": [row["id"] for row in _rows(scan.unattributed) if row["id_place"]],
+        # Ids nobody declares, without this mod's prefix, in a place that holds only ids (`save_ids.LISTED`); listed only when every mod
+        # of the save and the core were read.
+        "undeclared_ids": [row["id"] for row in _rows(scan.undeclared)],
         "plain_words": sorted(scan.plain_words),
         "unread": unread,
         "notes": [*notes, *unread],
@@ -219,7 +226,8 @@ def check_save_content(save: Path, mod_dir: Path, *, vanilla_core: Path | None =
     Returns `status`, `present` (ids matched to the mod, by category), `missing` (ids of the mod that stand where an id stands but are
     absent from its data) and `unattributed_prefix_matches` (names with the mod's prefix that may be another mod's):
     - WILL_FAIL: an id is missing from one of the places checked first (`save_ids.LISTED`);
-    - REVIEW: an id is missing from another place, or one that may be the mod's is declared by nobody;
+    - REVIEW: an id is missing from another place, or one that may be the mod's is declared by nobody (`undeclared_ids` when it does
+      not even have the mod's prefix);
     - LOADS: ids of the mod are there and all are declared; UNKNOWN: none is there.
     `mods_dir`, the mods folder the save is loaded with, tells the mod's ids from other mods'; nothing is `missing` without it.
     """

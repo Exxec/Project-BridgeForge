@@ -44,6 +44,11 @@ def _mod(mods: Path, mod_id: str, version: str) -> None:
     (mods / mod_id).mkdir(parents=True)
     (mods / mod_id / "mod_info.json").write_text(json.dumps({"id": mod_id, "name": mod_id, "version": version}), encoding="utf-8")
 
+def _list_factions(folder: Path, *names: str) -> None:
+    """A faction exists only when a factions.csv lists its file."""
+    rows = "".join(f"data/world/factions/{name}.faction\n" for name in names)
+    (folder / "data" / "world" / "factions" / "factions.csv").write_text("faction\n" + rows, encoding="utf-8")
+
 
 class SaveDoctorTests(unittest.TestCase):
     def test_a_clean_save_has_no_known_problem(self) -> None:
@@ -156,11 +161,13 @@ class SaveDoctorTests(unittest.TestCase):
             core = root / "core"
             (core / "data" / "world" / "factions").mkdir(parents=True)
             (core / "data" / "world" / "factions" / "hegemony.faction").write_text('{"id": "hegemony"}', encoding="utf-8")
+            _list_factions(core, "hegemony")
             _mod(root / "mods", "minemod", "1.0")
             # One folder down, as Roider Union 2.3.1 keeps roider_mining/roider_dust.faction.
             (root / "mods" / "minemod" / "data" / "world" / "factions" / "sub").mkdir(parents=True)
             (root / "mods" / "minemod" / "data" / "world" / "factions" / "sub" / "mine.faction").write_text(
                 '{"id": "mine"}', encoding="utf-8")
+            _list_factions(root / "mods" / "minemod", "sub/mine")
             save = _save(root, [("minemod", "1.0")], body)
             result = diagnose(save, root / "mods", vanilla_core=core)
             without_core = diagnose(save, root / "mods")
@@ -200,9 +207,12 @@ class SaveDoctorTests(unittest.TestCase):
             core = root / "core" / "data"
             (core / "world" / "factions").mkdir(parents=True)
             (core / "world" / "factions" / "remnant.faction").write_text('{"id": "remnant"}', encoding="utf-8")
+            _list_factions(root / "core", "remnant")
             (core / "hulls").mkdir()
             (core / "hulls" / "nova.ship").write_text('{"hullId": "nova"}', encoding="utf-8")
+            (core / "hulls" / "ship_data.csv").write_text("name,id\nNova,nova\n", encoding="utf-8")
             (core / "weapons").mkdir()
+            (core / "weapons" / "pulselaser.wpn").write_text('{"id": "pulselaser"}', encoding="utf-8")
             (core / "weapons" / "weapon_data.csv").write_text("name,id\nPulse,pulselaser\n", encoding="utf-8")
             (core / "hullmods").mkdir()
             (core / "hullmods" / "hull_mods.csv").write_text("name,id\nArmor,heavyarmor\n", encoding="utf-8")
@@ -210,6 +220,7 @@ class SaveDoctorTests(unittest.TestCase):
             hulls = root / "mods" / "kept" / "data" / "hulls"
             hulls.mkdir(parents=True)
             (hulls / "mod_hull.ship").write_text('{"hullId": "mod_hull"}', encoding="utf-8")
+            (hulls / "ship_data.csv").write_text("name,id\nMod hull,mod_hull\n", encoding="utf-8")
             (hulls / "skins").mkdir()
             (hulls / "skins" / "skinned.skin").write_text('{"skinHullId": "skinned"}', encoding="utf-8")
             save = _save(root, [("kept", "1.0")], body)

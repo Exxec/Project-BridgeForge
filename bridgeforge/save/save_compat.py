@@ -91,6 +91,7 @@ silently claimed as a pass or a failure.
 _TAG_PATTERN = re.compile(
     r"<(/?)([A-Za-z_][\w.\-]*)((?:\s+[\w:.\-]+=\"[^\"]*\")*)\s*(/?)>"
 )
+_JAVA_CLASS = "java-class"  # XStream's name for an object of java.lang.Class: the element's text is the class
 _CLASS_ATTR_PATTERN = re.compile(r'(?<![\w:.\-])(?:' + "|".join(CLASS_ATTRIBUTES) + r')="([^"]*)"')
 
 
@@ -149,7 +150,8 @@ def _sample_path(state: _StreamState, tag: str) -> str:
 
 def _scan_save_tokens(campaign_xml: Path):
     """Stream campaign.xml line-by-line, yielding (token, is_class_attr, sample_path) for each candidate: every element name, and
-    the value of every attribute that names a class (CLASS_ATTRIBUTES). An array's `-array` suffix is left out.
+    the value of every attribute that names a class (CLASS_ATTRIBUTES), and the text of a `<java-class>`. An array's `-array` suffix is
+    left out. A field declared as Class holds such a text too, but nothing in the save marks it.
 
     Never loads the whole ~10MB file into memory at once; a plain per-line
     readline() scan is enough because the game's XStream writer emits one
@@ -170,8 +172,20 @@ def _scan_save_tokens(campaign_xml: Path):
                 yield _decode_element_name(name).removesuffix("-array"), False, _sample_path(state, name)
                 for cl_match in _CLASS_ATTR_PATTERN.finditer(attrs):
                     yield cl_match.group(1).removesuffix("-array"), True, _sample_path(state, name)
+                if _JAVA_CLASS in (name, *(cl.group(1) for cl in _CLASS_ATTR_PATTERN.finditer(attrs))):
+                    named = _class_of_text(line[match.end():].split("<", 1)[0])
+                    if named:
+                        yield named, True, _sample_path(state, name)
                 if not self_closing:
                     state.stack.append(name)
+
+
+def _class_of_text(text: str) -> str:
+    """`gone.Handler`, `[Lgone.Handler;` -> gone.Handler; empty for an array of numbers."""
+    text = text.strip()
+    if text.startswith("["):
+        return text.lstrip("[")[1:].rstrip(";") if text.endswith(";") else ""
+    return text
 
 
 FIELDS_NOT_CHECKED = "only class names are checked: a field removed or made transient can still stop the load (RC8-32)"
@@ -193,10 +207,11 @@ def _vanilla_lookup(vanilla_core: Path | None, notes: list[str]) -> ModClassInde
 
 def enabled_mod_folders(save: Path, mods_dir: Path, notes: list[str]) -> dict[str, Path]:
     """The installed folder of every mod the save has enabled, by id; of all installed mods when it has no readable mod list."""
-    from .save_doctor import installed_mods
+    from .save_doctor import doubled_mods, installed_mods
     from .save_reader import SaveReadError, parse_descriptor
 
     installed = installed_mods(mods_dir)
+    notes += [f"{mod_id} is installed more than once ({', '.join(names)}): {names[-1]} was looked at" for mod_id, names in doubled_mods(mods_dir).items()]
     try:
         wanted = [str(mod.get("id") or "") for mod in parse_descriptor(save)["enabled_mods"]]  # type: ignore[attr-defined]
     except SaveReadError:
@@ -224,6 +239,8 @@ def unknown_owners(save: Path, mods_dir: Path | None, own: str | None) -> list[s
     except SaveReadError:
         return ["the save's mod list could not be read, so a name nobody has can be another mod's"]
     ever, enabled = ({str(mod.get("id") or "") for mod in descriptor[key]} for key in ("all_mods_ever_enabled", "enabled_mods"))  # type: ignore[attr-defined]
+    if descriptor["unresolved_mods"]:
+        return ["the save's mod list names a mod that cannot be told, so a name nobody has can be that mod's"]
     if own not in enabled:
         return ["the save does not have this mod enabled, so a name nobody has is another mod's or a leftover"]
     absent = sorted((ever | enabled) - (enabled & {*installed_mods(mods_dir), own}))
@@ -312,8 +329,8 @@ def check_save_compat(save_path: Path, mod_dir: Path, *, vanilla_core: Path | No
     ambiguous: dict[str, list[str]] = {}
     limitations: dict[str, dict] = {}
     tokens = _tokens_with_counts(campaign_xml)
-    for token, (times, sample_path, _is_class) in tokens.items():
-        judged = providers.judge(token)
+    for token, (times, sample_path, is_class) in tokens.items():
+        judged = providers.judge(token, is_class)
         if judged.kind in (HELD, UNSURE) and own in judged.owners:
             classes = index.resolve(token.replace("_-", "$")) or {index.broken_aliases.get(token, token)}
             if len(classes) > 1:
@@ -327,10 +344,14 @@ def check_save_compat(save_path: Path, mod_dir: Path, *, vanilla_core: Path | No
     fields = _field_names({name for name in limitations if "." not in name and not tokens[name][2]}, providers)
     for name in fields:
         del limitations[name]
+    for name in [name for name, row in limitations.items() if "." not in name and row["package_of_this_mod"] and not doubts]:
+        missing[name] = {key: value for key, value in limitations.pop(name).items() if key != "package_of_this_mod"}
     if fields:
         notes.append(f"{len(fields)} name(s) that look like classes are fields of an installed class: " + ", ".join(sorted(fields)[:8]))
     if any(row["package_of_this_mod"] for row in limitations.values()):
         notes += doubts
+    if index.aliases_unread:
+        notes.append(f"short names count as known: {index.aliases_unread}")
     if index.unpaired_aliases:
         notes.append(f"{len(index.unpaired_aliases)} name(s) the plugin registers could not be tied to a class: " + ", ".join(sorted(index.unpaired_aliases)[:5]))
     return {
@@ -358,8 +379,8 @@ def _referenced(found: dict[str, dict]) -> dict:
 
 def _still_named(token: str, class_name: str, new: ModClassIndex) -> bool:
     """Whether the new build still gives `token` a class: the same one, or the one its plugin registers the name for (a moved class
-    keeps loading under its old alias)."""
-    return class_name in new.canonical or new.explicit_aliases.get(token) in new.canonical
+    keeps loading under its old alias). A short name needs a plugin that registers it, also when the class is still there."""
+    return class_name in new.canonical and new.provides(token) or new.explicit_aliases.get(token) in new.canonical
 
 
 def compare_builds(save_path: Path, old_jar_or_mod: Path, new_jar_or_mod: Path) -> dict:

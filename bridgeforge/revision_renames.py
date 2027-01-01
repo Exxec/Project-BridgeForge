@@ -118,6 +118,19 @@ def _removed_ids_named(removed_ids: dict[str, list[str]], save: Path) -> list[st
                    if place and value in removed})
 
 
+def _pack_core(compat: dict[str, object]) -> Path | None:
+    """The core the pack names (`save_compat.core`), else the registered target's: without one, a class this revision removes from a
+    package of the game cannot be told from the game's own."""
+    from bridgeforge.targets import TargetError, state_dir, target_core
+
+    if compat.get("core"):
+        return Path(str(compat["core"]))
+    try:
+        return target_core(state_dir())
+    except (TargetError, OSError, ValueError):
+        return None  # no target on this machine: the answer then lists such classes as unsettled
+
+
 def _pack_problems(pack: object, working: Path, removed: dict) -> list[str]:
     from bridgeforge.save.save_compat import SaveCompatError, check_save_compat
 
@@ -126,11 +139,11 @@ def _pack_problems(pack: object, working: Path, removed: dict) -> list[str]:
     problems = [f"migration pack lacks {field} (docs/MIGRATION_PACK_CONTRACT.md)" for field in PACK_FIELDS if not str(pack.get(field) or "").strip()]
     compat = pack.get("save_compat")
     save, mods = (compat.get("save"), compat.get("mods")) if isinstance(compat, dict) else (None, None)
-    if not save:
+    if not save or not isinstance(compat, dict):
         problems.append("migration pack names no save to check with save-compat (save_compat.save)")
         return problems
     try:
-        result = check_save_compat(Path(save), working, mods_dir=Path(mods) if mods else None)
+        result = check_save_compat(Path(save), working, mods_dir=Path(mods) if mods else None, vanilla_core=_pack_core(compat))
         ids = _removed_ids_named(removed["ids"], Path(save))
     except (SaveCompatError, OSError, ValueError) as exc:
         return [*problems, f"save-compat could not check {save}: {exc}"]
