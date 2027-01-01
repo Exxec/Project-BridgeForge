@@ -33,7 +33,7 @@ def add_parser(subcommands) -> None:
     doctor_cmd.add_argument("--json", action="store_true")
     fingerprint_cmd = subcommands.add_parser("save-fingerprint", help="the probe's save fingerprint sections computed from a save folder without the game (markets and player cargo; the other sections are listed as not comparable offline); --compare another offline fingerprint JSON or a probe log")
     fingerprint_cmd.add_argument("save", type=Path, help="save folder (holding campaign.xml and descriptor.xml)")
-    fingerprint_cmd.add_argument("--compare", type=Path, metavar="FILE_OR_LOG", help="an offline fingerprint JSON or a probe log with fingerprint| lines; per section equal / differ / not-comparable (exit 1 when any differs)")
+    fingerprint_cmd.add_argument("--compare", type=Path, metavar="FILE_OR_LOG", help="an offline fingerprint JSON or a probe log with fingerprint| lines; per section equal / differ / not-comparable (exit 1 when any differs, or none could be compared)")
     fingerprint_cmd.add_argument("--json", action="store_true")
     rplan_cmd = subcommands.add_parser("save-removal-plan", help="for each object of a missing mod's class in a save: droppable (nothing outside refers to it) or blocked (lists the outside references); read-only, the plan for a fix on a copy")
     rplan_cmd.add_argument("save", type=Path)
@@ -205,6 +205,10 @@ def _run_save_removal_plan(args: argparse.Namespace) -> int:
               + (f"  referenced from {', '.join(row['ref_examples'])}" if row["ref_examples"] else "")
               + (f"  blocked through {row['blocked_through']['class']}, line {row['blocked_through']['line']}" if "blocked_through" in row else "")
               + (f"  only together with line(s) {', '.join(map(str, row['together_with'][:5]))}" if "together_with" in row else ""))
+    if result["rows_not_listed"]:
+        print(f"  and {result['rows_not_listed']} more, not listed here")
+    for text in result["skipped"]:
+        print(f"  not checked: {text}")
     if result["not_planned"]:
         print(f"Not planned, they can belong to {', '.join(result['not_planned_owners'])}: {', '.join(result['not_planned'][:10])}")
     return 0
@@ -222,6 +226,9 @@ def _run_save_fingerprint(args: argparse.Namespace) -> int:
         print(json.dumps({**result, **({"comparison": comparison} if comparison else {})}, indent=2, ensure_ascii=False))
     else:
         print(render(result, comparison))
+    if comparison and not {"equal", "differ"} & set(comparison.values()):
+        print("bridgeforge: no section could be compared: this says nothing about the two saves", file=sys.stderr)
+        return 1
     return 1 if comparison and "differ" in comparison.values() else 0
 
 
@@ -274,7 +281,7 @@ def _run_save_doctor(args: argparse.Namespace) -> int:
         return 2
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
-        return 0
+        return 0 if result["verdict"] == "NO_KNOWN_PROBLEM" else 1
     print(f"{result['verdict']}: {result['character']} ({result['game_version']}, {result['enabled_mods']} mods)")
     for problem in result["problems"]:
         print(f"  {problem['class']:16} {_problem_text(problem)}")
@@ -282,6 +289,8 @@ def _run_save_doctor(args: argparse.Namespace) -> int:
         print(f"  recovery {name}: {text}")
     for text in result["skipped"]:
         print(f"  not checked: {text}")
+    for text in result["not_covered"]:
+        print(f"  not covered: {text}")
     return 0 if result["verdict"] == "NO_KNOWN_PROBLEM" else 1
 
 
@@ -327,7 +336,7 @@ def _run_save_readers(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
     else:
         print(f"Status: {status}")
-        for key in ("missing", "duplicates", "warnings", "open_ids", "reasons", "unchecked", "notes"):
+        for key in ("missing", "duplicates", "warnings", "open_ids", "undeclared_ids", "reasons", "unchecked", "notes"):
             items = result.get(key) or []
             for item in items[:50] if isinstance(items, list) else []:
                 print(f"  {key.upper().rstrip('S')}: {item if isinstance(item, str) else json.dumps(item, sort_keys=True, default=str)}")

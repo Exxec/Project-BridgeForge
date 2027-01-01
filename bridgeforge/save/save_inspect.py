@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .save_aliases import SCRIPT_CONTAINERS
+from .save_aliases import holds_scripts
 from .save_compat import ModClassIndex, _mod_id, _package_of, _resolve_save_path
 from .save_reader import (
     Element,
@@ -104,7 +104,7 @@ class _Pass:
         for class_name in classes:
             package = _package_of(class_name)
             self.namespace_counts[package] = self.namespace_counts.get(package, 0) + 1
-        if len(element.path) >= 2 and element.path[-2] in SCRIPT_CONTAINERS:
+        if holds_scripts(element.path):
             holder_path = element.path[:-2]
             self.script_instances.append({"class": min(classes), "holder": "/" + "/".join(holder_path) if holder_path else "(sector)",
                                           "container": element.path[-2], "list": self._around[-1][0],
@@ -254,7 +254,7 @@ def diff_saves(
 def audit_scripts(save: Path | str, mod_dir: Path | str, *, vanilla_core: Path | str | None = None) -> dict[str, Any]:
     """Count mod-owned script and listener instances per holder, and flag duplicates.
 
-    Scripts stand in the lists `save_aliases.SCRIPT_CONTAINERS` names: `scripts` and the listener lists of the sector, `scr` of a
+    Scripts stand in the lists `save_aliases.holds_scripts` knows: `scripts` and the listener lists of the sector, `scr` of a
     location, `sc` of an entity. A "holder" is the object two levels above a script instance (its parent is the list itself);
     reported as that object's tag path, or `"(sector)"` when the list sits at the campaign root, with its `z` as `holder_z`:
     two objects with the same path are two holders. Ownership is attributed the same way `save_compat` attributes any class
@@ -323,12 +323,15 @@ def growth_trend(saves: list[Path | str], *, mod_dir: Path | str | None = None, 
         )
 
     warnings: list[dict[str, Any]] = []
+    reasons = ["fewer than two saves were given, so nothing was compared"] if len(points) < 2 else []
     for prev, curr in zip(points, points[1:]):
         for axis, prev_v, curr_v in (
             ("file_size_bytes", prev["file_size_bytes"], curr["file_size_bytes"]),
             ("mod_object_count", prev["mod_object_count"], curr["mod_object_count"]),
         ):
             if prev_v <= 0:
+                if curr_v > 0:
+                    reasons.append(f"{axis} went from 0 to {curr_v} ({curr['save']}): no rate can be given")
                 continue
             ratio = curr_v / prev_v
             if ratio >= growth_rate_warning:
@@ -350,7 +353,8 @@ def growth_trend(saves: list[Path | str], *, mod_dir: Path | str | None = None, 
         "growth_rate_warning_threshold": growth_rate_warning,
         "points": points,
         "warnings": warnings,
-        "status": "GROWTH_WARNING" if warnings else "OK",
+        "reasons": reasons,
+        "status": "GROWTH_WARNING" if warnings else "UNKNOWN" if reasons else "OK",
     }
 
 
@@ -438,6 +442,8 @@ def save_provenance(save: Path | str, *, mod_dirs: list[Path | str]) -> dict[str
     absent = sorted(set(current) - {str(mod.get("id")) for mod in descriptor["enabled_mods"]})
     if not comparisons:
         reasons.append("none of the given mods is enabled in the save: nothing was compared")
+    elif absent:
+        reasons.append("not enabled in the save, so not compared: " + ", ".join(absent))
     return {
         "schema_version": 1,
         "mode": "READ_ONLY_SAVE_PROVENANCE",

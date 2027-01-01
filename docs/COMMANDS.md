@@ -2966,7 +2966,7 @@ the probe's save fingerprint sections computed from a save folder without the ga
 | Argument | Notes | Help |
 |---|---|---|
 | `save` | - | save folder (holding campaign.xml and descriptor.xml) |
-| `--compare` FILE_OR_LOG | - | an offline fingerprint JSON or a probe log with fingerprint\| lines; per section equal / differ / not-comparable (exit 1 when any differs) |
+| `--compare` FILE_OR_LOG | - | an offline fingerprint JSON or a probe log with fingerprint\| lines; per section equal / differ / not-comparable (exit 1 when any differs, or none could be compared) |
 | `--json` | - | - |
 
 ## save-removal-plan

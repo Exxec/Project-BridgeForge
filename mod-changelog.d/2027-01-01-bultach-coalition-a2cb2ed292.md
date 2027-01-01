@@ -1,0 +1,1 @@
+- **Bultach Coalition** 1.1.7 release+bf.3: The author's own hull-mod conflict counters are back in eight hull mods: our earlier repair had moved them onto the ship, which the game has only just built there, so the conflict note was never cleared (by javap of RC10, RC8-118; not yet watched in the refit screen).

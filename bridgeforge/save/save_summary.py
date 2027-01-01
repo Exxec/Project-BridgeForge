@@ -40,6 +40,9 @@ def redacted_summary(
     vanilla_core: Path | str | None = None,
 ) -> dict:
     descriptor = parse_descriptor(save)
+    target = Path(out_path).expanduser().resolve()
+    if target.is_relative_to(Path(descriptor["save_dir"]).resolve()):
+        raise ValueError(f"{target} is inside the save: the save is never written")
     save_id_hash = hashlib.sha256(descriptor["save_dir"].encode("utf-8")).hexdigest()[:16]
 
     mods = [
@@ -81,7 +84,6 @@ def redacted_summary(
         "checks": checks,
     }
 
-    out_path = Path(out_path).expanduser().resolve()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
     return summary

@@ -7,7 +7,7 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-from bridgeforge.game_csv import game_ids
+from bridgeforge.game_csv import game_ids, loader_rows
 from bridgeforge.scan.scan_json import _csv_header
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -45,19 +45,20 @@ def _table_ids(path: Path, unread: list[str], must_have_ids: bool = True) -> set
 
 
 def _declared_and_stems(directory: Path, suffix: str, key: str, unread: list[str]) -> set[str]:
-    """The id each file declares, and its file name without the suffix: a save made by code may use either."""
-    declared = re.compile(rf'"?\b{key}\b"?\s*:\s*"([^"]+)"')
+    """The id each file declares. Its file name without the suffix counts too for a variant, which a save made by code may name by either,
+    and for a file that declares none."""
+    declared = re.compile(rf'^(?!\s*#).*?"?\b{key}\b"?\s*:\s*"([^"]+)"', re.MULTILINE)  # a line that starts with # is a comment
     ids: set[str] = set()
     for path in sorted(directory.rglob(f"*{suffix}")) if directory.is_dir() else ():
         if not path.is_file():
             continue
-        ids.add(path.stem)
         try:
             found = declared.search(path.read_text(encoding="utf-8-sig", errors="replace"))
         except OSError as exc:
             unread.append(f"{path.name} cannot be read ({type(exc).__name__}): only its file name counts")
+            ids.add(path.stem)
             continue
-        ids |= {found.group(1)} if found else set()
+        ids |= ({found.group(1).strip()} if found else set()) | (set() if found and suffix != ".variant" else {path.stem})
     return ids
 
 
@@ -76,6 +77,82 @@ def _json_ids(directory: Path, pattern: str, key: str, unread: list[str]) -> set
 
 def faction_file_ids(directory: Path) -> set[str]:
     return _json_ids(directory, "*.faction", "id", [])
+
+
+def _strings(value: object) -> Iterator[str]:
+    """Every text in a JSON value, the keys of its objects included."""
+    if isinstance(value, str):
+        yield value.strip()
+    elif isinstance(value, dict):
+        yield from value
+        for inner in value.values():
+            yield from _strings(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from _strings(inner)
+
+
+_SPEC_TABLES = {  # kind: spec files, the key of their id, the table that must have a row for them
+    "hull": ("*.ship", "hullId", "data/hulls/ship_data.csv"),
+    "weapon": ("*.wpn", "id", "data/weapons/weapon_data.csv"),
+}
+_FACTIONS = "data/world/factions/factions.csv"
+
+
+def _rows_of(path: Path) -> list[dict[str, str]]:
+    """A table's rows as the game's own parser reads them (header cells trimmed, a space before a quote); none when it is absent."""
+    try:
+        return loader_rows(path.read_text(encoding="utf-8-sig", errors="replace"))
+    except OSError:
+        return []  # no such table in this folder: most mods have only some of them
+
+
+def own_faction_names(data: Path) -> set[str]:
+    """Every name the mod's own .faction files hold: an id of them that nothing declares was never there, so no update took it away."""
+    files = sorted((data / "world" / "factions").rglob("*.faction"))
+    return {name for path in files for name in _strings(_load_lenient_json_file(path))}
+
+
+class LoadedContent:
+    """The ids the game has after loading the core (first) and the save's mods together. A `.ship` or `.wpn` without a row in
+    ship_data.csv or weapon_data.csv is dropped (RC8-123), a faction exists when a factions.csv lists its file, and a table a mod's
+    `replace` list names counts only as far as that mod has it (RC8-78)."""
+
+    def __init__(self, folders: list[Path]) -> None:
+        from bridgeforge.conversion_checks import replace_list
+
+        self.folders = [Path(folder) for folder in folders]
+        self.replaced = {name: folder for folder in self.folders[1:] for name in replace_list(folder)}
+
+    def _tables(self, name: str) -> list[Path]:
+        owner = self.replaced.get(name)
+        return [folder / name for folder in ([owner] if owner is not None else self.folders)]
+
+    def _rows(self, name: str) -> set[str]:
+        return {value for path in self._tables(name) for row in _rows_of(path) if (value := row.get("id", "").strip())}
+
+    def ids(self) -> dict[str, set[str]]:
+        found = {"hullmod": self._rows("data/hullmods/hull_mods.csv"), "wing": self._rows("data/hulls/wing_data.csv")}
+        for kind, (pattern, key, table) in _SPEC_TABLES.items():
+            specs = set().union(*(_json_ids(folder / "data", pattern, key, []) for folder in self.folders))
+            found[kind] = specs & self._rows(table)
+        found["hull"] |= set().union(*(_json_ids(folder / "data", "*.skin", "skinHullId", []) for folder in self.folders))
+        return found
+
+    def factions(self) -> dict[str, dict[str, set[str]]]:
+        """Each faction's id -> the names its loaded files hold under each of their keys (`priorityShips`: hull ids and tags). A mod's file
+        for a faction of another one need not repeat the id."""
+        listed = {row.get("faction", "").strip().replace("\\", "/").lstrip("/") for path in self._tables(_FACTIONS) for row in _rows_of(path)}
+        found: dict[str, dict[str, set[str]]] = {}
+        for name in sorted(listed - {""}):
+            files = [data for folder in self.folders if (folder / name).is_file() and isinstance(data := _load_lenient_json_file(folder / name), dict)]
+            named: dict[str, set[str]] = {}
+            for key, value in (pair for data in files for pair in data.items()):
+                named.setdefault(key, set()).update(_strings(value))
+            for data in files:
+                if isinstance(data.get("id"), str):
+                    found[data["id"].strip()] = named
+        return found
 
 
 def collect_mod_id_universe(mod_dir: Path, unread: list[str] | None = None) -> dict[str, set[str]]:
@@ -158,6 +235,12 @@ _HELD_MAPS = frozenset({"wpn", "sM", "abilities", "abilityAI", "comp", "repData"
 _SKIP_LISTS = {"relations"}
 # XStream's own attributes hold object numbers and class names; sN, n and dN hold a ship's, entity's or variant's display name.
 _NO_ID_ATTRIBUTES = frozenset({"z", "ref", "cl", "class", "defined-in", "enum-type", "resolves-to", "sN", "n", "dN"})
+
+
+def may_be_no_id(element: Element, value: str) -> bool:
+    """Whether `value` stands in a LISTED place that holds other things than declared ids too: a fleet member's `sid` names a variant
+    the game made up (`286a_0`, `lasher_93e8`), and `d` is a duration or a whole JSON text (real saves, 2027-01-01)."""
+    return value in ((element.attrs.get("sid"),) if element.tag == "FMmbr" else (element.attrs.get("d"),) if element.tag == "d" else ())
 
 
 def is_plain_word(value: str) -> bool:

@@ -89,6 +89,19 @@ GAME_ALIASES = frozenset("""
     ZigFIDConfig ZigLeashAssignmentAI bp com.fs.starfarer.campaign.fleet.RepairTracker$CREvent e f-a fp i-a ip l-h-m oR st v2f
 """.split())
 
+# The short names XStream itself registers (javap of `XStream.setupAliases` in RC10's xstream-1.4.10.jar, 2027-01-01) and the one its
+# DynamicProxyMapper writes: in a class attribute they need no provider.
+XSTREAM_NAMES = frozenset("""
+    activation-data-flavor auth-subject awt-color awt-font awt-text-attribute big-decimal big-int bit-set boolean byte char charset chrono-field
+    chrono-unit chronology concurrent-hash-map constructor currency date day-of-week double duration dynamic-proxy empty-list empty-map empty-set
+    entry enum-map enum-set field file fixed-clock float gregorian-calendar hashtable hijrah-date hijrah-era instant int iso-field iso-unit
+    japanese-date japanese-era java-class julian-field linked-hash-map linked-hash-set linked-list list local-date local-date-time local-time
+    locale long map method minguo-date minguo-era month month-day null number object offset-clock offset-date-time offset-time path period
+    properties serialized-lambda set short singleton-list singleton-map singleton-set sorted-set sql-date sql-time sql-timestamp string
+    string-buffer string-builder system-clock temporal-value-range thai-buddhist-date thai-buddhist-era tick-clock trace tree-map tree-set uri
+    url uuid vector week-fields xml-duration year year-month zone-id zoned-date-time
+""".split())
+
 # The attributes that hold a class name: `class` is written `cl` (aliasSystemAttribute); `defined-in` (AbstractReflectionConverter, a
 # field two classes of one hierarchy declare), `enum-type` (EnumSetConverter, EnumMapConverter) and `resolves-to` keep their names, and
 # XStream calls mapper.realClass on each (javap of RC10's xstream-1.4.10.jar, 2026-12-29; RC8-102).
@@ -97,6 +110,12 @@ CLASS_ATTRIBUTES = ("cl", "class", "defined-in", "enum-type", "resolves-to")
 # Lists of scripts and listeners: BaseLocation.scripts is saved as `scr`, BaseCampaignEntity.scripts as `sc`; the sector's own
 # fields keep their names.
 SCRIPT_CONTAINERS = frozenset({"scripts", "scr", "sc", "listeners", "listenersWithTimeout"})
+
+
+def holds_scripts(path: tuple[str, ...]) -> bool:
+    """Whether the last element of `path` stands in a list of scripts or listeners. The listeners of the sector's ListenerManager stand in
+    `listenerManager/listeners/saved`; every location keeps its entities in a list of the name `saved` too (rig saves, 2026-12-31)."""
+    return len(path) >= 2 and (path[-2] in SCRIPT_CONTAINERS or path[-2] == "saved" and path[-4:-2] == ("listenerManager", "listeners"))
 
 # Names of packages that belong to the game or to Java, never to a mod.
 GAME_PACKAGES = ("java.", "javax.", "com.fs.", "org.lwjgl.", "org.json.", "org.apache.log4j.", "com.thoughtworks.xstream.")
@@ -119,13 +138,15 @@ _FALSE_TRUE = (3, 4)  # iconst_0, iconst_1
 class PluginAliases:
     """What a mod's plugin registers with XStream: `paired` is alias -> class (dotted, `$` for an inner class); `unpaired` holds
     names it loads in that code whose class could not be read beside them (an array, a loop). `twice` holds paired names it also
-    registers for another class: which of the two the game ends up with depends on the order the code runs in."""
+    registers for another class: which of the two the game ends up with depends on the order the code runs in. `unread` says why it may
+    register names that could not be read (a name or class worked out while the game runs, code of another mod); empty when it does not."""
 
-    __slots__ = ("paired", "twice", "unpaired")
+    __slots__ = ("paired", "twice", "unpaired", "unread")
 
     def __init__(self, paired: dict[str, str] | None = None, unpaired: set[str] | None = None) -> None:
         self.paired, self.unpaired = paired or {}, unpaired or set()
         self.twice: set[str] = set()
+        self.unread = ""
 
     def pair(self, name: str, target: str) -> None:
         if self.paired.get(name, target) != target:
@@ -145,25 +166,27 @@ def _class_by_name(descriptor: str, before: list[tuple[int, _Constant]]) -> int 
 
 
 _XSTREAM = "com/thoughtworks/xstream/XStream"
+_INVOKEDYNAMIC = 0xba
+_GAME_CODE = ("com/fs/", "com/thoughtworks/", "java/")
 _MAX_METHODS = 2_000
 _TAKES_NAME_AND_CLASS = "Ljava/lang/String;Ljava/lang/Class;"
 
 
-def _methods(entries: dict[str, Path], owner: str) -> list:
-    """The method bodies of one of the mod's classes, or none when it cannot be read."""
-    from bridgeforge.atlas.atlas_classfile import ClassFormatError, iter_method_code
+def _methods(entries: dict[str, Path], owner: str) -> tuple[list, str]:
+    """(the method bodies of one of the mod's classes, its superclass), or nothing when it cannot be read."""
+    from bridgeforge.atlas.atlas_classfile import ClassFormatError, iter_method_code, parse_class
     from bridgeforge.zipsafe import read_class
 
     jar = entries.get(owner + ".class")
     if jar is None:
-        return []
+        return [], ""
     try:
         with zipfile.ZipFile(jar) as archive:
             data = read_class(archive, owner + ".class")
-        return iter_method_code(data) if data else []
+        return (list(iter_method_code(data)), parse_class(data).super_name or "") if data else ([], "")
     except (OSError, zipfile.BadZipFile, KeyError, ClassFormatError):
         # The game cannot load a damaged class either, so it registers no name. A damaged jar was refused when it was indexed.
-        return []
+        return [], ""
 
 
 def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, Path]) -> list[tuple[str, str]]:
@@ -174,7 +197,7 @@ def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, P
     local: dict[int | None, _Constant] = {}
     calls = []
     before: list[tuple[int, _Constant]] = []  # the last instructions, each with the constant it loaded
-    for _pc, op, arg in instructions(code):
+    for pc, op, arg in instructions(code):
         depth = len(pushed)
         if op in (_LDC, _LDC_W):
             text, name = pool.string(arg), pool.class_name(arg)
@@ -198,11 +221,18 @@ def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, P
                 aliases.pair(pushed[at][1], pushed[at + 1][1].replace("/", "."))
                 # A table of names and classes registered in a loop: only its last pair stands beside the call.
                 aliases.unpaired |= {value for kind, value in (*pushed[:at], *pushed[at + 2:]) if kind == "S"}
+            elif owner == _XSTREAM and name in ("alias", "aliasType", "aliasPackage"):
+                aliases.unread = f"its plugin registers names with {name}() that are worked out while the game runs"
+                aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
             elif owner != _XSTREAM or name not in ("aliasAttribute", "aliasField", "omitField", "useAttributeFor", "addImplicitCollection"):
                 aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
             if _XSTREAM in descriptor and owner + ".class" in entries:
                 calls.append((owner, name))
+            elif _XSTREAM in descriptor and owner != _XSTREAM and not owner.startswith(_GAME_CODE):
+                aliases.unread = f"its plugin hands the registering of names to {owner.replace('/', '.')}, a class of another mod"
             pushed = []
+        elif op == _INVOKEDYNAMIC and _XSTREAM in pool.text(pool.entries[pool.entries[struct.unpack_from(">H", code, pc + 1)[0]][2]][2]):
+            aliases.unread = "its plugin registers names in a lambda, which is not read"
         before = [*before[-2:], (op, pushed[-1] if len(pushed) > depth else ("?", ""))]
     aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
     return calls
@@ -210,7 +240,8 @@ def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, P
 
 def plugin_aliases(plugin: str, entries: dict[str, Path]) -> PluginAliases:
     """The aliases the class `plugin` (dotted) registers in configureXStream, and in every method of the mod it hands the XStream
-    object to: Nexerelin does it in XStreamConfig, Roider Union in one method per class (javap 2026-12-29)."""
+    object to: Nexerelin does it in XStreamConfig, Roider Union in one method per class (javap 2026-12-29). A method the class does not
+    have itself is its superclass's."""
     aliases = PluginAliases()
     queue = [(plugin.replace(".", "/"), "configureXStream")]
     seen: set[tuple[str, str]] = set()
@@ -219,7 +250,12 @@ def plugin_aliases(plugin: str, entries: dict[str, Path]) -> PluginAliases:
         if target in seen:
             continue
         seen.add(target)
-        for _owner, name, code, pool, _params in _methods(entries, owner):
+        methods, above = _methods(entries, owner)
+        if above and not any(name == wanted for _owner, name, *_rest in methods):
+            queue.append((above, wanted))  # not written in this class: the one it inherits runs
+            if above + ".class" not in entries and not above.startswith(_GAME_CODE):
+                aliases.unread = f"its plugin inherits from {above.replace('/', '.')}, a class of another mod"
+        for _owner, name, code, pool, _params in methods:
             if name != wanted:
                 continue
             try:

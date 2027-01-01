@@ -260,7 +260,7 @@ def evaluate_upgrade(spec: object, evidence: object, run_identity: object = None
     for name in STAGE_ORDER:
         stage = by_name[name]
         result["failures"] += _stage_problems(stage, spec, previous_out)
-        previous_out = stage.get("save_out_hash", previous_out)
+        previous_out = stage.get("save_out_hash") or previous_out  # a stage that only loads writes none
         if name == "reload_saved" and judged["counted"] and not judged["failures"]:
             continue  # an observed, equal, bound fingerprint compare shows the saved campaign reloads with its state intact
         if name in LOAD_STAGES and stage.get("evidence_kind") == SERIALIZATION and not _load_observed(stage):

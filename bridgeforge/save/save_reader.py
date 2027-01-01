@@ -66,7 +66,7 @@ class SaveReadError(ValueError):
 
 
 class SaveTruncatedError(SaveReadError):
-    """A compressed campaign.xml that ends before its data does (a crash or full disk mid-save)."""
+    """A campaign file that ends before its data does (a crash or full disk mid-save)."""
 
 
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
@@ -79,6 +79,7 @@ class _Limited(io.RawIOBase):
 
     def __init__(self, source: IO[bytes] | zstd.ZstdFile, name: str) -> None:
         self._source, self._name, self._left = source, name, MAX_CAMPAIGN_BYTES
+        self._head = self._tail = b""
 
     def readable(self) -> bool:
         return True
@@ -93,12 +94,45 @@ class _Limited(io.RawIOBase):
         self._left -= len(data)
         if self._left < 0:
             raise SaveReadError(f"{self._name} holds over {MAX_CAMPAIGN_BYTES} bytes uncompressed: refusing to read it")
+        if data:
+            self._head = self._head if len(self._head) >= _EDGE else (self._head + data)[:_EDGE]
+            self._tail = (self._tail + data)[-_EDGE:]
+        elif _is_cut_off(self._head, self._tail):  # whole compressed data can hold an XML that was cut off
+            raise SaveTruncatedError(_CUT_OFF.format(self._name))
         buffer[:len(data)] = data
         return len(data)
 
 
 # What zipfile raises for a damaged, encrypted or unsupported entry.
 _BAD_ZIP = (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, lzma.LZMAError)
+
+
+_EDGE = 4096  # bytes at each end of a campaign that show whether its root element is closed
+
+
+def root_is_closed(head: bytes, tail: bytes) -> bool:
+    """The XML that begins with `head` and ends with `tail` ends with its root element."""
+    root = re.search(r"<([A-Za-z_][\w.\-]*)[\s/>]", re.sub(r"<\?xml[^>]*\?>", "", head.decode("utf-8", errors="replace"), count=1))
+    end = tail.decode("utf-8", errors="replace").rstrip()
+    return root is not None and (end.endswith(f"</{root.group(1)}>") or re.search(rf"<{re.escape(root.group(1))}(?:\s[^<>]*)?/>$", end) is not None)
+
+
+_CUT_OFF = "{} ends before its first element is closed: it was cut off while it was written"
+
+
+def _is_cut_off(head: bytes, tail: bytes) -> bool:
+    return head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<") and not root_is_closed(head, tail)
+
+
+def _refuse_cut_off(path: Path, handle: BinaryIO) -> None:
+    """A plain file carries no end mark of its own, so every check read a cut one as a save that names nothing more: save-removal said
+    SAFE_TO_REMOVE of a mod whose objects stood past the cut (106.3, 2026-12-31). An empty or foreign file is `open_campaign`'s to name."""
+    head = handle.read(_EDGE)
+    handle.seek(max(0, path.stat().st_size - _EDGE))
+    tail = handle.read()
+    handle.seek(0)
+    if _is_cut_off(head, tail):
+        raise SaveTruncatedError(_CUT_OFF.format(path.name))
 
 
 @contextlib.contextmanager
@@ -108,6 +142,7 @@ def _unpacked(path: Path, handle: BinaryIO, head: bytes) -> Iterator[BinaryIO]:
             yield stream
         return
     if not head.startswith(ZIP_MAGIC):
+        _refuse_cut_off(path, handle)
         yield handle
         return
     try:
@@ -135,7 +170,7 @@ def open_campaign(campaign_xml: Path | str) -> Iterator[BinaryIO]:
     - `campaign.zip`, which the game writes with `compressSaveGameData` (javap of RC10 `CampaignGameManager`, and a rig save).
 
     Anything that does not hold XML raises SaveReadError: read as text it would look like a save that names nothing. An empty or
-    zero-filled file, what a power loss leaves, raises SaveTruncatedError."""
+    zero-filled file, what a power loss leaves, and one that stops before its end raise SaveTruncatedError."""
     path = Path(campaign_xml)
     with path.open("rb") as handle, _unpacked(path, handle, handle.peek(64)) as stream:
         head = stream.peek(64)[:4096].removeprefix(b"\xef\xbb\xbf")  # type: ignore[attr-defined]  # both kinds are BufferedReaders
@@ -294,7 +329,8 @@ def parse_descriptor(save: Path | str) -> dict[str, Any]:
 
     `descriptor.xml` is small; this is the one place in this module that uses a full-DOM parse
     (see module docstring). Returns `all_mods_ever_enabled` (every `spec` ever recorded) and
-    `enabled_mods` (the `ref=`-resolved subset actually enabled for this save).
+    `enabled_mods` (the `ref=`-resolved subset actually enabled for this save). `unresolved_mods` counts the enabled entries that
+    name no mod because what they refer to is not there.
     """
     descriptor = descriptor_xml_path(save)
     try:
@@ -315,17 +351,21 @@ def parse_descriptor(save: Path | str) -> dict[str, Any]:
                 specs_by_z[z] = info
 
     enabled_mods: list[dict[str, Any]] = []
+    unresolved = 0
     enabled_el = root.find("enabledMods")
     if enabled_el is not None:
         for entry in enabled_el.findall("EnabledModData"):
             spec = entry.find("spec")
             if spec is None:
+                unresolved += 1
                 continue
             ref = spec.get("ref")
             if ref and ref in specs_by_z:
                 enabled_mods.append(specs_by_z[ref])
             elif spec.find("id") is not None:  # written in place: XStream refers back only to what it has written before
                 enabled_mods.append(_parse_spec(spec))
+            else:
+                unresolved += 1
 
     return {
         "save_dir": str(resolve_save_dir(save)),
@@ -334,6 +374,7 @@ def parse_descriptor(save: Path | str) -> dict[str, Any]:
         "game_version": _text(root, "gameVersion"),
         "all_mods_ever_enabled": list(specs_by_z.values()),
         "enabled_mods": enabled_mods,
+        "unresolved_mods": unresolved,
     }
 
 

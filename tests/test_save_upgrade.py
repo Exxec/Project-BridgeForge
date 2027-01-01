@@ -78,6 +78,16 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual(evaluate_upgrade(_spec(), None)["status"], "LIVE_PENDING")
         self.assertEqual(evaluate_upgrade(_spec(), {"stages": []})["status"], "LIVE_PENDING")
 
+    def test_a_stage_that_records_no_hash_does_not_hide_a_broken_chain(self) -> None:
+        # `save_out_hash: null` and a next stage without `save_in_hash` were equal, and the run was VERIFIED (106.3, 2026-12-31).
+        for silent in (True, False):
+            evidence = _evidence()
+            evidence["stages"][1]["save_out_hash"] = None
+            if silent:
+                del evidence["stages"][2]["save_in_hash"]
+            result = evaluate_upgrade(_spec(), evidence)
+            self.assertEqual(result["status"], "FAIL" if silent else "VERIFIED", result["failures"])
+
     def test_missing_stage_is_refused(self) -> None:
         evidence = _evidence()
         evidence["stages"] = [s for s in evidence["stages"] if s["stage"] != "reload_saved"]

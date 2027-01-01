@@ -34,14 +34,15 @@ from pathlib import Path
 
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
-from .save_class_index import MISSING, OPEN, UNSURE, ClassProviders, Judged, _package_of
-from .save_compat import _tokens_with_counts, _vanilla_lookup, class_indexes
-from .save_ids import faction_file_ids
+from .save_class_index import MISSING, NO_CORE, OPEN, UNSURE, ClassProviders, Judged, _package_of
+from .save_compat import FIELDS_NOT_CHECKED, _field_names, _tokens_with_counts, _vanilla_lookup, class_indexes
+from .save_ids import LoadedContent
 from .save_reader import (
-    SaveTruncatedError, _attributes, campaign_xml_path, open_campaign, open_campaign_text, parse_descriptor, resolve_save_dir,
+    SaveTruncatedError, _attributes, campaign_xml_path, open_campaign, open_campaign_text, parse_descriptor, resolve_save_dir, root_is_closed,
 )
 
 SCHEMA_VERSION = 1
+CYCLES_NOT_LOOKED_FOR = "memory cycles (MEMORY_CYCLE) were not looked for: --cycles does"
 RECOVERY = {
     "TRUNCATED": "low: the file is incomplete; use an older save or a backup",
     "MOD_MISSING": "high: reinstall the mod, or remove its content from a copy (Salvor stage 2)",
@@ -115,23 +116,6 @@ class _FactionIds:
             self._open.append({"name": opened.group(1), "id": None, "faction": False, "lists": {}})
 
 
-def _defined_content(vanilla_core: Path, enabled_folders: list[Path]) -> dict[str, set[str]]:
-    from bridgeforge.substitutes import data_ids
-
-    defined = data_ids(Path(vanilla_core) / "data")
-    for folder in enabled_folders:
-        for kind, ids in data_ids(Path(folder) / "data").items():
-            defined[kind] |= ids
-    return defined
-
-
-def _defined_factions(vanilla_core: Path, enabled_folders: list[Path]) -> set[str]:
-    defined = faction_file_ids(Path(vanilla_core) / "data" / "world" / "factions")
-    for folder in enabled_folders:
-        defined |= faction_file_ids(folder / "data" / "world" / "factions")
-    return defined
-
-
 def installed_mods(mods_dir: Path) -> dict[str, dict]:
     """Public provider contract used by Salvor: installed mods keyed by mod id. `version` is the dotted text a save's
     descriptor records, also for mod_info's {"major", "minor", "patch"} form (whose Python repr read as a changed version)."""
@@ -149,6 +133,16 @@ def installed_mods(mods_dir: Path) -> dict[str, dict]:
 _installed = installed_mods
 
 
+def doubled_mods(mods_dir: Path) -> dict[str, list[str]]:
+    """Mod ids more than one folder of `mods_dir` declares, with those folders: `installed_mods` can hold only the last of them."""
+    found: dict[str, list[str]] = {}
+    for info_path in sorted(Path(mods_dir).glob("*/mod_info.json")):
+        info = _load_lenient_json_file(info_path)
+        if isinstance(info, dict) and info.get("id"):
+            found.setdefault(str(info["id"]), []).append(info_path.parent.name)
+    return {mod_id: folders for mod_id, folders in found.items() if len(folders) > 1}
+
+
 def _truncated(campaign_xml: Path) -> bool:
     try:
         with open_campaign(campaign_xml) as handle:
@@ -157,14 +151,15 @@ def _truncated(campaign_xml: Path) -> bool:
                 last = (last + chunk)[-4096:]
     except SaveTruncatedError:
         return True
-    head, tail = first.decode("utf-8", errors="replace"), last.decode("utf-8", errors="replace").rstrip()
-    root = re.search(r"<([A-Za-z_][\w.\-]*)[\s>]", re.sub(r"<\?xml[^>]*\?>", "", head, count=1))
-    return not root or not tail.endswith(f"</{root.group(1)}>")
+    return not root_is_closed(first, last)
 
 
 BLOCKING = ("TRUNCATED", "MOD_MISSING", "CLASS_UNRESOLVED", "CLASS_MISSING", "NON_FINITE", "MEMORY_CYCLE", "FACTION_UNDEFINED",
             "FACTION_LIST_UNDEFINED")
 MAX_PLACES = 10
+HULLS_ONLY = "seen to stop the load for hulls only (RC8-43); expected for this kind"
+# 29 saves of eight mods that play on RC10 hold such an id (2027-01-01).
+AUTHORED = "the faction's own file names it, so the game had it from the first start of the campaign: an oversight of the mod, not a loss"
 
 
 class _NonFinite:
@@ -233,25 +228,38 @@ def _class_verdict(judged: Judged, unreadable: list[str], absent: list[str]) -> 
 
 
 def _class_problems(campaign_xml: Path, providers: ClassProviders, unreadable: list[str], absent: list[str], skipped: list[str]) -> list[dict]:
-    """CLASS_UNRESOLVED, CLASS_MISSING and CLASS_IN_SCRIPT, one per package."""
-    found: dict[tuple[str, str], dict] = {}
+    """CLASS_UNRESOLVED, CLASS_MISSING and CLASS_IN_SCRIPT, one per package, owners and reason."""
+    found: dict[tuple[str, str, tuple[str, ...], str], dict] = {}
     short: list[str] = []
-    for token, (times, sample_path, _is_class) in _tokens_with_counts(campaign_xml).items():
-        judged = providers.judge(token)
-        if judged.kind not in (MISSING, OPEN, UNSURE):
+    no_core: list[str] = []
+    tokens = _tokens_with_counts(campaign_xml)
+    judgements = {token: providers.judge(token, is_class) for token, (_times, _path, is_class) in tokens.items()}
+    # A short element name a mod has a class for, without registering it, is that class or a field: a field is declared somewhere.
+    fields = _field_names({token for token, judged in judgements.items() if judged.kind == OPEN and judged.owners and not tokens[token][2] and "." not in token}, providers)
+    for token, (times, sample_path, is_class) in tokens.items():
+        judged = judgements[token]
+        if judged.kind not in (MISSING, OPEN, UNSURE) or token in fields:
             continue
         package = _package_of(token.replace("_-", "$"))
-        if judged.kind == OPEN and not package:
+        if judged.kind == OPEN and judged.reason == NO_CORE:
+            no_core.append(token)
+            continue
+        if judged.kind == OPEN and not package and not is_class and not judged.owners:
             short.append(token)
             continue
+        if judged.kind == OPEN and judged.owners:
+            judged = judged._replace(kind=MISSING)
         kind, owners, reason = _class_verdict(judged, unreadable, absent)
-        item = found.setdefault((kind, package), {"occurrences": 0, "classes": set(), "owners": owners, "reason": reason, "sample_path": sample_path})
+        item = found.setdefault((kind, package, tuple(owners), reason if kind == "CLASS_IN_SCRIPT" else ""),
+                                {"occurrences": 0, "classes": set(), "owners": owners, "reason": reason, "sample_path": sample_path})
         item["occurrences"] += times
         item["classes"].add(token)
+    if no_core:
+        skipped.append(f"{len(no_core)} class(es) of the game's packages, which an enabled mod uses too, may be the game's or missing: {NO_CORE}: " + ", ".join(sorted(no_core)[:5]))
     if short and providers.vanilla is not None:
         skipped.append(f"{len(short)} name(s) look like classes but no mod or game class has them, and a field can be named so too: " + ", ".join(sorted(short)[:8]))
     problems = []
-    for (kind, package), item in sorted(found.items(), key=lambda kv: (-kv[1]["occurrences"], kv[0])):
+    for (kind, package, _owners, _reason), item in sorted(found.items(), key=lambda kv: (-kv[1]["occurrences"], kv[0])):
         classes = sorted(item["classes"])
         row = {"class": kind, "package": package, "occurrences": item["occurrences"], "examples": classes[:3], "classes": classes,
                "sample_path": item["sample_path"]}
@@ -261,16 +269,19 @@ def _class_problems(campaign_xml: Path, providers: ClassProviders, unreadable: l
 
 
 def _faction_problems(factions: _FactionIds, vanilla_core: Path, folders: list[Path]) -> list[dict]:
-    problems: list[dict] = [{"class": "FACTION_UNDEFINED", "faction": faction}
-                            for faction in sorted(factions.ids - _defined_factions(vanilla_core, folders))]
-    defined = _defined_content(vanilla_core, folders) if factions.lists else {}
+    content = LoadedContent([vanilla_core, *folders])
+    loaded = content.factions()
+    problems: list[dict] = [{"class": "FACTION_UNDEFINED", "faction": faction} for faction in sorted(factions.ids - set(loaded))]
+    defined = content.ids() if factions.lists else {}
     for faction, lists in sorted(factions.lists.items()):
         for name, values in sorted(lists.items()):
             kind = FACTION_LISTS[name]
-            missing = sorted(set(values) - defined[kind])
-            if missing:
-                row = {"class": "FACTION_LIST_UNDEFINED", "faction": faction, "list": name, "kind": kind, "ids": missing}
-                problems.append(row if kind == "hull" else {**row, "note": "seen to stop the load for hulls only (RC8-43); expected for this kind"})
+            # The game makes a damaged hull `<hull>_default_D` of every hull; a faction can hold it too (a sound save, 2026-12-21).
+            missing = {value for value in values if value not in defined[kind] and not (kind == "hull" and value.removesuffix("_default_D") in defined[kind])}
+            authored = missing & loaded.get(faction, {}).get(name, set())
+            for ids, note in ((missing - authored, "" if kind == "hull" else HULLS_ONLY), (authored, AUTHORED)):
+                row = {"class": "FACTION_LIST_UNDEFINED", "faction": faction, "list": name, "kind": kind, "ids": sorted(ids)}
+                problems += [row | ({"note": note} if note else {}) | ({"severity": "REVIEW"} if note == AUTHORED else {})] if ids else []
     return problems
 
 
@@ -316,6 +327,11 @@ def diagnose(save: Path, mods_dir: Path, vanilla_core: Path | None = None, cycle
         wanted = sorted(installed)
         skipped.append("descriptor.xml is missing: the enabled-mod list, MOD_MISSING and VERSION_CHANGED checks were skipped, "
                        "and every installed mod was taken as enabled")
+    unnamed = descriptor.get("unresolved_mods") or 0
+    if unnamed:
+        skipped.append(f"{unnamed} enabled mod(s) of the save cannot be told: descriptor.xml refers to an entry it does not hold")
+    skipped += [f"{mod_id} is installed more than once ({', '.join(names)}): {names[-1]} was looked at, and which one the game loads is not known"
+                for mod_id, names in doubled_mods(mods_dir).items() if mod_id in wanted]
     enabled: list[dict] = descriptor.get("enabled_mods") or []  # type: ignore[assignment]
     problems = _mod_problems(enabled, installed)
     truncated = _truncated(campaign_xml)
@@ -323,13 +339,14 @@ def diagnose(save: Path, mods_dir: Path, vanilla_core: Path | None = None, cycle
         problems.append({"class": "TRUNCATED", "file": str(campaign_xml)})
     else:
         folders = {mod_id: installed[mod_id]["folder"] for mod_id in wanted if mod_id in installed}
-        problems += _content_problems(campaign_xml, folders, sorted(set(wanted) - set(folders)), vanilla_core, skipped)
+        absent = sorted(set(wanted) - set(folders)) + ([f"{unnamed} mod(s) the descriptor does not name"] if unnamed else [])
+        problems += _content_problems(campaign_xml, folders, absent, vanilla_core, skipped)
         if cycles:
             problems += _cycle_problems(save)
-    blocked = any(problem["class"] in BLOCKING for problem in problems)
+    blocked = any(problem["class"] in BLOCKING and problem.get("severity") != "REVIEW" for problem in problems)
     verdict = "TRUNCATED" if truncated else "WILL_LIKELY_FAIL" if blocked else "NO_KNOWN_PROBLEM"
     return {"schema_version": SCHEMA_VERSION, "mode": "READ_ONLY_SAVE_DOCTOR", "save": str(descriptor.get("save_dir")),
             "character": descriptor.get("character_name"), "game_version": descriptor.get("game_version"),
             "save_date": descriptor.get("save_date"), "mods_dir": str(mods_dir), "enabled_mods": len(enabled),
             "verdict": verdict, "problems": problems, "recovery": {p["class"]: RECOVERY[p["class"]] for p in problems},
-            "skipped": skipped, "note": "Read-only. A verdict is evidence, not a repair; Salvor's fixes would only ever write a copy."}
+            "skipped": skipped, "not_covered": [FIELDS_NOT_CHECKED, *([] if cycles else [CYCLES_NOT_LOOKED_FOR])], "note": "Read-only. A verdict is evidence, not a repair; Salvor's fixes would only ever write a copy."}
