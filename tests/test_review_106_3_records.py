@@ -170,17 +170,17 @@ class MigrationBytesTests(unittest.TestCase):
             with self.subTest(data=data), resolved_temp_dir() as base:
                 root, path = self._workspace(base, data)
                 with mock.patch.object(migrate, "analyze_sources", return_value=[]):
-                    plan = migrate.build_plan(root, TargetProfile())
+                    plan = migrate.build_plan(root, TargetProfile("0.98.5a-RC10", 17))
                 [change] = plan["migrations"]
                 migrate.apply_plan(root, {change["rule_id"]})
-                self.assertEqual(path.read_bytes(), data.replace(b"0.9a", TargetProfile().starsector.encode()))
+                self.assertEqual(path.read_bytes(), data.replace(b"0.9a", b"0.98.5a-RC10"))
                 self.assertEqual(migrate.sha256_file(path), change["after_sha256"])
 
     def test_a_plan_that_lost_the_exact_bytes_is_refused(self) -> None:
         with resolved_temp_dir() as base:
             root, path = self._workspace(base, b'{\r\n  "gameVersion": "0.9a"\r\n}\r\n')
             with mock.patch.object(migrate, "analyze_sources", return_value=[]):
-                [change] = migrate.build_plan(root, TargetProfile())["migrations"]
+                [change] = migrate.build_plan(root, TargetProfile("0.98.5a-RC10", 17))["migrations"]
             plan = json.loads((root / "migration-plan.json").read_text(encoding="utf-8"))
             plan["migrations"][0]["before_content"] = change["before_content"].replace("\r\n", "\n")
             _write(root / "migration-plan.json", json.dumps(plan))

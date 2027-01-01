@@ -287,7 +287,7 @@ def generic_new_game(hands: Hands, done: Callable[[], bool], shots_dir: Path | N
         return []
 
     hands.front()
-    return run_pages(lambda fx, fy: (hands.front(), hands.click(fx, fy)), hands.sleep, lambda: _screen(hands), done, shots_dir=shots_dir)
+    return run_pages(lambda fx, fy: (hands.front(), hands.click(fx, fy)), hands.sleep, lambda: _screen(hands), done, shots_dir=shots_dir, fills=hands.button_fills)
 
 
 def _leave_campaign(hands: Hands) -> None:

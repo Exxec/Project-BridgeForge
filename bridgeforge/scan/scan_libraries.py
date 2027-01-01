@@ -16,7 +16,7 @@ from .scan_jarchecks import _console_command_classes
 from .scan_javatext import _blank_java_comments
 from .scan_json import _emit_json_tolerance_findings, _json_encoding_finding, _load_lenient_json_file, _parse_json
 from .scan_json_load import emit_comment_load_findings
-from .scan_library_users import _MOD_PLUGIN_CLASS, _PRESENCE_PROBE, _probe_returns_early, _unguarded_library_users, LIBRARY_PROBE_MARKERS, jar_users_without_source  # noqa: F401
+from .scan_library_users import _MOD_PLUGIN_CLASS, _PRESENCE_PROBE, _probe_returns_early, _unguarded_library_users, LIBRARY_PROBE_MARKERS, jar_users_without_source, sources_reached_unchecked  # noqa: F401
 
 
 def _scan_metadata(root: Path, result: ScanResult) -> None:
@@ -550,6 +550,13 @@ def _scan_library_required_by_throw(root: Path, result: ScanResult) -> None:
                 break
 
 
+def _uses_without_a_check(root: Path, source_hits: list[str], library: str, dependency_id: str, prefixes: tuple[str, ...], optional: set[str]) -> list[str]:
+    """What uses the library and may run without it, in a mod that checks for it somewhere: source files, and jar classes without source."""
+    certain, unclear = _unguarded_library_users(root, source_hits, library, dependency_id, True)  # the mod plugins' own calls
+    in_sources = sources_reached_unchecked(root, source_hits, library, dependency_id, prefixes, optional) if source_hits else []
+    return sorted({*certain, *unclear, *in_sources}) + jar_users_without_source(root, library, dependency_id, prefixes, optional)
+
+
 def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
     """Code that reaches a known library's package without mod_info.json declaring that dependency."""
     own_info = _load_lenient_json_file(root / "mod_info.json")
@@ -580,7 +587,7 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         guarded = False
         # Optional integration: every referencing source checks isModEnabled("<this library's id>") and none fails fast (throws)
         # when it is missing. RC8 runs with -noverify (CLAUDE.md): a library class resolves only when code using it runs.
-        id_condition = re.compile(r'(?:[=?!]|\bif\s*\(|&&|\|\|)\s*[\w.()\s]*?isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
+        id_condition = re.compile(r'(?:[=?!]|\bif\s*\(|\breturn\b|&&|\|\|)\s*[\w.()\s]*?isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
         id_guard = re.compile(r'\bisModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
         fail_fast = re.compile(r'!\s*[\w.()\s]*isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)\s*\)\s*\{?\s*throw\b', re.IGNORECASE)
         every_hit_id_guarded, id_checked_anywhere = True, False
@@ -608,8 +615,8 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                 # twice (ROADMAP-3 item 93.1, 2026-11-17).
                 continue
             source_hits.append(_relative(root, source))
-            if re.search(r"\bisModEnabled\s*\(", text):
-                guarded = True
+            # Any check at all keeps `fix` from declaring the library by itself; whether it is for this one, `unchecked-use` says.
+            guarded = guarded or re.search(r"\bisModEnabled\s*\(", text) is not None
             package = re.search(r"^\s*package\s+([\w.]+)\s*;", text, re.MULTILINE)
             class_name = f"{package.group(1)}.{source.stem}" if package else source.stem
             if class_name in library_loaded_only:
@@ -676,6 +683,7 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         classification = "REVIEW"
         # With classes whose source is missing, the guards that were found keep `fix` from declaring the library by itself.
         guard_seen = (guarded or id_checked_anywhere or bool(unseen) or bool(unclear_users)) and not unguarded_users
+        unchecked = _uses_without_a_check(root, source_hits, library, dependency_id, tuple(prefixes), optional) if guard_seen else []
         result.add(
             id="undeclared-library-dependency",
             category="dependencies",
@@ -695,9 +703,10 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                 )
                 + (f" The sources that use {library} check for it, but the jar also holds classes that use it, ship without source and "
                    "show no check. Read those: if one runs without the library, it is required." if unseen else "")
+                + (f" Not every use shows a check: read {', '.join(unchecked[:3])}{' and others' if len(unchecked) > 3 else ''}." if unchecked else "")
                 + (f" The mod plugin checks for {library}, but this scan could not follow the check to every call. Read it: if a call also runs "
                    "without the library, it is required." if unclear_users and not unguarded_users else "")
             ),
             file="mod_info.json",
-            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guard_seen else []), *first_items([f"jar-class-without-source:{name}" for name in unseen], 5), *(["required:throws-without"] if fails_fast_hit else []), *first_items([f"probe-present-but-unguarded-use:{u}" for u in unguarded_users], 5), *first_items([f"guard-not-followed:{u}" for u in unclear_users], 5), *first_items(source_hits, 5), *first_items(bytecode_hits, 5)],
+            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guard_seen else []), *first_items([f"jar-class-without-source:{name}" for name in unseen], 5), *(["required:throws-without"] if fails_fast_hit else []), *first_items([f"probe-present-but-unguarded-use:{u}" for u in unguarded_users], 5), *first_items([f"guard-not-followed:{u}" for u in unclear_users], 5), *first_items([f"unchecked-use:{u}" for u in unchecked], 5), *first_items(source_hits, 5), *first_items(bytecode_hits, 5)],
         )

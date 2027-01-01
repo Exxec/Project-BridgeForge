@@ -455,9 +455,8 @@ import org.lazywizard.lazylib.campaign.orbits.KeplerOrbit;
 class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object unknown) { text.appendText(\"x\"); text.setColor(null); text.getColor(); text.checkRebuild(); font.drawText(\"x\", 0f, 0f, 1f, 1f, 1f); unknown.appendText(\"x\"); } }""", encoding="utf-8")
             findings = {item.id: item for item in scan_mod(root).findings}
             self.assertEqual(findings["lazylib-drawable-string-appendText"].classification, "REVIEW")
-            self.assertIn("lazylib-drawable-string-setColor", findings)
-            self.assertIn("lazylib-drawable-string-getColor", findings)
-            self.assertIn("lazylib-drawable-string-checkRebuild", findings)
+            # LazyLib 3.0.0 still has the other three (javap, 2027-01-01).
+            self.assertEqual([item for item in findings if item.startswith("lazylib-drawable-string-")], ["lazylib-drawable-string-appendText"])
             self.assertEqual(findings["lazylib-lazy-font-draw-text"].classification, "MANUAL")
             self.assertEqual(findings["lazylib-kepler-orbit-removed"].classification, "MANUAL")
             self.assertEqual(len([item for item in findings if item == "lazylib-drawable-string-appendText"]), 1)

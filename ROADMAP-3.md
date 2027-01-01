@@ -52,6 +52,9 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   One locked folder ended `target-impact`, `dependency-graph` and `check-impact` too, and `target-impact` called such a mod CLEAN; every queue command tried on a queue with one (#473).
   `supersession` counted ships an author had commented out as content in 39 of 382 queued mods (Kingdom of Terra: 506, the game reads 226); `library-users` missed what a
   script reaches through the mod's own jar. `supersession` was not run again over the queue: its stored verdicts are of the old count.
+  The rest of the root, 176 files, 2027-01-01, two readers: 13 faults (`docs/reviews.d`), all fixed. A third reader found nine more in the repairs, all fixed. The worst one: the owner's rule for safely checked libraries (104.72)
+  also accepted a library used with no check at all, as soon as any file of the mod checked for any mod. Each use is now followed from where the game starts it. Over 648 mods and archives
+  123 of 141 such findings stay accepted by the rule; the owner had accepted the other 18 by hand, so nothing comes back.
   Status: NEEDS-LIVE (one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441)
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.

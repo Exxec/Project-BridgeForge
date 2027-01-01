@@ -27,7 +27,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from .automation import ACTIONABLE, bucket, tier_for
+from .automation import bucket, tier_for
 from .fixers import SUPPORTED_FINDINGS, FixerError, apply_fix, compute_fix, unified_diff_for_change
 from .revive_build import BytecodeUnavailable, declared_build, deferring_stamp, relink_then_stamp
 from .revive_render import next_action, render  # noqa: F401  moved out (98.23 l); callers import them from here
@@ -39,6 +39,7 @@ from .previous_build import annotate_packets, compare as compare_previous, packe
 from .revive_version import _declared_game_version, _reference_comparison, _resolve_reference_core, stamp_pending, stamp_target_build, wildcard_target_refusal  # noqa: F401  (100.11)
 from .source_coverage import drop_covered_jar_findings
 from .standing_acceptance import accepted_records, accepts
+from .finding_asks import _informational, asks  # noqa: F401 - others import both from here
 from bridgeforge.file_hash import sha256_file_or_none as _sha256  # 96.5 A10
 from bridgeforge.rig.queue_rig import queue_rig_mods
 
@@ -473,18 +474,6 @@ def _excerpt(path: Path, evidence: list[str]) -> str:
 
 
 
-def _informational(finding: dict) -> bool:
-    """A SAFE finding no fixer handles is a note, not work: nothing to fix, approve or decide. Fantastic Furniture's
-    null-guarded getEntityById("gilead") lookups (SAFE) still became an agent packet, and an agent failed twice on
-    it (pilot 4, 2026-09-29)."""
-    from .fixers import SUPPORTED_FINDINGS
-
-    # A lookup the code already null-checks is a note even though its id now has a fixer (the lookup guard,
-    # 2026-09-30): the fixer only touches unguarded ones.
-    handled = bool({"null-guarded", "nothing-reads-lists", "created-in-same-file"} & set(finding.get("evidence") or []))
-    return finding.get("classification") == "SAFE" and (finding.get("id") not in SUPPORTED_FINDINGS or handled)
-
-
 def build_packets(workspace: Path, findings: list[dict], pending_fixes: list[dict], *, vanilla_core: Path | None, now=None,
                   options_for=None, imports_for=None, scanned: list[dict] | None = None) -> list[dict]:
     working = workspace / "working"
@@ -496,7 +485,7 @@ def build_packets(workspace: Path, findings: list[dict], pending_fixes: list[dic
     findings = drop_covered_jar_findings(findings)  # one packet per class, jar and src (92.3; source_coverage.py)
     for finding in findings:
         tier = tier_for(finding["id"])
-        if tier not in ACTIONABLE or _informational(finding) or accepts(finding):  # a standing acceptance asks nothing (100.8)
+        if not asks(finding):
             continue
         # An automatic fixer that refused (a lookup the guard fixer cannot edit, 2026-10-01) leaves code work, not a
         # decision: it goes to an agent per file like any code finding.

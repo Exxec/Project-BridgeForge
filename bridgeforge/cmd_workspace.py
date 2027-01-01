@@ -139,6 +139,8 @@ def run_cli(args: argparse.Namespace) -> int:
             print(f"bridgeforge: {exc}", file=sys.stderr)
             return 2
         print(f"Planned {len(plan['migrations'])} migration(s): {Path(args.workspace).resolve() / 'migration-plan.json'}")
+        for conflict in plan["conflicts"]:
+            print(f"  not planned: {conflict.get('file')}: {conflict.get('reason')}")
         return 0
     if args.command == "apply":
         try:

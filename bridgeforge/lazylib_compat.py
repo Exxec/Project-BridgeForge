@@ -4,7 +4,9 @@ from pathlib import Path
 
 DRAWABLE = {"LazyFont.DrawableString", "org.lazywizard.lazylib.ui.LazyFont.DrawableString"}
 FONT = {"LazyFont", "org.lazywizard.lazylib.ui.LazyFont"}
-REMOVED = {"appendText": "append", "setColor": "setBaseColor", "getColor": "getBaseColor", "checkRebuild": "triggerRebuildIfNeeded"}
+# LazyLib 3.0.0 still has setColor, getColor and checkRebuild (javap of LazyLib.jar, 2027-01-01); only appendText is gone.
+REMOVED = {"appendText": "append"}
+_NESTED_IMPORTS = ("org.lazywizard.lazylib.ui.LazyFont.DrawableString", "org.lazywizard.lazylib.ui.LazyFont.*")
 
 
 def scan_lazylib_compat(root: Path, result) -> None:
@@ -20,7 +22,8 @@ def scan_lazylib_compat(root: Path, result) -> None:
             continue
         receiver, method = fact["value"].rsplit(".", 1)
         declared = types.get((fact["file"], receiver))
-        if method in REMOVED and declared in DRAWABLE:
+        drawable = declared in DRAWABLE or declared == "DrawableString" and any((fact["file"], one) in imports for one in _NESTED_IMPORTS)
+        if method in REMOVED and drawable:
             result.add(id=f"lazylib-drawable-string-{method}", category="lazylib-compatibility", severity="high", classification="REVIEW", confidence="DETERMINISTIC", explanation=f"AST/type evidence identifies {receiver} as LazyFont.DrawableString. LazyLib 3.0 removes {method}(); the release-noted candidate is {REMOVED[method]}(). This is a blocked evidence-contract candidate, not an executable rule.", file=fact["file"], evidence=[f"{declared} {receiver}", fact["value"], f"candidate: {REMOVED[method]}"])
         elif method == "drawText" and declared in FONT:
             result.add(id="lazylib-lazy-font-draw-text", category="lazylib-compatibility", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="AST/type evidence identifies a LazyFont receiver. LazyLib 3.0 removes drawText(); its createText() replacement requires lifecycle/draw/dispose decisions, so no source rewrite is proposed.", file=fact["file"], evidence=[f"{declared} {receiver}", fact["value"]])

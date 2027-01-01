@@ -43,9 +43,13 @@ _CHOICE = re.compile(r"\b(?:if|else|while|for|case|default|switch|catch|new)\b[^
 _MAY_LEAVE = re.compile(r"\b(?:return|throw)\b")
 
 
+# Nexerelin was Exerelin: GMDA's and the Templars' `isExerelin` (2027-01-01). Only as a flag: `ExerelinSetupData` is a class of its own.
+_OLDER_FLAGS = {"Nexerelin": (r"(?:is|has|have|use|with)_?Exerelin",)}
+
+
 def library_names(library: str, dependency_id: str) -> str:
     """The pattern of a name that speaks of the library: one holding its mod id or its own name (`hasGraphicsLib`)."""
-    return "|".join(sorted({re.escape(dependency_id), re.escape(library.replace(" ", ""))}))
+    return "|".join(sorted({re.escape(dependency_id), re.escape(library.replace(" ", "")), *_OLDER_FLAGS.get(library, ())}))
 
 
 def _names_library(name: str, markers: tuple[str, ...]) -> bool:
@@ -92,10 +96,11 @@ class _Use:
 class _Source:
     """One source: what it says of the library's presence, and which places run without it."""
 
-    def __init__(self, text: str, library: str, dependency_id: str, markers: tuple[str, ...]) -> None:
+    def __init__(self, text: str, library: str, dependency_id: str, markers: tuple[str, ...], users: tuple[str, ...] = ()) -> None:
         self.text, self.markers = text, markers  # without comments
         code = _blank_java_comments(text, strings=True)
         self.types = sorted({m.group(2) for m in _IMPORT_LINE.finditer(text) if _names_library(m.group(1) + ".", markers)})
+        self.types += users  # the mod's own classes that stand for it
         names = library_names(library, dependency_id)
         for call in re.finditer(r"\bisModEnabled\s*\(([^()]*)\)", text):
             if not re.search(names, call.group(1), re.IGNORECASE):  # another mod's presence says nothing of this one
@@ -285,6 +290,12 @@ def _method_name(header: str, outer: _Block) -> str | None:
     return method.group(1) if method and "=" not in header[:method.start()].rpartition(")")[2] else None
 
 
+def calls_outside_guard(text: str, library: str, dependency_id: str, markers: tuple[str, ...], users: list[str]) -> set[str]:
+    """Which of `users`, classes of the mod that use the library, the source in `text` also uses where no check of its own stands."""
+    source = _Source(text, library, dependency_id, markers, tuple(users))
+    return {name for name in users if _answer(source, re.escape(name)) != GUARDED}
+
+
 def library_calls_outside_guard(text: str, library: str, dependency_id: str, markers: tuple[str, ...]) -> str:
     """Whether the mod plugin in `text` (no comments) uses a class it imports from the library (`ShaderLib.init()`, `new StandardLight(...)`)
     also without it. Neutrino's NCModPlugin probed ShaderLib in a static block yet called ShaderLib.init() unguarded in
@@ -293,7 +304,10 @@ def library_calls_outside_guard(text: str, library: str, dependency_id: str, mar
     source = _Source(text, library, dependency_id, markers)
     if not source.types:
         return GUARDED
-    names = "|".join(re.escape(name) for name in source.types)
+    return _answer(source, "|".join(re.escape(name) for name in source.types))
+
+
+def _answer(source: _Source, names: str) -> str:
     waiting = [(use, True) for use in source.exposed(re.compile(rf"(?<![\w.])(?:{names})\s*\.|\bnew\s+(?:{names})\b"))]
     answer = GUARDED
     followed: set[tuple[str, bool]] = set()

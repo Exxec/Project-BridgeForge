@@ -52,10 +52,15 @@ def wildcard_target_refusal(finding_id: str, target: str | None) -> str | None:
     `revive --target 0.98.x` wrote the literal "0.98.x" into mod_info gameVersion: the check raises the finding against
     another series (it normalises the wildcard to 0.98a for its own comparison only) and revive handed the fixer the raw
     target. A wildcard names no build, so the declared version stays as the author wrote it and the finding stays open."""
-    if finding_id != STAMP_FINDING or not target or _EXACT_TARGET.fullmatch(target.strip()):
+    return wildcard_target(target) if finding_id == STAMP_FINDING else None
+
+
+def wildcard_target(target: str | None) -> str | None:
+    """Why this target must not be written as a mod's gameVersion, or None for an exact build."""
+    if not target or _EXACT_TARGET.fullmatch(target.strip()):
         return None
     return (f"target '{target}' is a wildcard or no version at all, not a game version: gameVersion is left as declared. Rerun with an exact "
-            "build (--target 0.98.5a-RC10, or --vanilla-core @target so revive reads it from the core) to write it.")
+            "build (--target 0.98.5a-RC10, `plan --target-starsector 0.98.5a-RC10`, or --vanilla-core @target so revive reads it from the core) to write it.")
 
 
 def stamp_pending(build_stamp: dict | None) -> bool:

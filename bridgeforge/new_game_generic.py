@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Callable
 
 from .safeio import atomic_write_bytes
-from .screen_read import Bitmap, confirm_button, option_texts, page_fingerprint, pages_differ
+from .screen_read import Bitmap, Fills, confirm_button, option_texts, page_fingerprint, pages_differ
 
 # First option row of RC8's New Game dialog: wide text (x 0.40), short text (0.30), the middle (0.50). live_run's FIRST_CHOICE,
 # DIFFICULTY_NORMAL and IRONCLADS_SKILLS_AUTOMATIC, measured 2026-10-11 at y 0.618.
@@ -45,7 +45,7 @@ def _times_answered(answered: list[tuple], fingerprint: tuple) -> int:
 
 def run_pages(click: Callable[[float, float], object], sleep: Callable[[float], None], capture: Callable[[], Bitmap | None],
               done: Callable[[], bool], max_pages: int = DEFAULT_MAX_PAGES, pause: float = PAGE_PAUSE_SECONDS,
-              shots_dir: Path | None = None) -> list[PageStep]:
+              shots_dir: Path | None = None, fills: Fills = ()) -> list[PageStep]:
     """Click through New Game pages until `done()` (the campaign probe's log line), `max_pages`, or a page that will not change."""
     steps: list[PageStep] = []
     previous = None
@@ -79,7 +79,7 @@ def run_pages(click: Callable[[float, float], object], sleep: Callable[[float], 
         if unchanged > len(OPTION_ROWS):
             steps.append(PageStep(page, "stuck", None, changed, shot))
             break
-        button = confirm_button(bitmap)
+        button = confirm_button(bitmap, fills)
         options = option_texts(bitmap) if button is None else []
         if options:
             visits = listed.count(tuple(options))

@@ -318,7 +318,7 @@ def uses_of(folder: Path, library_path: Path, new_path: Path | None = None) -> d
     return {**uses.as_dict(), "own_copies": copies, "unread": sorted(set(unread))}
 
 
-def _stamp(folder: Path) -> str:
+def mod_stamp(folder: Path) -> str:
     """Changes when a file the check reads does, so a resumed run does not keep what a mod used before."""
     import hashlib
 
@@ -373,7 +373,7 @@ def library_users(library: Path, roots: list[Path], against: Path | None = None,
     if not mods:
         raise LibraryUsersError(f"no mod found in {', '.join(str(root) for root in roots)}")
     header = {"schema": SCHEMA_VERSION, "checks": scanner_identity(), "library": sha256_file(jar), "against": sha256_file(new) if new else None}
-    stamps = {label: _stamp(folder) for label, folder in mods}
+    stamps = {label: mod_stamp(folder) for label, folder in mods}
     records: dict[str, dict[str, Any]] = {}
     with Checkpoint(checkpoint, header) as saved:
         pending = []

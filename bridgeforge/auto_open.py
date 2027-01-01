@@ -49,16 +49,18 @@ def _read_json(path: Path) -> dict:
 
 
 def open_auto_findings(workspace: Path, report: Path | None) -> list[dict]:
-    """Findings of the registered scan that are tier `auto`, not accepted by the mod's baseline and not informational."""
-    from .revive import _informational
+    """Findings of the registered scan that are tier `auto` and that revive would act on: none the mod's baseline or a standing rule
+    accepts, no note, and no jar class whose source finding says the same."""
+    from .finding_asks import asks
+    from .source_coverage import drop_covered_jar_findings
 
     if report is None:
         return []
     data = json.loads(Path(report).read_text(encoding="utf-8-sig"))
     findings = list(data.get("findings", data) if isinstance(data, dict) else data)
     accepted = mod_baseline_keys(workspace / "working")
-    return [f for f in findings if tier_for(f.get("id", "?")) == "auto" and not is_accepted(f, accepted)
-            and not _informational(f)]
+    opened = drop_covered_jar_findings([f for f in findings if not is_accepted(f, accepted)], sources=findings)
+    return [f for f in opened if tier_for(f.get("id", "?")) == "auto" and asks(f)]
 
 
 def _packet_fixers(workspace: Path) -> dict[str, dict]:

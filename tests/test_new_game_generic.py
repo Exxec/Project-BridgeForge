@@ -266,7 +266,7 @@ class LiveLimitTests(unittest.TestCase):
     def test_a_live_run_uses_the_walkers_own_page_limit(self) -> None:
         with mock.patch("bridgeforge.new_game_generic.run_pages", return_value=[]) as pages:
             live_run.generic_new_game(mock.Mock(geometry=(0, 0, 1, 1)), lambda: False)
-        self.assertEqual((len(pages.call_args.args), set(pages.call_args.kwargs)), (4, {"shots_dir"}))
+        self.assertEqual((len(pages.call_args.args), set(pages.call_args.kwargs)), (4, {"shots_dir", "fills"}))
 
 
 if __name__ == "__main__":

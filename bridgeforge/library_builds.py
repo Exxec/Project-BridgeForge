@@ -166,7 +166,7 @@ def through_library(jars: list[Path], library: Path, core: Path) -> list[str]:
 
 
 def _of_mods(library: LibraryJar, users: Any) -> dict[str, Consumer]:
-    from .library_users import _stamp
+    from .library_users import mod_stamp
     from .scan.scan_classfile import game_loaded_jars
 
     if not isinstance(users, dict) or users.get("mode") != "LIBRARY_USERS" or users.get("library_sha256") != sha256_file(library.jar):
@@ -178,7 +178,7 @@ def _of_mods(library: LibraryJar, users: Any) -> dict[str, Consumer]:
             raise LibraryUsersError("--users was written by an older version, without the mods' folders; run `library-users` again.")
         owners = {key.partition("(")[0].partition(".new ")[0] if ".new " in key else key.partition("(")[0].rpartition(".")[0] for key in mod["members"]}
         folder = Path(mod["folder"])
-        unread = "; ".join(mod["unread"]) or (f"{folder} is not there" if not folder.is_dir() else None if mod.get("stamp") == _stamp(folder)
+        unread = "; ".join(mod["unread"]) or (f"{folder} is not there" if not folder.is_dir() else None if mod.get("stamp") == mod_stamp(folder)
                                                  else "its files are not the ones library-users read; run it again")
         found[mod["mod"]] = Consumer({by_name[name] for name in {*mod["classes"], *owners} if name in by_name},
                                      f"asks the library for what it does not have: {', '.join(mod['missing'])}" if mod["missing"] else None, unread, game_loaded_jars(folder) if folder.is_dir() else [])
