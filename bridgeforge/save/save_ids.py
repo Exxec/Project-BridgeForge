@@ -205,6 +205,12 @@ _SKIP_LISTS = {"relations"}
 _NO_ID_ATTRIBUTES = frozenset({"z", "ref", "cl", "class", "defined-in", "enum-type", "resolves-to", "sN", "n", "dN"})
 
 
+def may_be_no_id(element: Element, value: str) -> bool:
+    """Whether `value` stands in a LISTED place that holds other things than declared ids too: a fleet member's `sid` names a variant
+    the game made up (`286a_0`, `lasher_93e8`), and `d` is a duration or a whole JSON text (real saves, 2027-01-01)."""
+    return value in ((element.attrs.get("sid"),) if element.tag == "FMmbr" else (element.attrs.get("d"),) if element.tag == "d" else ())
+
+
 def is_plain_word(value: str) -> bool:
     """`station`, `military`: an id that other text can equal by chance, so only an id place shows that it is one."""
     return value.isalpha() and value.islower()

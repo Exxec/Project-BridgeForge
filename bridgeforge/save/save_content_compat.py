@@ -5,7 +5,7 @@ from typing import Callable
 
 from .save_compat import _mod_id, _resolve_save_path, check_save_compat, unknown_owners
 from .save_class_index import mod_root
-from .save_ids import LISTED, NO_PLACE, Place, all_ids, collect_mod_id_universe, element_values, is_plain_word, other_data_ids
+from .save_ids import LISTED, NO_PLACE, Place, all_ids, collect_mod_id_universe, element_values, is_plain_word, may_be_no_id, other_data_ids
 from .save_reader import Element, SaveReadError, iter_elements, parse_descriptor
 
 """Save/build **data id** compatibility check (roadmap P3b-E) and removal safety (P3b-I).
@@ -92,7 +92,8 @@ class _ContentScan:
         self.other = other - elsewhere - self.own
         self.hulls = universe["hull"] - elsewhere
         self.prefixes = _prefixes(self.own | self.other)
-        self.shared_prefixes = self.prefixes & _prefixes(elsewhere)
+        self.other_prefixes = _prefixes(elsewhere)
+        self.shared_prefixes = self.prefixes & self.other_prefixes
         self.plain_words: set[str] = set()
         self.effect_unknown = True  # until an id is missing from a place of the first checks
         self.present: dict[str, dict] = {}
@@ -106,7 +107,9 @@ class _ContentScan:
                 self._feed_own(value, place, entry, element)
             elif value in self.elsewhere or not (place or entry):
                 continue
-            elif not ("_" in value and self._feed_unknown(value, place, element)) and place == LISTED and self.owner_known:
+            elif "_" in value and self._feed_unknown(value, place, element):
+                continue
+            elif value and place == LISTED and self.owner_known and value.split("_", 1)[0] + "_" not in self.other_prefixes and not may_be_no_id(element, value):
                 self._add(self.undeclared, value, element)
 
     def _feed_own(self, value: str, place: Place, entry: bool, element: Element) -> None:
@@ -207,8 +210,8 @@ def _scan(save: Path, mod_dir: Path, vanilla_core: Path | None, mods_dir: Path |
         # places (runtime-created market ids, memory keys...): reported for review, never a load failure on their own.
         "unattributed_prefix_matches": _rows(scan.unattributed),
         "open_ids": [row["id"] for row in _rows(scan.unattributed) if row["id_place"]],
-        # Ids nobody declares, without this mod's prefix, in a place that holds only ids (`save_ids.LISTED`); listed only when every mod
-        # of the save and the core were read.
+        # Ids nobody declares, without the prefix of this or any other mod, in a place that holds only ids (`save_ids.LISTED`); listed
+        # only when every mod of the save and the core were read.
         "undeclared_ids": [row["id"] for row in _rows(scan.undeclared)],
         "plain_words": sorted(scan.plain_words),
         "unread": unread,

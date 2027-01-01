@@ -199,6 +199,18 @@ class ContentTests(unittest.TestCase):
                     self.assertEqual((result["status"], result["undeclared_ids"]), (status, ids))
                     self.assertEqual(check_save_content(save, mod)["undeclared_ids"], [], "the other mods are not known")
 
+    def test_what_the_game_makes_up_and_what_another_mod_lost_is_not_undeclared(self) -> None:
+        """The places and values are those of real saves of 2026-12."""
+        with resolved_temp_dir() as root:
+            core, mod = _core(root), _mod(root, "mm")
+            write_mod_data(mod, hulls=("mm_ship",))
+            write_mod_data(_mod(root, "oo"), hulls=("oo_ship",))
+            save = _campaign(root, '<FMmbr z="2" sid="286a_0" hId="mm_ship"></FMmbr>\n<d cl="SpID" z="3" i="" d="{&quot;id&quot;:&quot;foxtrot&quot;}"></d>\n'
+                                   '<d z="4" d="1.0E7" c="true"></d>\n<savedVariant z="5" hId="oo_gone"></savedVariant>', (("mm", "1.0"), ("oo", "1.0")))
+            ours, theirs = (check_save_content(save, root / "mods" / name, vanilla_core=core, mods_dir=root / "mods") for name in ("mm", "oo"))
+        self.assertEqual((ours["status"], ours["undeclared_ids"]), ("LOADS", []))
+        self.assertEqual([row["id"] for row in theirs["missing"]], ["oo_gone"])
+
     def test_a_prefix_the_core_has_too_makes_no_id_the_mods(self) -> None:
         with resolved_temp_dir() as root:
             core, mod = _core(root), _mod(root, "mm")
