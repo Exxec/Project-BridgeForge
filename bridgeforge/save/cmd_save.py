@@ -336,7 +336,7 @@ def _run_save_readers(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
     else:
         print(f"Status: {status}")
-        for key in ("missing", "duplicates", "warnings", "open_ids", "reasons", "unchecked", "notes"):
+        for key in ("missing", "duplicates", "warnings", "open_ids", "undeclared_ids", "reasons", "unchecked", "notes"):
             items = result.get(key) or []
             for item in items[:50] if isinstance(items, list) else []:
                 print(f"  {key.upper().rstrip('S')}: {item if isinstance(item, str) else json.dumps(item, sort_keys=True, default=str)}")

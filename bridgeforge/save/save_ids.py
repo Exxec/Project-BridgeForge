@@ -7,7 +7,7 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-from bridgeforge.game_csv import game_ids, game_rows
+from bridgeforge.game_csv import game_ids, loader_rows
 from bridgeforge.scan.scan_json import _csv_header
 from bridgeforge.scan.scanner import _load_lenient_json_file
 
@@ -47,7 +47,7 @@ def _table_ids(path: Path, unread: list[str], must_have_ids: bool = True) -> set
 def _declared_and_stems(directory: Path, suffix: str, key: str, unread: list[str]) -> set[str]:
     """The id each file declares. Its file name without the suffix counts too for a variant, which a save made by code may name by either,
     and for a file that declares none."""
-    declared = re.compile(rf'"?\b{key}\b"?\s*:\s*"([^"]+)"')
+    declared = re.compile(rf'^(?!\s*#).*?"?\b{key}\b"?\s*:\s*"([^"]+)"', re.MULTILINE)  # a line that starts with # is a comment
     ids: set[str] = set()
     for path in sorted(directory.rglob(f"*{suffix}")) if directory.is_dir() else ():
         if not path.is_file():
@@ -58,7 +58,7 @@ def _declared_and_stems(directory: Path, suffix: str, key: str, unread: list[str
             unread.append(f"{path.name} cannot be read ({type(exc).__name__}): only its file name counts")
             ids.add(path.stem)
             continue
-        ids |= ({found.group(1)} if found else set()) | (set() if found and suffix != ".variant" else {path.stem})
+        ids |= ({found.group(1).strip()} if found else set()) | (set() if found and suffix != ".variant" else {path.stem})
     return ids
 
 
@@ -99,6 +99,20 @@ _SPEC_TABLES = {  # kind: spec files, the key of their id, the table that must h
 _FACTIONS = "data/world/factions/factions.csv"
 
 
+def _rows_of(path: Path) -> list[dict[str, str]]:
+    """A table's rows as the game's own parser reads them (header cells trimmed, a space before a quote); none when it is absent."""
+    try:
+        return loader_rows(path.read_text(encoding="utf-8-sig", errors="replace"))
+    except OSError:
+        return []  # no such table in this folder: most mods have only some of them
+
+
+def own_faction_names(data: Path) -> set[str]:
+    """Every name the mod's own .faction files hold: an id of them that nothing declares was never there, so no update took it away."""
+    files = sorted((data / "world" / "factions").rglob("*.faction"))
+    return {name for path in files for name in _strings(_load_lenient_json_file(path))}
+
+
 class LoadedContent:
     """The ids the game has after loading the core (first) and the save's mods together. A `.ship` or `.wpn` without a row in
     ship_data.csv or weapon_data.csv is dropped (RC8-123), a faction exists when a factions.csv lists its file, and a table a mod's
@@ -115,7 +129,7 @@ class LoadedContent:
         return [folder / name for folder in ([owner] if owner is not None else self.folders)]
 
     def _rows(self, name: str) -> set[str]:
-        return set().union(*(game_ids(path) for path in self._tables(name)))
+        return {value for path in self._tables(name) for row in _rows_of(path) if (value := row.get("id", "").strip())}
 
     def ids(self) -> dict[str, set[str]]:
         found = {"hullmod": self._rows("data/hullmods/hull_mods.csv"), "wing": self._rows("data/hulls/wing_data.csv")}
@@ -128,7 +142,7 @@ class LoadedContent:
     def factions(self) -> dict[str, dict[str, set[str]]]:
         """Each faction's id -> the names its loaded files hold under each of their keys (`priorityShips`: hull ids and tags). A mod's file
         for a faction of another one need not repeat the id."""
-        listed = {str(row.get("faction") or "").strip().replace("\\", "/") for path in self._tables(_FACTIONS) for row in game_rows(path) or ()}
+        listed = {row.get("faction", "").strip().replace("\\", "/").lstrip("/") for path in self._tables(_FACTIONS) for row in _rows_of(path)}
         found: dict[str, dict[str, set[str]]] = {}
         for name in sorted(listed - {""}):
             files = [data for folder in self.folders if (folder / name).is_file() and isinstance(data := _load_lenient_json_file(folder / name), dict)]

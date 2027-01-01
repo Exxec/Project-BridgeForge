@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "d2c0ecffe46b12f3c3f0bd1a9fd1d3456493ff48",
+  "date": "2027-01-01",
+  "by": "a second independent reader, of the repairs to the save checks, 106.3",
+  "scope": [
+    "bridgeforge/save/cmd_save.py",
+    "bridgeforge/save/save_aliases.py",
+    "bridgeforge/save/save_class_index.py",
+    "bridgeforge/save/save_compat.py",
+    "bridgeforge/save/save_content_compat.py",
+    "bridgeforge/save/save_doctor.py",
+    "bridgeforge/save/save_ids.py",
+    "bridgeforge/save/save_reader.py"
+  ],
+  "not_looked_at": [],
+  "limits": [
+    "the diff from a962f494 only; about 30 rig saves and made-up ones"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/save/save_compat.py",
+      "kind": "other",
+      "fault": "compare_builds says WILL_FAIL for a build compared with itself",
+      "case": "a field named like a class of the mod",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_field_named_like_a_class_drops_nothing",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/save/save_aliases.py",
+      "kind": "K8",
+      "fault": "names a plugin works out while it runs, or another mod registers, are called missing",
+      "case": "a loop over classes, a table, a lambda, a superclass in a library",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_names_a_plugin_works_out_are_not_called_missing",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/save/save_class_index.py",
+      "kind": "K7",
+      "fault": "a field of a loose script is read as a missing class",
+      "case": "a.Goal Goal; in a script",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_variable_of_a_script_is_a_field_too",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/save/save_compat.py",
+      "kind": "K7",
+      "fault": "an array of arrays in a class attribute is unresolved",
+      "case": "cl=\"int-array-array\"",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_an_array_of_arrays_is_its_class",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/save/save_ids.py",
+      "kind": "K7",
+      "fault": "tables are read by Python's rules, not the game's",
+      "case": "a header cell with a space, a space before a quote",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_tables_and_files_are_read_like_the_game_reads_them",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/save/save_ids.py",
+      "kind": "K7",
+      "fault": "a hull's id is taken from a commented line, or kept with its spaces",
+      "case": "#\"hullId\" above the real one",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_tables_and_files_are_read_like_the_game_reads_them",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/save/save_content_compat.py",
+      "kind": "other",
+      "fault": "save-content and save-doctor disagree about an id the faction's own file names",
+      "case": "UAF, priorityWeapons",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_the_content_check_agrees_with_the_doctor_on_an_authored_id",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/save/save_reader.py",
+      "kind": "K4",
+      "fault": "a cut-off campaign inside whole compressed data reads as a save that names nothing more",
+      "case": "campaign.zip, zstd",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_a_cut_off_campaign_in_whole_compressed_data_is_refused",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/save/cmd_save.py",
+      "kind": "K4",
+      "fault": "save-content prints REVIEW without the ids it means",
+      "case": "only undeclared ids",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_open_ids_are_printed_and_those_of_the_core_are_noted",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/save/save_content_compat.py",
+      "kind": "K4",
+      "fault": "dropped ids with a prefix of the core are not mentioned",
+      "case": "heavy_gone",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_saves.py: test_open_ids_are_printed_and_those_of_the_core_are_noted",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/save/save_compat.py",
+      "kind": "K4",
+      "fault": "classes only a proxy or a stored method names are not looked up, and nothing said so",
+      "case": "<dynamic-proxy><interface>",
+      "status": "LEFT",
+      "evidence": "now said under `not covered` (FIELDS_NOT_CHECKED); no real save holds one",
+      "settled": "2027-01-01"
+    }
+  ]
+}

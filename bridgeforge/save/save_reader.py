@@ -79,6 +79,7 @@ class _Limited(io.RawIOBase):
 
     def __init__(self, source: IO[bytes] | zstd.ZstdFile, name: str) -> None:
         self._source, self._name, self._left = source, name, MAX_CAMPAIGN_BYTES
+        self._head = self._tail = b""
 
     def readable(self) -> bool:
         return True
@@ -93,6 +94,11 @@ class _Limited(io.RawIOBase):
         self._left -= len(data)
         if self._left < 0:
             raise SaveReadError(f"{self._name} holds over {MAX_CAMPAIGN_BYTES} bytes uncompressed: refusing to read it")
+        if data:
+            self._head = self._head if len(self._head) >= _EDGE else (self._head + data)[:_EDGE]
+            self._tail = (self._tail + data)[-_EDGE:]
+        elif _is_cut_off(self._head, self._tail):  # whole compressed data can hold an XML that was cut off
+            raise SaveTruncatedError(_CUT_OFF.format(self._name))
         buffer[:len(data)] = data
         return len(data)
 
@@ -111,6 +117,13 @@ def root_is_closed(head: bytes, tail: bytes) -> bool:
     return root is not None and (end.endswith(f"</{root.group(1)}>") or re.search(rf"<{re.escape(root.group(1))}(?:\s[^<>]*)?/>$", end) is not None)
 
 
+_CUT_OFF = "{} ends before its first element is closed: it was cut off while it was written"
+
+
+def _is_cut_off(head: bytes, tail: bytes) -> bool:
+    return head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<") and not root_is_closed(head, tail)
+
+
 def _refuse_cut_off(path: Path, handle: BinaryIO) -> None:
     """A plain file carries no end mark of its own, so every check read a cut one as a save that names nothing more: save-removal said
     SAFE_TO_REMOVE of a mod whose objects stood past the cut (106.3, 2026-12-31). An empty or foreign file is `open_campaign`'s to name."""
@@ -118,8 +131,8 @@ def _refuse_cut_off(path: Path, handle: BinaryIO) -> None:
     handle.seek(max(0, path.stat().st_size - _EDGE))
     tail = handle.read()
     handle.seek(0)
-    if head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<") and not root_is_closed(head, tail):
-        raise SaveTruncatedError(f"{path.name} ends before its first element is closed: it was cut off while it was written")
+    if _is_cut_off(head, tail):
+        raise SaveTruncatedError(_CUT_OFF.format(path.name))
 
 
 @contextlib.contextmanager

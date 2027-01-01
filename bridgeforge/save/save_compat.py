@@ -169,15 +169,22 @@ def _scan_save_tokens(campaign_xml: Path):
                     if state.stack and state.stack[-1] == name:
                         state.stack.pop()
                     continue
-                yield _decode_element_name(name).removesuffix("-array"), False, _sample_path(state, name)
+                yield _element_class(_decode_element_name(name)), False, _sample_path(state, name)
                 for cl_match in _CLASS_ATTR_PATTERN.finditer(attrs):
-                    yield cl_match.group(1).removesuffix("-array"), True, _sample_path(state, name)
+                    yield _element_class(cl_match.group(1)), True, _sample_path(state, name)
                 if _JAVA_CLASS in (name, *(cl.group(1) for cl in _CLASS_ATTR_PATTERN.finditer(attrs))):
                     named = _class_of_text(line[match.end():].split("<", 1)[0])
                     if named:
                         yield named, True, _sample_path(state, name)
                 if not self_closing:
                     state.stack.append(name)
+
+
+def _element_class(name: str) -> str:
+    """`int-array-array` -> int: XStream writes `-array` once for each dimension (javap of `ArrayMapper.serializedClass` in RC10's xstream-1.4.10.jar, 2027-01-01)."""
+    while name.endswith("-array"):
+        name = name.removesuffix("-array")
+    return name
 
 
 def _class_of_text(text: str) -> str:
@@ -188,7 +195,8 @@ def _class_of_text(text: str) -> str:
     return text
 
 
-FIELDS_NOT_CHECKED = "only class names are checked: a field removed or made transient can still stop the load (RC8-32)"
+FIELDS_NOT_CHECKED = ("only class names are checked: a field removed or made transient can still stop the load (RC8-32), and so can a class that "
+                      "only a proxy or a stored method names")
 
 
 def _vanilla_lookup(vanilla_core: Path | None, notes: list[str]) -> ModClassIndex | None:
@@ -377,10 +385,15 @@ def _referenced(found: dict[str, dict]) -> dict:
                                              for name, entry in sorted(found.items())]}
 
 
-def _still_named(token: str, class_name: str, new: ModClassIndex) -> bool:
+def _still_named(token: str, class_name: str, old: ModClassIndex, new: ModClassIndex) -> bool:
     """Whether the new build still gives `token` a class: the same one, or the one its plugin registers the name for (a moved class
-    keeps loading under its old alias). A short name needs a plugin that registers it, also when the class is still there."""
-    return class_name in new.canonical and new.provides(token) or new.explicit_aliases.get(token) in new.canonical
+    keeps loading under its old alias). A short name the old plugin registers needs the new one to do so too; one it does not register
+    is a field's name, not the class's."""
+    if new.explicit_aliases.get(token) in new.canonical:
+        return True
+    if class_name in new.canonical:
+        return not old.registers(token) or new.provides(token)
+    return not old.provides(token)
 
 
 def compare_builds(save_path: Path, old_jar_or_mod: Path, new_jar_or_mod: Path) -> dict:
@@ -397,7 +410,7 @@ def compare_builds(save_path: Path, old_jar_or_mod: Path, new_jar_or_mod: Path) 
     for token, (times, sample_path, _is_class) in _tokens_with_counts(campaign_xml).items():
         for class_name in old_index.resolve(token) or ():
             _count(referenced_old, class_name, times, sample_path, aliases=set())["aliases"].add(token)
-            if not _still_named(token, class_name, new_index):
+            if not _still_named(token, class_name, old_index, new_index):
                 dropped.add(class_name)
     return {
         "schema_version": 1,

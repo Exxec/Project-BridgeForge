@@ -207,6 +207,7 @@ class ModClassIndex:
         if self.root.is_dir():
             plugin, aliases = _registered_aliases(self.root, self.entries)
             self._add_registered(plugin, aliases)
+            self.aliases_unread = aliases.unread
             if plugin and plugin.replace(".", "/") + ".class" not in self.entries:
                 self.aliases_unread = f"its plugin {plugin} is " + ("a script" if plugin in self.canonical else "in none of its jars")
 
@@ -243,8 +244,7 @@ class ModClassIndex:
         """Whether the game finds a class under this name of a save."""
         if not self.resolve(token):
             return False
-        registered = token in self.canonical or token in self.explicit_aliases or token in self.unpaired_aliases
-        return not _is_short(token) or registered or bool(self.aliases_unread)
+        return not _is_short(token) or token in self.canonical or self.registers(token) or bool(self.aliases_unread)
 
     def _script_has(self, token: str) -> bool:
         """An inner class of a script the game compiles has no file of its own: the script's text tells."""
@@ -256,12 +256,12 @@ class ModClassIndex:
 
     def declared_fields(self, names: set[str]) -> set[str]:
         """Those of `names` that a class of this build declares as a field: a save writes `<IconId>` for a field too. Reads only the
-        classes that hold such a name."""
+        classes that hold such a name. In a script, a name that stands like a declared variable counts."""
         from bridgeforge.atlas.atlas_classfile import ClassFormatError, parse_class
         from bridgeforge.zipsafe import read_class
 
         wanted = {name: name.encode("utf-8") for name in names}
-        found: set[str] = set()
+        found = self._script_variables(names)
         by_jar: dict[Path, list[str]] = {}
         for entry, jar in self.entries.items():
             by_jar.setdefault(jar, []).append(entry)
@@ -277,6 +277,25 @@ class ModClassIndex:
                     except ClassFormatError:
                         continue  # a damaged class settles no name: the name stays open
         return found
+
+    def _script_variables(self, names: set[str]) -> set[str]:
+        """Those of `names` that a loose script writes after a type and before `;`, `=` or `,`, as it declares a variable."""
+        if not names or not self.loose:
+            return set()
+        variable = re.compile(r"[\w$>\],]\s+(" + "|".join(map(re.escape, sorted(names))) + r")\s*[;=,]")
+        found: set[str] = set()
+        for name in sorted(self.loose):
+            path = self.root / (name.replace(".", "/") + ".java")
+            try:
+                text = _COMMENT_OR_TEXT.sub(" ", path.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                continue  # a script nobody can read settles no name: the name stays open
+            found |= set(variable.findall(text))
+        return found
+
+    def registers(self, token: str) -> bool:
+        """Whether the build's plugin gives a class this short name, as far as its code could be read."""
+        return token in self.explicit_aliases or token in self.unpaired_aliases
 
     def owns_package(self, package: str) -> bool:
         return package in self.packages
@@ -358,7 +377,7 @@ class ClassProviders:
         return Judged(OPEN, reason="a short class name nobody registers" if is_class else "unattributed simple name")
 
     def _judge_dotted(self, token: str) -> Judged:
-        if token.startswith(("java.", "javax.")):
+        if token.startswith(("java.", "javax.", "jdk.", "sun.")):
             return Judged(HELD, (GAME,))
         if self.vanilla is None and token.startswith(GAME_PACKAGES):  # only a core could tell more
             owners = self._package_owners(_package_of(token))

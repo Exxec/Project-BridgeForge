@@ -329,6 +329,125 @@ class SaidTests(unittest.TestCase):
             self.assertEqual(audit_scripts(save, mod)["status"], "UNKNOWN", "no class was there to look for")
 
 
+class SecondReadingTests(unittest.TestCase):
+    """What a second reader found in the repairs above (2027-01-01): most of it sound saves that had become failures."""
+
+    SOURCES = {"com/thoughtworks/xstream/XStream": "package com.thoughtworks.xstream; public class XStream { public void alias(String n, Class c) {} }",
+               "m/Foo": "package m; public class Foo {}", "m/Holder": "package m; public class Holder { Foo Foo; }",
+               "lib/Base": "package lib; public class Base { public void configureXStream(com.thoughtworks.xstream.XStream x) {} }"}
+
+    def _built(self, root: Path, plugin: str) -> Path:
+        javac = javac_path()
+        if javac is None:
+            self.skipTest("no javac")
+        folder = root / f"b{len(list(root.iterdir()))}"
+        for name, text in {**self.SOURCES, "m/Plug": plugin}.items():
+            _write(folder / f"{name}.java", text)
+        out = folder / "classes"
+        subprocess.run([javac, "-proc:none", "-nowarn", "-d", str(out), *map(str, sorted(folder.rglob("*.java")))], check=True, capture_output=True)
+        mod = folder / "mods" / "m"
+        _write(mod / "mod_info.json", json.dumps({"id": "m", "version": "1.0", "jars": ["m.jar"], "modPlugin": "m.Plug"}))
+        write_jar(mod / "m.jar", {path.relative_to(out).as_posix(): path.read_bytes() for path in sorted((out / "m").iterdir())})
+        return mod
+
+    def test_names_a_plugin_works_out_are_not_called_missing(self) -> None:
+        method = "package m; import com.thoughtworks.xstream.XStream; public class Plug { %s public void configureXStream(XStream x) { %s } }"
+        plugins = {"a loop": method % ("", "for (Class c : new Class[] {Foo.class}) x.alias(c.getSimpleName(), c);"),
+                   "a table": method % ('static Object[][] T = {{"Foo", Foo.class}};', "for (Object[] r : T) x.alias((String) r[0], (Class) r[1]);"),
+                   "a lambda": method % ("", 'java.util.Map.of("Foo", Foo.class).forEach((k, v) -> x.alias(k, v));'),
+                   "another mod's code": method % ("", "new lib.Base().configureXStream(x);"),
+                   "another mod's superclass": "package m; public class Plug extends lib.Base {}"}
+        with resolved_temp_dir() as root:
+            save = _campaign(root, '<x cl="Foo" z="2"></x>', (("m", "1.0"),))
+            for name, plugin in plugins.items():
+                with self.subTest(name):
+                    mod = self._built(root, plugin)
+                    self.assertTrue(ModClassIndex(mod).aliases_unread)
+                    self.assertEqual((check_save_compat(save, mod, mods_dir=mod.parent)["status"], _kinds(diagnose(save, mod.parent))), ("LOADS", []))
+                    self.assertEqual(compare_builds(save, mod, mod)["status"], "LOADS")
+
+    def test_a_field_named_like_a_class_drops_nothing(self) -> None:
+        with resolved_temp_dir() as root:
+            mod = self._built(root, "package m; public class Plug {}")
+            save = _campaign(root, '<m.Holder z="2">\n<Foo z="3"></Foo>\n</m.Holder>', (("m", "1.0"),))
+            self.assertEqual((compare_builds(save, mod, mod)["status"], _kinds(diagnose(save, mod.parent))), ("LOADS", []))
+
+    def test_a_variable_of_a_script_is_a_field_too(self) -> None:
+        with resolved_temp_dir() as root:
+            mod = _mod(root, "a", ("a.Goal", "a.Aim"))
+            _write(mod / "data/scripts/Hold.java", "package data.scripts;\npublic class Hold {\n  a.Goal Goal;\n  // a.Aim Aim;\n}\n")
+            save = _campaign(root, '<data.scripts.Hold z="2">\n<Goal z="3"></Goal>\n<Aim z="4"></Aim>\n</data.scripts.Hold>', (("a", "1.0"),))
+            self.assertEqual([row["classes"] for row in diagnose(save, root / "mods", _core(root))["problems"]], [["Aim"]])
+
+    def test_an_array_of_arrays_is_its_class(self) -> None:
+        with resolved_temp_dir() as root:
+            core = _core(root)
+            _mod(root, "a", ("a.P",))
+            for name, kinds in (("int-array-array", []), ("a.P-array-array", []), ("a.Gone-array-array", ["CLASS_MISSING"])):
+                with self.subTest(name):
+                    self.assertEqual(_kinds(diagnose(_campaign(root, f'<x cl="{name}" z="2"></x>', (("a", "1.0"),)), root / "mods", core)), kinds)
+
+    def test_tables_and_files_are_read_like_the_game_reads_them(self) -> None:
+        with resolved_temp_dir() as root:
+            core, mod = _core(root), _mod(root, "mm")
+            write_mod_data(mod, hulls=("mm_ship",), factions=("mmf",))
+            _write(mod / "data/world/factions/factions.csv", " faction \ndata/world/factions/mmf.faction\n")
+            for table in ("name, id\nA,mm_ship\n", 'name,note,id\nA, "x, y",mm_ship\n'):
+                with self.subTest(table):
+                    _write(mod / "data/hulls/ship_data.csv", table)
+                    content = LoadedContent([core, mod])
+                    self.assertEqual((content.ids()["hull"], set(content.factions())), ({"mm_ship"}, {"mmf"}))
+            save = _campaign(root, '<savedVariant z="2" hId="mm_ship"></savedVariant>', (("mm", "1.0"),))
+            for text in ('{\n #"hullId":"mm_old",\n "hullId":"mm_ship",\n}', '{"hullId":"mm_ship "}'):
+                with self.subTest(text):
+                    _write(mod / "data/hulls/mm_ship.ship", text)
+                    self.assertEqual(check_save_content(save, mod, vanilla_core=core, mods_dir=root / "mods")["status"], "LOADS")
+
+    def test_the_content_check_agrees_with_the_doctor_on_an_authored_id(self) -> None:
+        with resolved_temp_dir() as root:
+            core, mod = _core(root), _mod(root, "mm")
+            write_mod_data(mod, hulls=("mm_ship",))
+            _write(mod / "data/world/factions/mmf.faction", '{"id":"mmf","priorityShips":["mm_never"]}')
+            result = {name: check_save_content(_campaign(root, ContentTests.FACTION.replace("mm_ship", name), (("mm", "1.0"),)), mod, vanilla_core=core, mods_dir=root / "mods")
+                      for name in ("mm_never", "mm_gone")}
+        self.assertEqual({name: row["status"] for name, row in result.items()}, {"mm_never": "REVIEW", "mm_gone": "WILL_FAIL"})
+        self.assertTrue(any("own faction files name these" in note for note in result["mm_never"]["notes"]))
+
+    def test_a_cut_off_campaign_in_whole_compressed_data_is_refused(self) -> None:
+        import zipfile
+        from compression import zstd
+
+        with resolved_temp_dir() as root:
+            mod = _mod(root, "mm", ("mm.P",))
+            save = _save(root / "save", "")
+            for text, whole in ((WHOLE, True), (WHOLE[:WHOLE.index("<mm.P")], False)):
+                for form in ("zstd", "zip"):
+                    with self.subTest(form, whole=whole):
+                        for name in ("campaign.xml", "campaign.zip"):
+                            (save / name).unlink(missing_ok=True)
+                        if form == "zip":
+                            with zipfile.ZipFile(save / "campaign.zip", "w") as archive:
+                                archive.writestr("campaign.xml", text)
+                        else:
+                            (save / "campaign.xml").write_bytes(zstd.compress(text.encode()))
+                        if whole:
+                            self.assertEqual(removal_safety(save, mod)["status"], "UNSAFE")
+                            continue
+                        with self.assertRaises(SaveTruncatedError):
+                            removal_safety(save, mod)
+
+    def test_open_ids_are_printed_and_those_of_the_core_are_noted(self) -> None:
+        with resolved_temp_dir() as root:
+            core, mod = _core(root), _mod(root, "mm")
+            write_mod_data(core, hulls=("heavy_one",))
+            write_mod_data(mod, hulls=("mm_ship",))
+            save = _campaign(root, '<savedVariant z="2" hId="mm_ship"></savedVariant>\n<savedVariant z="3" hId="nope"></savedVariant>\n'
+                                   '<savedVariant z="4" hId="heavy_gone"></savedVariant>', (("mm", "1.0"),))
+            text = _run("save-content", str(save), str(mod), "--vanilla-core", str(core), "--mods", str(root / "mods"))[1]
+        self.assertIn("UNDECLARED_ID: nope", text)
+        self.assertIn("heavy_gone", text)
+
+
 class PlanTests(unittest.TestCase):
     def test_a_plan_says_what_it_leaves_out(self) -> None:
         rows = [{"state": "DROPPABLE", "class": "a.B", "parent": "l", "line": line, "ref_examples": []} for line in range(25)]

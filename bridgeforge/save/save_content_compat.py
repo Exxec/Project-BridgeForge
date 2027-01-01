@@ -5,7 +5,7 @@ from typing import Callable
 
 from .save_compat import _mod_id, _resolve_save_path, check_save_compat, unknown_owners
 from .save_class_index import mod_root
-from .save_ids import LISTED, NO_PLACE, Place, all_ids, collect_mod_id_universe, element_values, is_plain_word, may_be_no_id, other_data_ids
+from .save_ids import LISTED, NO_PLACE, Place, all_ids, collect_mod_id_universe, element_values, is_plain_word, may_be_no_id, other_data_ids, own_faction_names
 from .save_reader import Element, SaveReadError, iter_elements, parse_descriptor
 
 """Save/build **data id** compatibility check (roadmap P3b-E) and removal safety (P3b-I).
@@ -86,7 +86,7 @@ def _prefixes(ids: set[str]) -> set[str]:
 class _ContentScan:
     """The ids of one mod in one save, fed element by element."""
 
-    def __init__(self, universe: dict[str, set[str]], other: set[str], elsewhere: set[str], owner_known: bool) -> None:
+    def __init__(self, universe: dict[str, set[str]], other: set[str], elsewhere: set[str], owner_known: bool, authored: set[str]) -> None:
         self.universe, self.elsewhere, self.owner_known = universe, elsewhere, owner_known
         self.own = all_ids(universe) - elsewhere
         self.other = other - elsewhere - self.own
@@ -100,6 +100,8 @@ class _ContentScan:
         self.missing: dict[str, dict] = {}
         self.unattributed: dict[str, dict] = {}
         self.undeclared: dict[str, dict] = {}
+        self.authored = authored
+        self.others: set[str] = set()  # ids nobody declares with the prefix of the game or another mod
 
     def feed(self, element: Element) -> None:
         for value, place, entry in element_values(element):
@@ -109,7 +111,11 @@ class _ContentScan:
                 continue
             elif "_" in value and self._feed_unknown(value, place, element):
                 continue
-            elif value and place == LISTED and self.owner_known and value.split("_", 1)[0] + "_" not in self.other_prefixes and not may_be_no_id(element, value):
+            elif not value or place != LISTED or not self.owner_known or may_be_no_id(element, value):
+                continue
+            elif value.split("_", 1)[0] + "_" in self.other_prefixes:
+                self.others.add(value)
+            else:
                 self._add(self.undeclared, value, element)
 
     def _feed_own(self, value: str, place: Place, entry: bool, element: Element) -> None:
@@ -134,7 +140,7 @@ class _ContentScan:
             return False
         elif place and self.owner_known and prefix not in self.shared_prefixes:
             self._add(self.missing, value, element)
-            self.effect_unknown &= place != LISTED
+            self.effect_unknown &= place != LISTED or value in self.authored
         else:
             self._add(self.unattributed, value, element, id_place=False)
             self.unattributed[value]["id_place"] |= place != NO_PLACE
@@ -186,13 +192,18 @@ def _scan(save: Path, mod_dir: Path, vanilla_core: Path | None, mods_dir: Path |
     unread: list[str] = []
     universe, other = collect_mod_id_universe(mod_dir, unread), other_data_ids(mod_root(mod_dir), unread)
     elsewhere, notes, doubts = _ids_elsewhere(campaign_xml, mod_id, vanilla_core, mods_dir)
-    scan = _ContentScan(universe, other, elsewhere, owner_known=not (doubts or unread))
+    scan = _ContentScan(universe, other, elsewhere, owner_known=not (doubts or unread), authored=own_faction_names(mod_root(mod_dir) / "data"))
     for element in iter_elements(campaign_xml):
         scan.feed(element)
         if also is not None:
             also(element)
     if not all_ids(universe) | other:
         notes.append(NO_IDS)
+    if scan.others:
+        notes.append(f"{len(scan.others)} id(s) nobody declares have the prefix of the game or of another mod, so they are theirs to check: " + ", ".join(sorted(scan.others)[:8]))
+    named = sorted(scan.authored & set(scan.missing))
+    if named:
+        notes.append("the mod's own faction files name these, so the game had them from the first start of the campaign: " + ", ".join(named[:8]))
     status = scan.status()
     if status in ("WILL_FAIL", "REVIEW"):
         notes += [EFFECT, *doubts]

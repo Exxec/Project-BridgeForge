@@ -138,13 +138,15 @@ _FALSE_TRUE = (3, 4)  # iconst_0, iconst_1
 class PluginAliases:
     """What a mod's plugin registers with XStream: `paired` is alias -> class (dotted, `$` for an inner class); `unpaired` holds
     names it loads in that code whose class could not be read beside them (an array, a loop). `twice` holds paired names it also
-    registers for another class: which of the two the game ends up with depends on the order the code runs in."""
+    registers for another class: which of the two the game ends up with depends on the order the code runs in. `unread` says why it may
+    register names that could not be read (a name or class worked out while the game runs, code of another mod); empty when it does not."""
 
-    __slots__ = ("paired", "twice", "unpaired")
+    __slots__ = ("paired", "twice", "unpaired", "unread")
 
     def __init__(self, paired: dict[str, str] | None = None, unpaired: set[str] | None = None) -> None:
         self.paired, self.unpaired = paired or {}, unpaired or set()
         self.twice: set[str] = set()
+        self.unread = ""
 
     def pair(self, name: str, target: str) -> None:
         if self.paired.get(name, target) != target:
@@ -164,6 +166,8 @@ def _class_by_name(descriptor: str, before: list[tuple[int, _Constant]]) -> int 
 
 
 _XSTREAM = "com/thoughtworks/xstream/XStream"
+_INVOKEDYNAMIC = 0xba
+_GAME_CODE = ("com/fs/", "com/thoughtworks/", "java/")
 _MAX_METHODS = 2_000
 _TAKES_NAME_AND_CLASS = "Ljava/lang/String;Ljava/lang/Class;"
 
@@ -193,7 +197,7 @@ def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, P
     local: dict[int | None, _Constant] = {}
     calls = []
     before: list[tuple[int, _Constant]] = []  # the last instructions, each with the constant it loaded
-    for _pc, op, arg in instructions(code):
+    for pc, op, arg in instructions(code):
         depth = len(pushed)
         if op in (_LDC, _LDC_W):
             text, name = pool.string(arg), pool.class_name(arg)
@@ -217,11 +221,18 @@ def _read_method(code: bytes, pool, aliases: PluginAliases, entries: dict[str, P
                 aliases.pair(pushed[at][1], pushed[at + 1][1].replace("/", "."))
                 # A table of names and classes registered in a loop: only its last pair stands beside the call.
                 aliases.unpaired |= {value for kind, value in (*pushed[:at], *pushed[at + 2:]) if kind == "S"}
+            elif owner == _XSTREAM and name in ("alias", "aliasType", "aliasPackage"):
+                aliases.unread = f"its plugin registers names with {name}() that are worked out while the game runs"
+                aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
             elif owner != _XSTREAM or name not in ("aliasAttribute", "aliasField", "omitField", "useAttributeFor", "addImplicitCollection"):
                 aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
             if _XSTREAM in descriptor and owner + ".class" in entries:
                 calls.append((owner, name))
+            elif _XSTREAM in descriptor and owner != _XSTREAM and not owner.startswith(_GAME_CODE):
+                aliases.unread = f"its plugin hands the registering of names to {owner.replace('/', '.')}, a class of another mod"
             pushed = []
+        elif op == _INVOKEDYNAMIC and _XSTREAM in pool.text(pool.entries[pool.entries[struct.unpack_from(">H", code, pc + 1)[0]][2]][2]):
+            aliases.unread = "its plugin registers names in a lambda, which is not read"
         before = [*before[-2:], (op, pushed[-1] if len(pushed) > depth else ("?", ""))]
     aliases.unpaired |= {value for kind, value in pushed if kind == "S"}
     return calls
@@ -242,6 +253,8 @@ def plugin_aliases(plugin: str, entries: dict[str, Path]) -> PluginAliases:
         methods, above = _methods(entries, owner)
         if above and not any(name == wanted for _owner, name, *_rest in methods):
             queue.append((above, wanted))  # not written in this class: the one it inherits runs
+            if above + ".class" not in entries and not above.startswith(_GAME_CODE):
+                aliases.unread = f"its plugin inherits from {above.replace('/', '.')}, a class of another mod"
         for _owner, name, code, pool, _params in methods:
             if name != wanted:
                 continue
