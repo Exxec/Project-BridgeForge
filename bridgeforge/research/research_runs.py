@@ -99,14 +99,19 @@ def _record_verdicts(file: Path) -> list[str] | None:
     return [str(m.get("verdict")) for m in members if isinstance(m, dict)] if isinstance(members, list) else []
 
 
+_NOT_PASSED = "recorded verdict"
+
+
 def _entry_state(path: str, roots: list[Path], named: list[dict]) -> str:
-    """"found", "missing", or why this evidence shows nothing: a run counts by its PASS, a path by being a file or the archive folder of a mod in `Done/`.
-    A folder such as `In operation` exists whatever was tested (106.3)."""
+    """"found", "missing", or why this evidence shows nothing. A run counts by its PASS, and of several records of one test id the latest decides; a record
+    that is not one of this mod's runs counts only when every member passed, since one member's PASS says nothing of another. A path counts by being
+    a file or the archive folder of a mod in `Done/`. A folder such as `In operation` exists whatever was tested (106.3)."""
     places = [root / place for root in roots for place in (path, f"In operation/_live/{path}.json")]
     file = next((place for place in places if place.is_file()), None)
-    verdicts = [str(run["verdict"]) for run in named] or (_record_verdicts(file) if file else None)
+    latest = max((str(run.get("date") or "") for run in named), default="")
+    verdicts = [str(run["verdict"]) for run in named if str(run.get("date") or "") == latest] or (_record_verdicts(file) if file else None)
     if verdicts is not None:
-        return "found" if "PASS" in verdicts else f"recorded verdict {', '.join(sorted(set(verdicts))) or 'none'}"
+        return "found" if set(verdicts) == {"PASS"} else f"{_NOT_PASSED} {', '.join(sorted(set(verdicts))) or 'none'}"
     if file is not None:
         return "found"
     folder = next((place for place in places if place.is_dir()), None)
@@ -132,7 +137,7 @@ def _evidence_state(gate: dict, roots: list[Path], runs: list[dict]) -> dict:
 
 def gates_for(repo: Path, matcher: Matcher, mod_ids: set[str], home: Path | None = None, runs: list[dict] | None = None) -> dict:
     """Gates of `repo/gates.json` that name a term or need the case's mod; PASS ones whose evidence is found (below `repo` or `home`, or as one of the
-    mod's `runs`) are the only VALIDATED source."""
+    mod's `runs`) are the only VALIDATED source. One whose evidence also names a run that did not pass is not: a person looks which of the two stands."""
     record = {"name": "gates", "path": str(repo / "gates.json"), "command": "python -m bridgeforge board --live-pending --repos <repo>"}
     try:
         data = load_gates(repo)
@@ -144,7 +149,7 @@ def gates_for(repo: Path, matcher: Matcher, mod_ids: set[str], home: Path | None
         if not reasons:
             continue
         evidence = _evidence_state(gate, [repo, *([home] if home else [])], runs or [])
-        validated = gate["state"] == "PASS" and bool(evidence["evidence_found"])
+        validated = gate["state"] == "PASS" and bool(evidence["evidence_found"]) and not any(f" ({_NOT_PASSED}" in entry for entry in evidence["evidence_rejected"])
         out.append({"id": gate["id"], "title": gate["title"], "state": gate["state"], "open": gate["state"] in OPEN_STATES, "evidence": gate.get("evidence", []), **evidence,
                     "needs": gate.get("needs", {}), "commands": gate.get("commands", []), "reasons": reasons, "updated": gate.get("updated"),
                     "label": VALIDATED if validated else STATIC, "source_doc": gate.get("source_doc")})

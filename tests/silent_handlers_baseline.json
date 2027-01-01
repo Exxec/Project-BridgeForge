@@ -360,9 +360,6 @@
     "probe/probe_mission_row.py": {
       "silent": 1
     },
-    "probe/probe_missions.py": {
-      "silent": 1
-    },
     "probe/probe_record.py": {
       "silent": 4
     },

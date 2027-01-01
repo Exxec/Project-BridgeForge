@@ -57,6 +57,8 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   123 of 141 such findings stay accepted by the rule; the owner had accepted the other 18 by hand, so nothing comes back.
   The gene tools again, 34 files, 2027-01-01, two readers: 13 faults (`docs/reviews.d`) and nine more in their repairs, all fixed. The worst ones: a setting named through a constant
   of another class was left out with no word, and a subtraction could delete a table the rest of the donor uses and still say PASS. The 415 genes of the bank's 20 sources are described as before.
+  The 26 files no review had read yet, 2027-01-01, one reader: 14 faults (`docs/reviews.d`), 13 fixed. The one that reached furthest: the probe never looked up the
+  mission ships of sixteen queued mods, whose missions are under `src/` or draw their ships at random; the scanner did. Left: `ProbeText` names only the last of two star systems with one id.
   Status: NEEDS-LIVE (one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441)
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.

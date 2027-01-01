@@ -632,7 +632,7 @@ def build_probe_config(
         # probe 0.3.19: the mod names systems in code, so a system of its own cannot be told from another (104.61 b)
         "mod_body_types_composed": sorted(body_types) if composed else [],
         "content_wings": sorted(_wing_ids_set(mod_root / "data" / "hulls" / "wing_data.csv")),
-        "mission_fleets": mission_fleet_refs(mod_root),
+        "mission_fleets": mission_fleet_refs(mod_root, vanilla_core),
         "class_sweep": class_sweep(mod_root),
         "mod_commodities": _mod_commodities(mod_root, vanilla_core),
         "expect_supply": [],

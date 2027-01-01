@@ -288,7 +288,7 @@ class NewDamageTests(unittest.TestCase):
             ("a new finding", [], [line], "NEW x"),
             ("one more id", [one], [_finding(REFERENCES, *one["evidence"], "hull:newly_broken (1 file(s))")], "hull:newly_broken (1 file(s))"),
             ("one id for another", [one], [_finding(REFERENCES, "weapon:other (1 file(s))", "hull:old (2 file(s))")], "weapon:other"),
-            ("the same id in another file too", [one], [_finding(REFERENCES, "weapon:gun (2 file(s))", "hull:old (2 file(s))")], "weapon:gun (<n> file(s)): 2, 1 before"),
+            ("the same id in another file too", [one], [_finding(REFERENCES, "weapon:gun (2 file(s))", "hull:old (2 file(s))")], "weapon:gun (2 file(s)): 2, 1 before"),
             ("a higher classification", [one], [{**one, "classification": "MANUAL"}], "1 now MANUAL or UNKNOWN, 0 before"),
             ("a note that became work", [{**line, "classification": "SAFE"}], [line], "1 now REVIEW or higher"),
             ("the same call on one more line", [line], [line, {**line, "evidence": ["line:9", "call:get(a)"]}], "2 of them, 1 before"),
@@ -296,7 +296,7 @@ class NewDamageTests(unittest.TestCase):
             ("another value", [_finding("z", "fighter-bays:2")], [_finding("z", "fighter-bays:0")], "fighter-bays:0"),
             ("more hidden behind a cut list", [_finding("c", "a", "... 3 more")], [_finding("c", "a", "... 4 more")], "4, 3 before"),
             ("an item a cut list may have hidden", [_finding("c", "a", "... 3 more")], [_finding("c", "b", "... 2 more")], "b (that list was cut short"),
-            ("a file more in a list of files", [_finding("l", "Old: New (2 file(s): A.java, B.java)")], [_finding("l", "Old: New (2 file(s): A.java, C.java)")], "in C.java"),
+            ("a file more in a list of files", [_finding("l", "Old: New (2 file(s): A.java, B.java)")], [_finding("l", "Old: New (2 file(s): A.java, C.java)")], "Old: New in C.java"),
         ):
             with self.subTest(name):
                 self.assertIn(said, self._worse(before, after))

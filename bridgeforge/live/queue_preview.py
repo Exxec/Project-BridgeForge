@@ -47,6 +47,11 @@ def _saved(out: Path) -> dict[str, dict]:
     return {entry["key"]: entry["value"] for entry in read_records(queue.checkpoint_of(out)).records if "key" in entry and "value" in entry}
 
 
+def _gives_back(row: dict) -> bool:
+    """The queue takes the rig back itself after a run that was cut off, and only then (`_Queue.carry_on`)."""
+    return row["step"] == queue._Step.STARTED or (row["step"] == queue._Step.PLAYED and bool(row.get("cut_off")))
+
+
 def _stops(plan: Path, out: Path, rig: Path, runs: list[dict], saved: dict[str, dict], state: Path) -> list[str]:
     """What would keep the queue from starting at all."""
     found = []
@@ -59,7 +64,9 @@ def _stops(plan: Path, out: Path, rig: Path, runs: list[dict], saved: dict[str, 
             found.append(str(exc))
     if (held := paused(state=state)) is not None:
         found.append(f"live testing is paused: {held.get('reason')}")
-    if (owner := rig_owner(rig)) is not None and not saved:
+    if idle_gate.queue_at_work(state):
+        found.append("another run queue is at work on this machine")
+    if (owner := rig_owner(rig)) is not None and not any(_gives_back(row) for row in saved.values()):
         found.append(f"the rig belongs to run {owner.get('run_id')}")
     if full := low_space([out.parent if out.parent.is_dir() else plan.parent, rig, Path(tempfile.gettempdir())]):
         found.append(full)

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 from bridgeforge.cut_list import first_items
 from ..models import ScanResult
@@ -77,8 +78,8 @@ def providers_of(missing: set[str], provider_roots: list[Path], exclude: Path) -
     return named
 
 
-_PICKED_MEMBER = re.compile(r"\baddToFleet\s*\(\s*FleetSide\.(?:PLAYER|ENEMY)\s*,\s*(\w+)(\s*\.\s*pick(?:AndRemove)?\s*\(\s*\))?\s*,\s*FleetMemberType\.(SHIP|FIGHTER_WING)")
-_PICKED_VALUE = re.compile(r"\b(\w+)\s*=\s*(\w+)\s*\.\s*pick(?:AndRemove)?\s*\(\s*\)")
+_PICKED_MEMBER = re.compile(r"\baddToFleet\s*\(\s*FleetSide\.(?:PLAYER|ENEMY)\s*,\s*(?:\(\s*String\s*\)\s*)?(\w+)(\s*\.\s*pick(?:AndRemove)?\s*\(\s*\))?\s*,\s*FleetMemberType\.(SHIP|FIGHTER_WING)")
+_PICKED_VALUE = re.compile(r"\b(\w+)\s*=\s*(?:\(\s*String\s*\)\s*)?(\w+)\s*\.\s*pick(?:AndRemove)?\s*\(\s*\)")
 _ADDED_NAME = re.compile(r"\b(\w+)\s*\.\s*add\s*\(\s*\"([^\"]+)\"\s*[,)]")
 
 
@@ -96,10 +97,22 @@ def _fleet_references(text: str) -> set[tuple[str, str]]:
     return found
 
 
-def mission_fleet_references(root: Path) -> dict[str, dict]:
-    """{id: {'type': 'SHIP'|'FIGHTER_WING', 'files': [...], 'guarded': bool}} over the mod's MissionDefinition sources,
-    and those of its missions that are only in a jar."""
-    found: dict[str, dict] = {}
+class MissionMember(NamedTuple):
+    """One fleet member one mission names."""
+
+    file: str
+    name: str
+    type: str  # SHIP or FIGHTER_WING
+    guarded: bool  # only named inside an `if (...isModEnabled...)` block
+    tests_mods: bool  # the mission asks somewhere which mods are enabled
+    from_jar: bool
+
+
+def mission_members(root: Path) -> list[MissionMember]:
+    """Every fleet member the mod's missions name, from the MissionDefinition sources (`data/`, and `src/` whose class is in a jar) and from
+    the missions that are only in a jar. The scanner and the probe's config both read missions here (106.3): each had its own reading, and the probe
+    never looked up a member of a mission in `src/` or one drawn from a random picker."""
+    found: list[MissionMember] = []
     enabled = always_enabled_ids(root)
     sources = sorted({*(root / "src").glob("data/missions/*/MissionDefinition.java"), *(root / "data").glob("missions/*/MissionDefinition.java")})
     for source in sources:
@@ -109,16 +122,21 @@ def mission_fleet_references(root: Path) -> dict[str, dict]:
             continue
         everything = _fleet_references(text)
         unguarded = _fleet_references(_blank_mod_guarded_blocks(text, enabled))
-        for name, member_type in everything:
-            entry = found.setdefault(name, {"type": member_type, "files": [], "guarded": True, "tests_mods": False})
-            entry["tests_mods"] = entry["tests_mods"] or "isModEnabled" in text
-            entry["files"].append(_relative(root, source))
-            if (name, member_type) in unguarded:
-                entry["guarded"] = False
-    for file, name, tests_mods in compiled_mission_members(root):
-        entry = found.setdefault(name, {"type": "FIGHTER_WING" if name.endswith("_wing") else "SHIP", "files": [], "guarded": False, "tests_mods": False})
-        entry["files"].append(file)
-        entry["guarded"], entry["tests_mods"] = False, entry["tests_mods"] or tests_mods
+        found += [MissionMember(_relative(root, source), name, member_type, (name, member_type) not in unguarded, "isModEnabled" in text, False)
+                  for name, member_type in sorted(everything)]
+    if compiled := compiled_mission_members(root):
+        wings = ids_in_csv(root / "data" / "hulls" / "wing_data.csv")  # the class file's strings do not say which type the call was given
+        found += [MissionMember(file, name, "FIGHTER_WING" if name.endswith("_wing") or name in wings else "SHIP", False, tests_mods, True) for file, name, tests_mods in compiled]
+    return found
+
+
+def mission_fleet_references(root: Path) -> dict[str, dict]:
+    """{id: {'type': 'SHIP'|'FIGHTER_WING', 'files': [...], 'guarded': bool, 'tests_mods': bool}} over `mission_members`."""
+    found: dict[str, dict] = {}
+    for member in mission_members(root):
+        entry = found.setdefault(member.name, {"type": member.type, "files": [], "guarded": True, "tests_mods": False})
+        entry["files"].append(member.file)
+        entry["guarded"], entry["tests_mods"] = entry["guarded"] and member.guarded, entry["tests_mods"] or member.tests_mods
     return found
 
 

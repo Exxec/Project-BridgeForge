@@ -65,10 +65,13 @@ def _saved_field_facts(info: ClassInfo, rel: str, roles: set[str], registered: R
     return facts
 
 
+GAME_IDS = "com/fs/starfarer/api/impl/campaign/ids/"
+
+
 def _argument_fact(kind: str, action: str, rel: str, method: str, arg: tuple) -> Fact:
     if arg[0] == "str" and _CALLED_ID.match(arg[1]):
         return Fact(kind, arg[1], action, rel, 0, f"method={method} (jar call site)", "REVIEW")
-    if arg[0] == "field" and _simple(arg[1]) in CONSTANT_CLASSES:
+    if arg[0] == "field" and arg[1].startswith(GAME_IDS) and _simple(arg[1]) in CONSTANT_CLASSES:  # a mod's own `Industries` may hold any text
         return Fact(kind, arg[2].lower(), action, rel, 0,
                     f"method={method} via {_simple(arg[1])}.{arg[2]} (id lower-cased from the constant name)", "REVIEW")
     return _dynamic_fact(kind, action, rel, 0, method, "jar call site", arg[1] if arg[0] == "prefix" else "",

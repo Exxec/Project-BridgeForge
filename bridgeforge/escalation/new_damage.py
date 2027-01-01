@@ -59,7 +59,7 @@ def evidence_items(evidence: list) -> list[tuple[str, float]]:
         shape = _COUNT.sub(COUNTED, text, count=1)
         items.append((shape, _number(count.group()) if count else 0))
         if names:
-            items += [(f"{shape} in {name.strip()}", 0) for name in names.group(2).removesuffix(" ...").split(",")]
+            items += [(f"{shape.replace(f' ({COUNTED} file(s))', '')} in {name.strip()}", 0) for name in names.group(2).removesuffix(" ...").split(",")]
     return items
 
 
@@ -104,9 +104,11 @@ def _worse(before: list[dict], after: list[dict]) -> list[str]:
             if cut:
                 texts[-1] += f" ({CUT_SHORT})"
         elif len(new_counts) > len(old_counts):
-            texts.append(f"{shape}: listed {len(new_counts)} times, {len(old_counts)} before")
+            texts.append(f"{shape.replace(COUNTED, str(new_counts[0]))}: listed {len(new_counts)} times, {len(old_counts)} before")
         elif any(new > old for new, old in zip(new_counts, old_counts)):
-            texts.append(f"{shape}: {new_counts[0]}, {old_counts[0]} before")
+            # The sorted lists may differ past the first place, when one of two equal shapes rose.
+            risen, was = next(pair for pair in zip(new_counts, old_counts) if pair[0] > pair[1])
+            texts.append(f"{shape.replace(COUNTED, str(risen))}: {risen}, {was} before")
     return texts
 
 

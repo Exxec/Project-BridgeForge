@@ -16,9 +16,14 @@ def add_strict(*commands: argparse.ArgumentParser) -> None:
         command.add_argument("--strict", action="store_true", help="exit 1 unless every mod passed and nothing needs a look, 40 when the run finished but a finding needs a person (for `live run-queue`)")
 
 
+def rounds_missing(report: dict) -> list[int]:
+    """The rounds of the probe's battle plan that never started: every member reads PASS, and nothing was fought in them (106.3). `record` refuses such a run."""
+    return list((report.get("combat_rounds") or {}).get("missing") or [])
+
+
 def all_passed(result: dict) -> bool:
-    """A report with members that all PASS and nobody at the keys, or a queue with groups, none of which needs a look."""
-    if result.get("stopped") or result.get("attention") or result.get("interruption") or result.get("fatal") or result.get("unattributed"):
+    """A report with members that all PASS, every battle fought and nobody at the keys, or a queue with groups, none of which needs a look."""
+    if rounds_missing(result) or result.get("stopped") or result.get("attention") or result.get("interruption") or result.get("fatal") or result.get("unattributed"):
         return False
     judged = result.get("members") or result.get("groups")
     if any(isinstance(row, dict) and row.get("unattributed") for row in result.get("groups") or []):
@@ -30,8 +35,8 @@ def all_passed(result: dict) -> bool:
 
 def only_findings(result: dict) -> bool:
     """A report of a run that ended as it should, in which a check failed. A crash is no finding, and any other verdict says the run did not show enough.
-    So does a run whose campaign checks never ran. What no mod owns may be a crash as well as a finding, so it counts as the worse."""
-    if result.get("stopped") or result.get("interruption") or result.get("fatal") or result.get("unattributed") or not result.get("content_ids_ran", True):
+    So does a run whose campaign checks never ran, or one with a battle that never started. What no mod owns may be a crash as well as a finding, so it counts as the worse."""
+    if rounds_missing(result) or result.get("stopped") or result.get("interruption") or result.get("fatal") or result.get("unattributed") or not result.get("content_ids_ran", True):
         return False
     members = result.get("members")
     return isinstance(members, dict) and bool(members) and all(verdict["verdict"] in ("PASS", "FAIL") and not verdict.get("crashes") for verdict in members.values())

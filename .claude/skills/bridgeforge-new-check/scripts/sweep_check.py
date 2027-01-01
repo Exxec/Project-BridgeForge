@@ -28,7 +28,10 @@ def copies(queue: Path) -> list[tuple[str, str, Path]]:
             base = workspace / kind
             try:
                 folders = [base] if (base / "mod_info.json").is_file() else sorted(base.iterdir()) if base.is_dir() else []
-                found += [(kind, workspace.name, folder) for folder in folders if (folder / "mod_info.json").is_file()]
+                mods = [folder for folder in folders if (folder / "mod_info.json").is_file()]
+                found += [(kind, workspace.name, folder) for folder in mods]
+                if not mods and base.is_dir():
+                    print(f"not swept: {base}: no mod in it", file=sys.stderr)
             except OSError as exc:
                 print(f"not swept: {base}: {exc.strerror}", file=sys.stderr)
     return found
@@ -63,6 +66,7 @@ def main() -> int:
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) * 2 // 3))
     parser.add_argument("--compare", type=Path, help="an earlier OUT.json: list what is gone and what is new")
     args = parser.parse_args()
+    earlier = json.loads(args.compare.read_text(encoding="utf-8")) if args.compare else None  # before the sweep: OUT may be the same file
     from bridgeforge import paths
     from bridgeforge.targets import state_dir, target_core
 
@@ -84,8 +88,8 @@ def main() -> int:
     for row in rows:
         print(" | ".join(str(cell) for cell in row[:5]), "|", " ; ".join(row[5])[:200])
     print(f"{len(items)} copies, {len(rows)} finding(s), {sum(row[2] == 'ERROR' for row in rows)} error(s)")
-    if args.compare:
-        old = {json.dumps(row) for row in json.loads(args.compare.read_text(encoding="utf-8"))}
+    if earlier is not None:
+        old = {json.dumps(row) for row in earlier}
         new = {json.dumps(row) for row in rows}
         for label, difference in (("GONE", old - new), ("NEW", new - old)):
             for row in sorted(difference):
