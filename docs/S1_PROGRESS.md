@@ -40,7 +40,7 @@ Focused adapter/resource/compatibility checks: 20 tests PASS; Ruff PASS.
 
 Raw suite/coverage/build/consumer logs and `s1-result.json` remain ignored in this worktree's `bridgeforge-state/`. No live test or real pilot was performed.
 
-## Resume next
+## Resume next (as of 2026-10-24; S1 has been complete since 2026-10-25)
 
 1. Read S_SERIES_IMPLEMENTATION_PLAN.md and S1_CONTRACT_MAP.md. Inspect current Git state and this evidence before editing.
 2. Continue S1.6: integrate the minimal public operator flow and guide over the validated case/qualification/operation libraries. Read S1_CASE_RECORDS.md first; persisted result labels must never replace fresh qualification before finalization.
@@ -62,7 +62,7 @@ view = open_workspace_view(Path("path/to/workspace"))
 print(view.layout, view.original, view.working, view.unavailable, view.provenance)
 ```
 
-This is a library slice; no `case` CLI command has been added or implied.
+This was a library slice; the `case` commands came later ([S1_OPERATOR_GUIDE.md](S1_OPERATOR_GUIDE.md)).
 
 
 ## Active S1-S4 goal (owner instruction, 2026-10-24)

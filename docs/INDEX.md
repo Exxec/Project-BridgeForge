@@ -10,7 +10,7 @@ proposed work and dated evidence. It does not implement the case lifecycle or re
 - [Revival guide](BRIDGEFORGE_REVIVAL_GUIDE.md): current operator commands; use `--help` for exact options.
 - [Commands](COMMANDS.md) and [checks](CHECKS.md): generated references; validate with `python -m bridgeforge docs-index --check`.
 - [Roadmap board](ROADMAP_BOARD.md) (generated from ROADMAP-3's `Status:` lines; `bridgeforge roadmap-board`) and [local handoff](LOCAL_HANDOFF.md): evidence state and local tasks, not blanket completion claims.
-- [Bug ledger](../BUGS.md): DOC-001 (archive refresh deleted the old archive) was fixed 2026-10-18 and moves it to `Done/_replaced-<date>/`; not yet exercised on a real `Done/` archive.
+- [Bug ledger](../BUGS.md): DOC-001 (archive refresh deleted the old archive) was fixed 2026-10-18 and moves it to `Done/_replaced-<date>/`; used on real archives since 2026-11-19.
 
 ## Direction, governance and implementation plans
 
@@ -26,9 +26,9 @@ proposed work and dated evidence. It does not implement the case lifecycle or re
   [completion log](ROADMAP_COMPLETION_LOG.md) are historical tranche records, not competing current backlogs.
 - [Automation plan](AUTOMATION_PLAN.md), [item 75 implementation handoff](ROADMAP_IMPLEMENTATION_HANDOFF.md),
   [hardening plan](HARDENING_PLAN.md): tactical specifications. Items 73 and 75 were implemented offline on 2026-10-18 (per-item
-  status lines in each; the old table in [archive/ROADMAP_STATUS-2026-11-26.md](archive/ROADMAP_STATUS-2026-11-26.md)); their live acceptance is pending.
-- [Feature tracing and transplant plan](FEATURE_TRANSPLANT_PLAN.md): ROADMAP-3 item 84 design note (long term,
-  not built; starts after item 83 B3).
+  status lines in each; the old table in [archive/ROADMAP_STATUS-2026-11-26.md](archive/ROADMAP_STATUS-2026-11-26.md)); what has run live since is in the [local handoff](LOCAL_HANDOFF.md) section 0b.
+- [Feature tracing and transplant plan](FEATURE_TRANSPLANT_PLAN.md): ROADMAP-3 item 84 design note, superseded by the
+  feature genome (item 94), which is built.
 - [Execution efficiency plan](EXECUTION_EFFICIENCY_PLAN.md): S2 bounded concurrency, analysis reuse, resource budgets
   and recovery; extends implemented workers without changing qualification or live-run policy.
 - Local `docs/REVIVAL_WORKFLOW.md` and revival/escalation templates: complexity, routing and plan requirements.
@@ -107,15 +107,15 @@ The bounded audit scope, exceptions and source-backed corrections are recorded i
 
 - [B3 save evidence](REFACTOR_B3_SAVE_AUDIT.md): structural move and regression/consumer validation.
 
-- [B3 completion evidence](REFACTOR_B3_COMPLETION.md): local implementation complete; owner review/merge pending.
+- [B3 completion evidence](REFACTOR_B3_COMPLETION.md): local implementation complete; merged, item 83 is done (2026-11-23).
 
 - [B4 command-reference audit](REFACTOR_B4_COMMAND_AUDIT.md): complete parser inventory and bounded static consumer references; grouping/deprecation decisions remain with the owner.
 
 - [B5 test-speed evidence](REFACTOR_B5_TEST_SPEED.md): measured unittest markers, complete CI partitions and local validation.
 
-- [B6 close-out evidence](REFACTOR_B6_CLOSEOUT.md): current architecture/companion paths and the explicit distinction between documentation implementation and remaining item-83 review/merge gates.
+- [B6 close-out evidence](REFACTOR_B6_CLOSEOUT.md): architecture/companion paths as of 2026-10-23, before item 83 was merged.
 
 - [S-series implementation plan](S_SERIES_IMPLEMENTATION_PLAN.md): owner-authorized S1 start, S1-S4 dependency order and acceptance gates.
-- [S1 contract map](S1_CONTRACT_MAP.md) and [progress/handoff](S1_PROGRESS.md): existing policy compatibility, read-only workspace adapter and next implementation slice.
+- [S1 contract map](S1_CONTRACT_MAP.md) and [progress/handoff](S1_PROGRESS.md): existing policy compatibility, read-only workspace adapter and the record of S1, complete since 2026-10-25.
 
 - [S1 case and receipt contracts](S1_CASE_RECORDS.md): content-bound candidates, context identities, append-only persistence and explicit integrity/provenance limits.

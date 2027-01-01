@@ -1,7 +1,7 @@
 # Whole-repository review plan (ROADMAP-3 item 106)
 
 Owner, 2026-12-25: "setup a plan to review entire repo for issues like this once all major roadmap items are done."
-Queued first on 2026-12-26. The inventory (106.1) and the pilot (106.2) are done, 2026-12-28: see the log. Track the three reported failures in ROADMAP-3 item 107.
+Queued first on 2026-12-26. The inventory (106.1) and the pilot (106.2) are done, 2026-12-28: see the log. The other areas (106.3) are reviewed and wait for one rig boot; 106.4 is done, 2026-12-30. Track the three reported failures in ROADMAP-3 item 107.
 
 ## Why
 
@@ -10,7 +10,7 @@ older code never had such a review. Often the tests missed the fault because the
 
 ## When
 
-Start with 106.1 and 106.2 before the new suite work. The owner decides whether and how fast to proceed after the pilot. Finish **before 98.21** (the Java 28 and Mikohime
+Start with 106.1 and 106.2 before the new suite work. The owner approved the rest after the pilot (2026-12-28). Finish **before 98.21** (the Java 28 and Mikohime
 live tests, which the owner put last), so that those tests prove the code as it will stay.
 
 ## What to look for

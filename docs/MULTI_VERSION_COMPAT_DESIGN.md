@@ -1,6 +1,7 @@
 # Game-version compatibility across BridgeForge and its sister repos (proposal, 2026-11-15)
 
-Status: **proposed, not approved.** It extends `SISTER_REPO_INTEROPERABILITY_DESIGN.md` (section 5 there would point
+Status: **approved as ROADMAP-3 item 90 (owner 2026-11-15).** 90.1 to 90.3 are built (2026-11-15); 90.4 and 90.5 are parked
+(owner 2026-11-22). The text below is the proposal of that day. It extends `SISTER_REPO_INTEROPERABILITY_DESIGN.md` (section 5 there would point
 here) and ROADMAP-3 item 89. Changing what a sister repo accepts is that repo's decision under its own contract; this
 document proposes the shared contract and the order of work.
 

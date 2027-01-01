@@ -1,6 +1,6 @@
 # Port source record: `working/reports/PORT_SOURCE.json`
 
-ROADMAP item 73 E4 (finding `port-dropped-feature`, `bridgeforge/scan_port.py`). Before 2026-10-18 a port was recorded only as
+ROADMAP item 73 E4 (finding `port-dropped-feature`, `bridgeforge/scan/scan_port.py`). Before 2026-10-18 a port was recorded only as
 free text in `reports/SHIPPED_CHANGES.json` (Templars 0.9.8f ported onto 0.9.9e's RC8 code, 2026-10-13), so nothing could list
 what the older version had that the ported one lost. A mod that is a port records it here:
 
@@ -38,5 +38,4 @@ The finding is REVIEW, tier `decision`. A dropped feature is reported, never res
 (never over an existing file). Whether a mod gets a plan is the owner's decision; accepting the loss uses
 `escalation accept WORKSPACE port-dropped-feature --reason ...`.
 
-Local step for the real queue (not done in the implementation session): write this record into
-`In operation/Templars-0.9.8f/working/reports/PORT_SOURCE.json` with `old_tree` `scratch/port-0.9.9e-code/before` and rescan.
+The first real record is `In operation/Templars-0.9.8f/working/reports/PORT_SOURCE.json` (2026-10-20).

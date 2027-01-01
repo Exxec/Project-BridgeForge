@@ -25,8 +25,8 @@ and one decision sheet; put the sheet to the owner, record their answers in it, 
 bridgeforge revive "In operation/<Name>" --vanilla-core "<target starsector-core>" --apply --draft-report [--approve <fixer-id> ...]
 ```
 
-- **Name the core path.** `@target` needs `bridgeforge-state/target.json`, which White_Legion does not have. There is no
-  AUTOMATION_POLICY.json, so approvals are passed per run with `--approve`.
+- **Name the core path.** `@target` needs `bridgeforge-state/target.json`, which White_Legion does not have. Test1
+  has standing approvals in `In operation/AUTOMATION_POLICY.json`; where that file is missing, pass `--approve` per run.
 - **Input-tier fixers do not run in revive** (for example `rules-csv-curly-quote-unreadable`). `revive-batch finish` runs those
   answered `fix`; by hand, apply them with
   `bridgeforge fix "In operation/<Name>/working" --finding <id> --apply`.
@@ -70,17 +70,21 @@ reads READY_FOR_LIVE_TEST; `probe-group plan` requires both.
 - **Plan and install:**
   `bridgeforge probe-group plan "In operation" --rig "In operation\_rig-0985a" --write <plan>`, then
   `probe-group install N --plan <plan> --rig ...`.
-- **Libraries the mod declares** must be in the rig's `mods/`; AshLib was copied by hand for UAF. Run
-  `rig-doctor` before a run: its `launcher_prefs` check fails when no licence key is stored.
+- **Libraries the mod declares** must be in the rig's `mods/`; `probe-group install --libs-from MODS_FOLDER`
+  copies in the ones the rig lacks (93.5). Run `rig-doctor` before a run: its `launcher_prefs` check fails when no licence key is stored.
 - **Smoke, then live**, as one-off interactive scheduled tasks (`test1-run`). On Test1 start the game directly (95.4):
   `probe-group live TESTID --direct --client-top -200 --bat run-j25-frpp.bat` (smoke and `live-queue` take the same options).
   Leave Test1's mouse alone during a live run.
-- **`probe-group report <log> --rig ...` before the next install.** The report reads the rig's current probe config (93.29).
+- **`probe-group report <log> --rig ...`** judges the run by the probe config kept beside its manifest (93.29); `--config FILE`
+  names another one.
 - **Harmless report lines** (orphan CSV rows, conditional content): record the owner's ruling per id in
   `working/reports/probe_accepted.json` as `{"check", "subject": "<kind>:<id>", "reason"}`.
 - **Never read, print or copy the licence key.**
 
-## 5. Record and archive (on the owner's word only)
+## 5. Record and archive
+
+The owner's standing word (2026-12-21): record and archive every live run that passes. A failed or stuck run is triaged, never
+recorded. Experiments, compositions, gene and diagnostic runs are never recorded or archived.
 
 ```
 bridgeforge probe-group record <TESTID> --rig "In operation\_rig-0985a" --accept --archive --note "<the owner's words; what ran>"

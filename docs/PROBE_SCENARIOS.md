@@ -1,7 +1,7 @@
 # Probe scenarios
 
 A candidate can carry `working/reports/PROBE_SCENARIO.json` (schema 1). `probe-group install` and `probe-config` read it,
-`probe-group record` judges the run against it. Code: `bridgeforge/probe_scenario.py` (loader, staging, evaluation) and the probe's
+`probe-group record` judges the run against it. Code: `bridgeforge/probe/probe_scenario.py` (loader, staging, evaluation) and the probe's
 `ScenarioRunner.java`. The loader refuses unknown keys and unknown steps at every level.
 
 ```json

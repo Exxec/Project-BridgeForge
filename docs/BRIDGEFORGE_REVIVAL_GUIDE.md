@@ -1,6 +1,6 @@
 # BridgeForge revival toolkit: how to use it
 
-This guide covers the commands built for reviving old Starsector mods: what each one does, when to use it, and the workflows that chain them together. Revivals target **0.98.5a-RC9** (Java 17), the 0.98.5a hotfix (owner 2026-11-25). 0.98.5a-RC7 is the previous target, and 0.98a-RC8 the reference build before it: archives validated before each move rest on the build they were validated on. For the design behind the commands, see `docs/REVIVAL_ASSURANCE_PLAN.md`. For progress, see `ROADMAP-3.md`. Claude sessions also have the project skills in `.claude/skills/`: `bridgeforge-revive` (one mod from intake to archive), `bridgeforge-catalogue` (`Done/` against a new game build) and `bridgeforge-pr` (commits and pull requests).
+This guide covers the commands built for reviving old Starsector mods: what each one does, when to use it, and the workflows that chain them together. Revivals target **0.98.5a-RC10** (Java 17), the second 0.98.5a hotfix (owner 2026-12-17). 0.98.5a-RC9 is the previous target, and 0.98.5a-RC7 and 0.98a-RC8 the ones before it: archives validated before each move rest on the build they were validated on. For the design behind the commands, see `docs/REVIVAL_ASSURANCE_PLAN.md`. For progress, see `ROADMAP-3.md`. Claude sessions also have the project skills in `.claude/skills/`, among them `bridgeforge-revive` (one mod from intake to archive), `bridgeforge-catalogue` (`Done/` against a new game build) and `bridgeforge-pr` (commits and pull requests).
 
 All commands run from the repo root, the checkout that also holds `In operation/`, `Done/` and `bridgeforge-state/` (on Test1, the project folder):
 
@@ -13,22 +13,20 @@ Use `python -m` from the checkout, not the `bridgeforge.exe` script: the `.venv`
 Three shorthands used below, adjust to your machine:
 
 ```powershell
-$core = "C:\Program Files (x86)\Fractal Softworks\Starsector985a\starsector-core"  # the target, 0.98.5a-RC9; read-only
+$core = "C:\Program Files (x86)\Fractal Softworks\Starsector985a\starsector-core"  # the target core on White_Legion (`target show` names its build); read-only
 $ref  = "C:\Program Files (x86)\Fractal Softworks\Starsector\starsector-core"      # 0.98a-RC8, the reference; read-only
 $rig  = "In operation\_rig-0985a"                                                 # the isolated 0.98.5a test rig, from the repo root
 ```
 
-On Test1 the target core is `C:\Games\Starsector-0.98.5a-RC9\starsector-core`; RC7 stays beside it at `C:\Games\Starsector-0.98.5a-RC7` (the previous target). `In operation\_rig-0985a` is the 0.98.5a rig (its core links to RC9 since 2026-11-25, ROADMAP-3 98.5; `_rig-genes` stays on RC7 for the gene bank) and `In operation\_rig` the RC8 rig.
+On Test1 the target core is `C:\Games\Starsector-0.98.5a-RC10\starsector-core`; RC9 (the previous target) and RC7 stay beside it in `C:\Games\`. `In operation\_rig-0985a` is the 0.98.5a rig (its core links to RC10 since 2026-12-17, ROADMAP-3 100.3; `_rig-genes` stays on RC7) and `In operation\_rig` the RC8 rig.
 
 **`@target`.** A core argument written exactly `@target` (`--vanilla-core @target`, or a core given to `target-impact`) resolves to the target core recorded in `<repo>/bridgeforge-state/target.json`. `target set <core>` records it on a machine; `target show` prints the target, every recorded build and `target_core_reports`, the build the core itself reports. Trust that, not a folder name: Test1's `C:\Games\Starsector-0.98.5a-RC3` holds RC3. Without a recorded target the token is refused; name the core path instead.
 
 ## 0. Safety rules (read once)
 
 **Archive refresh (DOC-001, fixed 2026-10-18):** `archive --refresh` and `probe-group record --archive --refresh` move the
-old archive to `Done/_replaced-<date>/<Mod>[-N]` and put it back if the new write fails; nothing is deleted. This is tested
-offline (`tests/test_archive_preserves.py`) and has not yet been exercised on a real `Done/` archive, so check
-`_replaced-*` after the first real refresh. The long-term S1 convergence remains proposed, and the trust gates of
-section 12 are offline-tested with their live runs still pending (`docs/LOCAL_HANDOFF.md` section 0b).
+old archive to `Done/_replaced-<date>/<Mod>[-N]` and put it back if the new write fails; nothing is deleted. It has
+been used on real `Done/` archives since 2026-11-19.
 
 - **Your real Starsector install is read-only.** BridgeForge only ever reads it (`--vanilla-core`, `--source-mods`).
 - **Test rigs must be isolated.** A rig is a folder with `run-java25.bat`, `mods/`, `logs/`, `saves/` and a `starsector-core` **junction** to the real install. The junction is what keeps saves inside the rig. `boot-test`, `probe-config` and `compat-set` refuse to run when it's missing.
@@ -110,7 +108,7 @@ Exit code 1 means a FAIL: fix it before testing.
 
 ## 1. Look at a mod: scan and dossier
 
-**`scan`** runs every static check (224 finding ids on 2026-11-17; the list is `docs/CHECKS.md`) and writes a report.
+**`scan`** runs every static check (`docs/CHECKS.md` lists and counts them) and writes a report.
 
 ```powershell
 python -m bridgeforge scan "<mod_dir>" --vanilla-core $core --output .\scan-out
@@ -241,12 +239,12 @@ python -m bridgeforge fix "<mod_dir>" --finding <id>            # preview (diff 
 python -m bridgeforge fix "<mod_dir>" --finding <id> --apply    # write + backup + re-scan
 ```
 
-Only supported finding ids are accepted; any other id is refused with the full list (`fix --help` prints it too, 64 ids on
-2026-11-17). In a workspace, `<mod_dir>` is its `working/` folder. Some fixers with their extra options:
+Only supported finding ids are accepted; any other id is refused with the full list (`fix --help` prints it
+too). In a workspace, `<mod_dir>` is its `working/` folder. Some fixers with their extra options:
 
 | Finding | Extra options |
 |---|---|
-| `mod-info-game-version-inexact` | `--target-game-version 0.98.5a-RC9` (`revive` sets it from the core) |
+| `mod-info-game-version-inexact` | `--target-game-version 0.98.5a-RC10` (`revive` sets it from the core) |
 | `csv-row-extra-columns` | none (refuses if any extra field has content) |
 | `csv-missing-design-type-column` | `--design-type NAME --id-prefix P [--id-prefix P2] --design-color R,G,B` |
 | `procgen-planet-row-missing` / `procgen-star-row-missing` | `--vanilla-core $core --type-id <custom_type> --from-vanilla-id <closest_vanilla_type>` (clones vanilla's row with spawn frequency 0) |
@@ -473,7 +471,7 @@ It sets `enabled_mods.json`, launches the rig, waits for the main menu, closes t
 The **probe mod** (`bridgeforge-probe`) runs checks inside the game and logs the results. It does nothing unless the rig marker exists, so it can't affect a normal install.
 
 ```powershell
-python -m bridgeforge build-probe-mod --jdk "<JDK 17+ home>" --core $ref --install-release   # only after editing probe-mod/; the release copy is built against the target core's API; since 0.3.7 the probe calls methods RC8 lacks
+python -m bridgeforge build-probe-mod --jdk "<JDK 17+ home>" --core $core --install-release   # only after editing probe-mod/; the release copy is built against the target core's API; since 0.3.7 the probe calls methods RC8 lacks
 python -m bridgeforge probe-config "<mod_dir>" --runtime $rig --install [--track <entity_id>] [--seconds 60] [--combat-cap 12]
 ```
 
@@ -484,7 +482,7 @@ Then:
 3. **Missions → BridgeForge Probe: Combat.** The mod's ships fight under AI. It logs every ship deployed and flags any captain with no personality.
 4. Run `log-triage` (§7) and check its **probe** section.
 
-Save and load can't be scripted. Saving and reloading remains a manual step.
+`probe-group live TESTID --save-reload` saves the game, starts it again, loads the save and compares the two (`probe-mod/README.md`).
 
 **Skip the setup grind with `--setup`** (repeatable; applied once per save, a day after New Game, through the public API only):
 
@@ -548,7 +546,7 @@ python -m bridgeforge probe-group plan --rig $rig --write "$rig\PROBE_GROUPS.jso
 python -m bridgeforge probe-group install 1 --plan "$rig\PROBE_GROUPS.json" --rig $rig
 python -m bridgeforge probe-group smoke --rig $rig --log-name G1-SMOKE-<date>                       # boot to the main menu, triage the startup log
 python -m bridgeforge probe-group live G1-LIVE-<date> --rig $rig                                     # the whole live run; leave mouse and keyboard alone
-python -m bridgeforge probe-group report "$rig\logs\G1-LIVE-<date>.stdout.log" --rig $rig            # per-mod verdicts, before the next install
+python -m bridgeforge probe-group report "$rig\logs\G1-LIVE-<date>.stdout.log" --rig $rig            # per-mod verdicts
 python -m bridgeforge probe-group record G1-LIVE-<date> --rig $rig --accept --note "<what ran and was seen>"   # on the owner's word; --archive archives too
 ```
 
@@ -556,7 +554,7 @@ python -m bridgeforge probe-group record G1-LIVE-<date> --rig $rig --accept --no
   UNATTENDED_DONE, with a `0.98` `gameVersion` and their dependencies in the rig (or providers in the queue). Members share
   no mod or content id. `--exclude` leaves a workspace out, `--solo` gives it a group of its own; large campaign mods run
   alone unless `--no-auto-solo`.
-- **Libraries** a mod declares must be in the rig's `mods/` (UAF's AshLib was copied in by hand; ROADMAP-3 93.5 is open).
+- **Libraries** a mod declares must be in the rig's `mods/`; `install --libs-from MODS_FOLDER` copies in the ones the rig lacks (93.5).
 - **smoke** and **live** need the logged-on user's desktop: a game started from an SSH session never shows (93.7). On
   Test1, run them as one-off interactive scheduled tasks and delete each task after its run (a `/SC ONCE /ST 23:59` task
   fires again at 23:59). The harness's click positions were measured in a 1920x1440 window, larger than Test1's 1920x1080
@@ -564,7 +562,8 @@ python -m bridgeforge probe-group record G1-LIVE-<date> --rig $rig --accept --no
   local wrapper scripts on 2026-11-19): `probe-group live TESTID --direct --client-top -200 --bat run-j25-frpp.bat`.
   `smoke` and `live-queue` take the same options.
 - **live** pins the launcher resolution and `canSkipTutorial` for the run and puts the owner's values back after it (93.28).
-- **report** reads the rig's current probe config, so report a group before the next `install` (93.29).
+- **report** judges a run by the probe config kept beside its manifest, so a later `install` does no harm (93.29).
+  `--config FILE` names another one.
 - **record** reads `<rig>/logs/<TESTID>.stdout.log` and refuses a run that is not bound to its staged inputs (the run
   manifest, section 12), for example when the probe config changed since the launch: re-install that group's config, or run
   again. `--accept` carries probe FAIL lines and caught exceptions only when an earlier acceptance of the same mod version
@@ -707,7 +706,7 @@ cover.
 3. `prepare-test … --bump --sync`.
 4. `boot-test`.
 5. `probe-config … --install` → play (New Game plus the probe mission) → `log-triage`.
-6. Save, quit and reload by hand; then run `save-compat` on that save.
+6. Save, quit and reload by hand, or with `probe-group live TESTID --save-reload`; then run `save-compat` on that save.
 
 **C. Before calling a mod done**
 
@@ -718,8 +717,8 @@ cover.
 
 ## 12. The trust-gated workflow (items 73 and 75)
 
-Everything here was built offline on 2026-10-18 and unit-tested. The live proof of each step is a numbered entry in
-`docs/LOCAL_HANDOFF.md` section 0b and has not been run: treat these as IMPLEMENTED (offline), not VERIFIED (live).
+Everything here was built offline on 2026-10-18. Run manifests, acceptance and archiving have been used in live runs since
+2026-11; for the other steps, `docs/LOCAL_HANDOFF.md` section 0b says what has been run.
 
 **Scan freshness: scan registry, rescan-stale, auto-open.** Each scan is registered in `<workspace>/reports/scan-registry.json`
 with a fingerprint of every input it read. A stored scan is CURRENT, STALE (inputs changed), UNKNOWN (legacy, no fingerprint)
@@ -796,7 +795,7 @@ in the copy. RESTORED_INCOMPLETE (exit 1) means that the snapshot could not open
 a file missing from the snapshot itself is a FAIL. `state-snapshot` refuses a destination that holds another data folder's
 snapshots; pass `--new-root` when the move is meant.
 
-## 12b. Archive checks, gates and research (ROADMAP-3 items 79-81, offline; no live run yet)
+## 12b. Archive checks, gates and research (ROADMAP-3 items 79-81)
 
 - **Dropped features.** `dropped-features WORKSPACE` (or `--queue "In operation" --write DIR`) lists what the older tree
   (`PORT_SOURCE.json`, else the matching `original/` mod) had and `working/` lacks, minus `reports/REMOVALS.json`. Remove a file on
@@ -808,7 +807,7 @@ snapshots; pass `--new-root` when the move is meant.
   `sounds.json`), or only rows of a table that is still there (category `rows`, item `data/weapons/weapon_data.csv: some_gun`); a jar that cannot be read, or a partial old tree with no original, gives UNDETERMINED with the reason.
 - **Archive gate.** `archive` and `revise finalize` run that sweep plus the content-parity audit first. DROPS_UNEXPLAINED and
   LOSS_SUSPECTED refuse, UNDETERMINED warns (it refuses when a jar of the working copy cannot be read and old classes may be gone with it); `--allow-unexplained REASON` (20+ characters) goes ahead and writes the reason to
-  `ARCHIVE_NOTE.md`. On probe 0.3.0 or later (current 0.3.3), `probe-group record --accept` prints the archive command for each
+  `ARCHIVE_NOTE.md`. On probe 0.3.0 or later, `probe-group record --accept` prints the archive command for each
   passing workspace.
 - **Owner decisions.** `decision template port-dropped-feature` prints a draft; `decision apply DRAFT [--dry-run]` runs the ticked
   actions and is idempotent. `escalation triage QUEUE` groups open packets by what they wait on.
@@ -878,7 +877,7 @@ that depend on it. Nothing is moved or deleted.
 
 When a new build appears, catalogue `Done/` first, read-only (the `bridgeforge-catalogue` skill). It is a long-running
 command: run it in the background and read its progress lines. The old core is the build the mods were validated on, the
-current target; the RC8 -> RC7 catalogue was `target-impact $ref $core "Done" --write ...`.
+current target.
 
 ```powershell
 python -m bridgeforge target-impact @target "<new starsector-core>" "Done" --write "bridgeforge-state\target-impact-<old>-to-<new>-<date>"
@@ -919,11 +918,11 @@ registry the sister repos pin (`docs/MULTI_VERSION_COMPAT_DESIGN.md`).
 | Game "crashed" but the log is clean | A Fatal error dialog. Look at the screen; the log never shows it. |
 | `UNKNOWN` everywhere | You forgot `--vanilla-core`. |
 | `@target` is refused | No target is recorded beside this checkout: `target set <core>` there, or name the core path. |
-| A mod unchecked itself in the launcher | Its `gameVersion` targets a different **major** version (`0.97a` or older on 0.98.5a; RC8-64). A same-major one (`0.98a`) only draws a launcher warning. `revive --vanilla-core @target` sets it; by hand, `fix --finding mod-info-game-version-inexact --target-game-version 0.98.5a-RC9`. |
+| A mod unchecked itself in the launcher | Its `gameVersion` targets a different **major** version (`0.97a` or older on 0.98.5a; RC8-64). A same-major one (`0.98a`) only draws a launcher warning. `revive --vanilla-core @target` sets it; by hand, `fix --finding mod-info-game-version-inexact --target-game-version 0.98.5a-RC10`. |
 | The report draft is BLOCKED on javac errors that are only missing libraries | Revive's draft resolves libraries where its scan does (93.36). On its own: `revival-report-draft "<working>" --vanilla-core @target --providers "<mods folder>" --apply`. |
 | `rig-doctor` FAILs `launcher_prefs` | No licence key is stored for this Windows user. The owner starts the launcher on that machine once and enters it. BridgeForge only checks that it exists; never read, print or copy it. |
 | A smoke or live run started over SSH waits and times out | The game started in a non-interactive session (93.7). Start it in the logged-on user's session, as an interactive scheduled task, and delete the task afterwards. |
-| `probe-group report` names the wrong mods | It reads the rig's current probe config: report a group before the next `install` (93.29). |
+| `probe-group report` names the wrong mods | The log has no run manifest, so the rig's current probe config was used (the report says so): name the right one with `--config FILE` (93.29). |
 | `probe-group record` refuses the run | The run is not bound to its staged inputs, for example the probe config changed since the launch: re-install that group's config, or run again. |
 | `restore-from-done` refuses an archive | It needs `Done/<Mod>/<Mod>/mod_info.json` (an archive made by `archive`) and no workspace of that name in the queue. |
 | Launching the bat fails with "not recognized" | The path has spaces. BridgeForge quotes it; if you launch by hand, quote the full bat path. |

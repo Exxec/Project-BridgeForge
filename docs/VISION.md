@@ -1,5 +1,8 @@
 # BridgeForge long-term vision
 
+**Status, 2027-01-01:** S1 was accepted on 2026-10-25, S4 is parked, and S2 and S3 gate nothing (owner 2026-11-17). The notes
+below are dated history.
+
 **Implementation instruction, 2026-10-24:** owner requested "plan S series implementation then proceed to start S1". The [implementation plan](S_SERIES_IMPLEMENTATION_PLAN.md) orders S1-S4; S1 has started with the compatibility map and offline read-only workspace adapter. The earlier proposal/baseline text below is dated history. Qualification profile enforcement, real pilot/rig access, save/gameplay changes, publication and milestone acceptance retain their explicit gates; S2-S4 are planned, not implemented.
 
 **Addition approved 2026-11-17:** the [feature genome track](FEATURE_GENOME_ROADMAP.md) (ROADMAP-3 item 94) moves single
@@ -84,7 +87,7 @@ validation to one PASS field. File-based records remain authoritative initially.
 The existing two workspace layouts must be supported through explicit adapters before any deprecation is considered.
 
 Target/environment profiles should ultimately identify the exact game core, compiler/runtime, libraries and launcher
-conditions. Today RC8/Java 17 is the reference target. A configurable version string does not establish support for
+conditions. Today 0.98.5a-RC10/Java 17 is the reference target. A configurable version string does not establish support for
 another game build. Additional target support needs its own corpus, API evidence, live qualification and owner approval.
 
 ## What the next three releases should change

@@ -5,7 +5,7 @@ bridgeforge do more in terms of hand work", then "write the plan so it can be im
 existing tools named below are foundations, not evidence that these extensions are complete.
 
 **Implementation status (2026-10-18):** all items except B3 and E3 were built offline on 2026-10-18 (A2 and H2 were
-superseded by R2 and R5; B2 added no rule). Nothing here has had its live acceptance run. The per-item line under each
+superseded by R2 and R5; B2 added no rule). Nothing here had had its live acceptance run by then. The per-item line under each
 heading below summarizes this; the old table is [archive/ROADMAP_STATUS-2026-11-26.md](archive/ROADMAP_STATUS-2026-11-26.md), current status is ROADMAP-3's `Status:` lines ([board](ROADMAP_BOARD.md)) and the live to-do list
 is `LOCAL_HANDOFF.md` section 0b. The specification text is unchanged.
 
@@ -17,8 +17,8 @@ See [ROADMAP_IMPLEMENTATION_HANDOFF.md](ROADMAP_IMPLEMENTATION_HANDOFF.md), item
 These refine items 70/73. No implementation or live validation is claimed by this planning revision.
 
 2026-10-18 source-audit note: DOC-001 in `BUGS.md` recorded that archive refresh deleted the old artifact, contrary to owner
-policy. It was fixed the same day (`archive --refresh` moves the old archive to `Done/_replaced-<date>/`); the first refresh of
-a real `Done/` archive is still the check (LOCAL_HANDOFF 0b).
+policy. It was fixed the same day (`archive --refresh` moves the old archive to `Done/_replaced-<date>/`); real
+`Done/` archives have been refreshed with it since 2026-11-19.
 
 ## 1. Owner decisions (recorded 2026-10-14)
 
@@ -108,7 +108,7 @@ dated `FINDING_STATS.md` exists and the roadmap quotes it.
 **A2. Content-based scan freshness (R2).**
 
 *Status: Superseded by R2: `scan_registry.py` compares input content, not file times.*
-- Files: `bridgeforge/finding_stats.py`, `bridgeforge/cmd_scan.py`, scan report writer; details in item 75.
+- Files: `bridgeforge/finding_stats.py`, `bridgeforge/scan/cmd_scan.py`, scan report writer; details in item 75.
 - Behaviour: register scans regardless of output-folder name, with hashes of actual scan inputs, dependency/core inputs,
   target, scanner/check revisions and relevant options. Timestamps are hints, never freshness proof. Legacy scans without
   fingerprints are UNKNOWN; unreadable inputs are INCOMPLETE. Generated reports must not invalidate their own scan.
@@ -244,7 +244,7 @@ every escalated mod's baseline, or add a standing approval). Build on them; do n
 **C1. Decision sheet with precedent.**
 
 *Status: Implemented offline 2026-10-18; live acceptance pending. `escalation sheet`; standing rulings need a versioned semantic predicate (R4).*
-- Files: `bridgeforge/escalation_queue.py`, new subcommands `escalation sheet QUEUE --write SHEET.csv` and `escalation sheet
+- Files: `bridgeforge/escalation/escalation_queue.py`, new subcommands `escalation sheet QUEUE --write SHEET.csv` and `escalation sheet
   --apply SHEET.csv`.
 - Behaviour: group open decision-tier findings across the queue by `(finding id, question shape)`, where the shape is the
   finding's explanation with ids, paths and numbers replaced by placeholders. For each group list the mods, and precedent: earlier
@@ -285,7 +285,7 @@ every escalated mod's baseline, or add a standing approval). Build on them; do n
 **C4. Settings override classification** (`settings-json-override-breadth`).
 
 *Status: Implemented offline 2026-10-18; live acceptance pending.*
-- Files: the check (grep the id under `bridgeforge/scan_settings.py`).
+- Files: the check (grep the id under `bridgeforge/scan/scan_settings.py`).
 - Behaviour: classify each overridden key as `add` (a list that RC8 merges, the rule of ROADMAP P15 item 19 and `settings_keys.py`),
   `same` (value equal to RC8's) or `change`. Report only `change` keys at the current severity; `add`/`same` become
   informational. No fixer.
@@ -339,7 +339,7 @@ Existing: `escalation review` writes `ESCALATION_REVIEW_SHEET.md` (`escalation_r
 **E1. Complete review sheet.**
 
 *Status: Implemented offline 2026-10-18; live acceptance pending. Report-only.*
-- Files: `bridgeforge/escalation_review.py`.
+- Files: `bridgeforge/escalation/escalation_review.py`.
 - Behaviour: per attempt add the verifier result, files changed outside the packet's `allowed_files`, the scan delta (finding ids
   removed and added), and the compile-check result before/after. End with one line per packet: `AUTO-ACCEPTABLE` (E2 rules
   hold) or `NEEDS REVIEW: <which rule failed>`.
@@ -348,7 +348,7 @@ Existing: `escalation review` writes `ESCALATION_REVIEW_SHEET.md` (`escalation_r
 **E2. Auto-accept** (decision 3: yes).
 
 *Status: Report-only eligibility sheet built; `--auto-accept` refuses (`ENABLED = False`) until R1, R2 and R4 have live evidence.*
-- Files: `bridgeforge/escalation.py` (`run_packet`, `apply_verified`), flag `escalation run --auto-accept`.
+- Files: `bridgeforge/escalation/escalation.py` (`run_packet`, `apply_verified`), flag `escalation run --auto-accept`.
 - Behaviour: apply a verified attempt without a person only when all hold: verifier VERIFIED; no file outside `allowed_files`;
   the packet's finding is gone and no new finding of tier above `none`; compile-check not worse; no `escalation_review.FLAGS`
   flag fires; lines deleted not more than lines added plus ten. Log `auto_accepted: true` with the rules checked in
@@ -365,7 +365,7 @@ Existing: `escalation review` writes `ESCALATION_REVIEW_SHEET.md` (`escalation_r
 **E3/E4. Lost features** (ROADMAP item 72).
 
 *Status: E4 built 2026-10-18 (`port-dropped-feature`, `recreation` packet skeleton); E3 (`legacy-event-system`) not built, it waits for the live proof.*
-- E4 first: finding `port-dropped-feature` (REVIEW) in a new `bridgeforge/scan_port.py`, run by `scan` when the workspace records
+- E4 first: finding `port-dropped-feature` (REVIEW) in a new `bridgeforge/scan/scan_port.py`, run by `scan` when the workspace records
   a port source (read how Templars 0.9.8f's port is recorded). Lists classes by package, `events.json` ids, `reports.csv` ids,
   settings keys and `rules.csv` triggers present in the old version and absent in the new.
 - E3: extend the existing `legacy-event-report-noop` (`scan_fleets.py`) into `legacy-event-system` per item 72a, only after the

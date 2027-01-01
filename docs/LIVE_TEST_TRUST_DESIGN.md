@@ -46,7 +46,7 @@ plan output, install staging and the identity refusal for each.
 - Record the baseline once from the real RC8 install (read-only hashing; the rig's core is a junction to it),
   with the game version from `starsector-core/starfarer.api.jar` manifest or the launcher log line, stored in
   the baseline so a later RC9 install is reported as a different build, not as drift.
-- `bf-test.ps1 launch` runs `rig-doctor` first and stops on `FAIL` (today `doctor` is a separate command).
+- Built: `bf-test.ps1 launch` runs `rig-doctor` first and stops on `FAIL`.
   `-Force` is not offered: drift is fixed by restoring the core, not by skipping the check.
 - The probe result and `log-triage` output record the baseline's hash, so a report says which core it ran on.
 
@@ -81,8 +81,8 @@ attributed to mods with `class_owner_index`. A crash written after the log was c
 `hs_err_pid35148.log` is BridgeForge's own AST helper running out of native memory on 2026-09-28, not the game.
 
 **Still to do.**
-- `bf-test.ps1` copies a new `hs_err_pid*.log` from the rig's working directory into `<TESTID>.hs_err.log`
-  beside the session log, as it does for `windows.txt`, so a crash belongs to its test id.
+- Built: `bf-test.ps1` copies a new `hs_err_pid*.log` from the rig's working directory to `hs_err_pid<PID>.<TESTID>.log`
+  beside the session log, so a crash belongs to its test id.
 - Where the creation time is unknown (Linux without birthtime), match on the hs_err `Time:` line against the
   log's session start instead of never counting it.
 - `probe-group record` turns a JVM crash into the group's result, naming the nearest mod frame.

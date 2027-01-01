@@ -1,7 +1,7 @@
 # Feature tracing and transplanting (ROADMAP-3 item 84)
 
-Owner-approved 2026-10-22 as a long-term item. Nothing here is built. It starts after item 83's refactor (B3 at least),
-because the feature graph needs the package layout. LIVE TEST NOT PERFORMED.
+**Superseded by the [feature genome](FEATURE_GENOME_ROADMAP.md) (item 94), which is built.** Item 84 is closed. This page is the
+design note the owner approved on 2026-10-22, before anything was built.
 
 ## Goal
 
