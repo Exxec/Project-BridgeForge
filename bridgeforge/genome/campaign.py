@@ -278,6 +278,35 @@ def _mod_parts(root: Path, index: _CampaignIndex, literal: str, kind: str, detai
     return {"members": members}
 
 
+def _with_upgrades(root: Path, mod: _CampaignIndex, core: _CampaignIndex, literal: str, loaded: dict) -> list[dict]:
+    """The parts of industry `literal` and of every industry its `upgrade` and `downgrade` columns lead to (106.3)."""
+    table = CAMPAIGN_CSV["industry"]
+    found: list[dict] = []
+    seen, waiting = set(), [literal]
+    while waiting:
+        ident = waiting.pop()
+        if ident in seen:
+            continue
+        seen.add(ident)
+        if ident != literal and ident in core.rows.get("industry", {}):  # the game's: the mod's own row of it is a change of the game's, not a part of this
+            found.append({"vanilla": [f"industry:{ident}"]})
+            if ident in mod.rows["industry"]:
+                found.append({"suspects": [{"path": f"{table} [{ident}]", "mentions": [ident], "reason": f"the mod changes the game's industry {ident}, "
+                                            f"to which {literal} leads by upgrade or downgrade: not carried"}]})
+        elif ident in mod.rows["industry"]:
+            found.append({**_mod_parts(root, mod, ident, "industry", table, loaded), "industries": [ident]})
+            row = mod.rows["industry"][ident]
+            waiting += [named for column in ("upgrade", "downgrade") if (named := str(row.get(column) or "").strip())]
+        elif ident in core.rows.get("industry", {}):
+            found.append({"vanilla": [f"industry:{ident}"]})
+        elif core.root is not None:
+            found.append({"missing": [f"industry:{ident} (an upgrade or downgrade of {literal}, in neither the mod's nor the core's industries.csv)"]})
+        else:
+            found.append({"suspects": [{"path": f"{table} [{literal}]", "mentions": [ident], "reason": "an upgrade or downgrade leads to an "
+                                        "industry the mod does not define; without the core it cannot be told whether the game has it"}]})
+    return found
+
+
 def _with_bases(root: Path, mod: _CampaignIndex, core: _CampaignIndex, literal: str, loaded: dict) -> list[dict]:
     """The parts of entity `literal` and of every entry its `baseId` leads to. The game builds an entity from its base; one whose
     base is nowhere is left out without a message (RC8-94)."""
@@ -312,14 +341,14 @@ def campaign_ids(root: Path, code_members: list[dict], vanilla_core: Path | None
     for literal in sorted(literals):
         own, core_hits = mod.hits(literal, literals), core.hits(literal, literals)
         for kind, detail in own:
-            parts = _with_bases(root, mod, core, literal, loaded) if kind == "entity-type" else [_mod_parts(root, mod, literal, kind, detail, loaded)]
+            follow = {"entity-type": _with_bases, "industry": _with_upgrades}.get(kind)
+            parts = follow(root, mod, core, literal, loaded) if follow else [_mod_parts(root, mod, literal, kind, detail, loaded)]
             for key, values in (item for part in parts for item in part.items()):
                 result[key] += values
-            if kind == "industry":
-                result["industries"].append(literal)
-        own_kinds = {kind for kind, _ in own}
+        # Two graphics categories may hold one key, one of them the game's (106.3); a table of one kind is one table.
+        mine = {(kind, detail if kind == "graphics" else "") for kind, detail in own}
         result["vanilla"] += [f"graphics:{detail}/{literal}" if kind == "graphics" else f"{kind}:{literal}"
-                              for kind, detail in core_hits if kind not in own_kinds]
+                              for kind, detail in core_hits if (kind, detail if kind == "graphics" else "") not in mine]
         if own and len({kind for kind, _ in own + core_hits}) > 1:
             result["suspects"].append({"path": literal, "mentions": sorted({kind for kind, _ in own + core_hits}),
                                        "reason": "a literal several campaign tables define: every kind is named; check "

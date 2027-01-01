@@ -36,6 +36,7 @@ EVIDENCE = "bridgeforge-gene-evidence"
 EVIDENCE_SCHEMA_VERSION = 1
 VERDICTS = ("PASS", "FAIL", "NOT_RUN", "UNKNOWN")
 WITHDRAWN_GENE_VERSIONS = WITHDRAWN_VERSIONS  # one list, in gene.py
+DONOR_TREE = "donor_tree_sha256"  # of a static proof: both halves are judged by the whole donor's scan, not by the gene's files alone
 REQUIRED_KEYS = ("evidence", "schema_version", "kind", "gene", "produced_by", "created_at", "build", "inputs", "verdict")
 
 
@@ -134,6 +135,38 @@ def validate(evidence: object) -> list[str]:
     return problems
 
 
+def donor_tree(root: Path) -> str:
+    """Identity of all of a donor that a proof's scan reads: what it ships, and the code in the folders it does not ship (`src/`, `bin/`).
+    `reports/` is left out: every tool writes there."""
+    from bridgeforge.live.live_trust import shipped_files
+    from bridgeforge.run_manifest import _tree_hash
+
+    shipped = set(shipped_files(root).values())
+    digest = hashlib.sha256(_tree_hash(root).encode("ascii"))
+    for path in sorted(p for p in Path(root).rglob("*") if p.suffix.lower() in (".java", ".class", ".jar") and p.is_file() and p not in shipped):
+        digest.update(f"{path.relative_to(root).as_posix()}\0{_sha256(path)}\n".encode("utf-8"))
+    return digest.hexdigest()
+
+
+def _donor_problems(evidence: dict, root: Path) -> list[str]:
+    """A part of the donor that is not the gene's may use the gene since, or excuse a finding no more (106.3)."""
+    from bridgeforge.live.live_trust import shipped_files
+    from bridgeforge.run_manifest import ManifestError
+
+    if evidence.get("half") != "static":
+        return []
+    if "composition" in evidence:  # its inputs are its whole mod; what stands beside them was never checked
+        known = {row["path"] for row in evidence["inputs"]}
+        return [f"{name} was not in the mod when the evidence was made" for name in sorted(set(shipped_files(root)) - known)]
+    if DONOR_TREE not in evidence:
+        return ["the evidence does not record the whole mod it was judged by (made before 106.3): prove it again"]
+    try:
+        now = donor_tree(root)
+    except (ManifestError, OSError) as exc:
+        return [str(exc)]
+    return [] if now == evidence[DONOR_TREE] else ["another part of the mod changed since the evidence was made: prove it again"]
+
+
 def check(evidence: dict, gene: dict, root: Path | None = None, *, core: Path | None = None,
           provider_roots: list[Path] | None = None) -> list[str]:
     """What makes `evidence` not evidence about `gene` as it stands: a malformed header, another gene, a gene schema other
@@ -157,8 +190,10 @@ def check(evidence: dict, gene: dict, root: Path | None = None, *, core: Path | 
                 problems.append(f"input {row['path']} is gone")
             elif _sha256(path) != row["sha256"]:
                 problems.append(f"input {row['path']} changed since the evidence was made")
+        if not problems:
+            problems += _donor_problems(evidence, Path(root))
     return problems + made_against.problems(evidence.get(made_against.FIELD), core, provider_roots)
 
 
-__all__ = ["EVIDENCE", "EVIDENCE_SCHEMA_VERSION", "GENE_SCHEMA_VERSION", "REQUIRED_KEYS", "VERDICTS", "WITHDRAWN_GENE_VERSIONS",
+__all__ = ["DONOR_TREE", "donor_tree", "EVIDENCE", "EVIDENCE_SCHEMA_VERSION", "GENE_SCHEMA_VERSION", "REQUIRED_KEYS", "VERDICTS", "WITHDRAWN_GENE_VERSIONS",
            "check", "header", "path_problem", "validate"]

@@ -5,8 +5,8 @@ its script reads were only a whole-file SUSPECT on `settings.json`, and the vani
 
 **Settings keys (evidence only).** A key is part of the gene when a member script passes it to a SettingsAPI getter
 (`getFloat`, `getInt`, `getBoolean`, `getString`, `getColor`, `getJSONObject`, ...): as a string literal, or as a
-`static final String` constant holding that literal, in a loose `.java` member; as the string argument of the call in a jar
-member's bytecode. The key becomes a `json-entry` member, `data/config/settings.json#/<key>`, when the mod's settings.json
+`static final String` constant of the gene's code holding that literal, in a loose `.java` member; as the string argument of the
+call in a jar member's bytecode (`genome/settings_keys.py`). A script that reads a key that cannot be told is a SUSPECT. The key becomes a `json-entry` member, `data/config/settings.json#/<key>`, when the mod's settings.json
 has it; `setting:<key>` in `needs.vanilla` when only the core's has it; missing otherwise. A key that is only mentioned (a
 settings key containing a closure id that no member reads) stays SUSPECT, at key level, never by prefix.
 
@@ -30,10 +30,6 @@ from pathlib import Path
 from bridgeforge.scan.scan_json import _parse_json
 
 SETTINGS_FILE = "data/config/settings.json"
-GETTERS = ("getFloat", "getInt", "getInteger", "getBoolean", "getString", "getColor", "getJSONObject", "getJSONArray",
-           "getLong", "getDouble", "getSprite")
-_GETTER_CALL = re.compile(r"\.(" + "|".join(GETTERS) + r")\s*\(\s*(?:\"([^\"\\]+)\"|([A-Za-z_][\w.]*))\s*\)")
-_CONSTANT = re.compile(r"\bstatic\s+final\s+String\s+([A-Za-z_]\w*)\s*=\s*\"([^\"\\]+)\"\s*;")
 _COMMODITY = re.compile(r"\bCommodities\.([A-Z][A-Z0-9_]*)\b")
 COMMODITIES_CLASS = "com/fs/starfarer/api/impl/campaign/ids/Commodities.class"
 
@@ -67,42 +63,6 @@ def _settings(root: Path) -> dict:
     except ValueError:
         return {}
     return data if isinstance(data, dict) else {}
-
-
-def keys_read_by_source(text: str) -> set[str]:
-    """Settings keys a loose script passes to a SettingsAPI getter, as a literal or a static final String constant."""
-    constants = dict(_CONSTANT.findall(text))
-    keys = set()
-    for _getter, literal, name in _GETTER_CALL.findall(text):
-        if literal:
-            keys.add(literal)
-        elif name.rsplit(".", 1)[-1] in constants:
-            keys.add(constants[name.rsplit(".", 1)[-1]])
-    return keys
-
-
-def keys_read_by_class(data: bytes) -> set[str]:
-    """Settings keys a compiled class passes to a one-String SettingsAPI getter: a constant, directly or through a local.
-    `getString(category, id)` reads the string tables, not settings.json, and is not a key (P3, 2026-11-20: Eridani's
-    `getString("scripts", id)` read as a missing settings key `scripts`)."""
-    import struct
-
-    from bridgeforge.atlas.atlas_classfile import ClassFormatError, iter_method_code, last_argument_constants
-
-    def getter(owner: str, name: str, descriptor: str) -> bool:
-        return owner.endswith("SettingsAPI") and name in GETTERS and descriptor.startswith("(Ljava/lang/String;)")
-
-    try:
-        methods = iter_method_code(data)
-    except ClassFormatError:
-        return set()
-    keys: set[str] = set()
-    for _owner, _method, code, pool, params in methods:
-        try:
-            keys |= {constant for *_call, constant in last_argument_constants(code, pool, getter, params) if constant}
-        except (ClassFormatError, struct.error, IndexError, KeyError):
-            continue  # an unreadable method names no key; the others still do
-    return keys
 
 
 def _core_commodities(vanilla_core: Path | None) -> tuple[dict[str, str], set[str]]:
@@ -344,34 +304,47 @@ def mods_needed(root: Path, members: list[dict], declared: list[str]) -> list[st
     return sorted(mod for mod in declared if DECLARED_ID_LIBRARY.get(mod.lower()) is None or DECLARED_ID_LIBRARY[mod.lower()] in used)
 
 
-def extend(root: Path, members: list[dict], vanilla_core: Path | None, closure_needles: list[str]) -> dict:
-    """What the G2 rules add to a closure: {"members": [...], "vanilla": [...], "missing": [...], "suspects": [...],
-    "donor": [...]}. `members` are the gene's members so far (file and jar-class ones are read)."""
-    from bridgeforge.genome.game_texts import text_needs, texts_read_by_class, texts_read_by_source
+def _code_of(root: Path, members: list[dict]) -> dict[str, str | bytes]:
+    """{member path: a loose script's text, or a jar class's bytes}; what cannot be read is left out."""
     from bridgeforge.zipsafe import MAX_CLASS_BYTES, read_limited
 
-    root = Path(root)
-    keys, sources = set(), []
-    pairs, computed = set(), []  # the texts of strings.json (106.3)
+    found: dict[str, str | bytes] = {}
     for member in members:
         if member["what"] == "file" and member["path"].endswith(".java"):
-            text = (root / member["path"]).read_text(encoding="utf-8-sig", errors="replace")
-            sources.append(text)
-            keys |= keys_read_by_source(text)
-            read, more = texts_read_by_source(text, dict(_CONSTANT.findall(text)))
+            found[member["path"]] = (root / member["path"]).read_text(encoding="utf-8-sig", errors="replace")
         elif member["what"] == "jar-class":
             jar, _, entry = member["path"].partition("!")
             try:
                 with zipfile.ZipFile(root / jar) as archive:
-                    data = read_limited(archive, entry, MAX_CLASS_BYTES)
+                    found[member["path"]] = read_limited(archive, entry, MAX_CLASS_BYTES)
             except (OSError, KeyError, zipfile.BadZipFile, ValueError):
                 continue
-            keys |= keys_read_by_class(data)
-            read, more = texts_read_by_class(data)
+    return found
+
+
+def extend(root: Path, members: list[dict], vanilla_core: Path | None, closure_needles: list[str]) -> dict:
+    """What the G2 rules add to a closure: {"members": [...], "vanilla": [...], "missing": [...], "suspects": [...],
+    "donor": [...]}. `members` are the gene's members so far (file and jar-class ones are read)."""
+    from bridgeforge.genome.game_texts import text_needs, texts_read_by_class, texts_read_by_source
+    from bridgeforge.genome.settings_keys import Constants, class_constants, keys_read_by_class, keys_read_by_source
+
+    root = Path(root)
+    keys, unread = set(), []  # of settings.json, and the members that read others
+    pairs, computed = set(), []  # the texts of strings.json (106.3)
+    code = _code_of(root, members)
+    sources = [text for text in code.values() if isinstance(text, str)]
+    constants = Constants(sources, {path.partition("!")[2].removesuffix(".class"): class_constants(data) for path, data in code.items() if isinstance(data, bytes)})
+    for path, held in code.items():
+        if isinstance(held, str):
+            found, others = keys_read_by_source(held, constants)
+            read, more = texts_read_by_source(held, constants.within(held))
         else:
-            continue
+            found, others = keys_read_by_class(held)
+            read, more = texts_read_by_class(held)
+        keys |= found
+        unread += [path] if others else []
         pairs |= read
-        computed += [member["path"]] if more else []
+        computed += [path] if more else []
     mod_settings = _settings(root)
     core_settings = _settings(Path(vanilla_core)) if vanilla_core else {}
     added, vanilla, missing = [], [], []
@@ -397,9 +370,12 @@ def extend(root: Path, members: list[dict], vanilla_core: Path | None, closure_n
     suspects = [{"path": f"{SETTINGS_FILE}#{pointer(key)}", "mentions": [n for n in closure_needles if n in key],
                  "reason": "settings key that mentions a closure id but no member script reads: decide whether it is part of the piece"}
                 for key in sorted(mentioned)]
+    if mod_settings:  # a mod without settings of its own leaves only the game's to read, which are always there
+        suspects += [{"path": path, "mentions": [], "reason": "reads a setting whose key it builds at run time or takes from code that is not "
+                      "the gene's, or its code could not be read: a key of the mod's settings.json it means is not carried"} for path in unread]
     texts = text_needs(root, pairs, computed, code_literals(root, members) if computed else set(), vanilla_core)
     return {"members": added, "vanilla": sorted({*vanilla, *texts["vanilla"]}), "missing": missing,
             "suspects": suspects + texts["suspects"], "donor": texts["donor"]}
 
 
-__all__ = ["GETTERS", "SETTINGS_FILE", "code_literals", "code_mentions", "extend", "ids_named_by_code", "keys_read_by_class", "keys_read_by_source", "mention_findings", "mention_suspects", "pointer", "value_sha256"]
+__all__ = ["SETTINGS_FILE", "code_literals", "code_mentions", "extend", "ids_named_by_code", "mention_findings", "mention_suspects", "pointer", "value_sha256"]

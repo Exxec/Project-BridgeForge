@@ -39,7 +39,8 @@ _UNUSED_LIBRARY = "declared-library-unreferenced"
 _BACKUP_LEFT = "fixer-backup-orphaned"  # BridgeForge's own `<file>.pre-bf-fix-<id>.bak`, left when the gene took the file: no part of the mod
 _UNCHECKED_HULL = "hull-phase-unresolved"
 
-_PROSE = re.compile(r"^[A-Za-z][A-Za-z ,']*$")  # a qualifier in words: no id, path, number or punctuation an id carries
+# A qualifier in words: no path, number or punctuation an id carries, and more than one word, as one alone may be an id (106.3).
+_PROSE = re.compile(r"^[A-Za-z][A-Za-z,']* [A-Za-z ,']*$")
 # A scanner's own totals inside a finding's evidence ("differ:0", "source-only:9", "common prefix: x_ (3 ids)"): counts, not
 # references to anything (P2, 2026-11-19). Set aside as summaries when they name nothing of the gene.
 _SUMMARY_LINE = re.compile(r"^(?:[\w -]+:\s*\d+|.*\(\d+ ids?\)|common prefix: .*)$")

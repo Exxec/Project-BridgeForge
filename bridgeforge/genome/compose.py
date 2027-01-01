@@ -37,8 +37,10 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from bridgeforge.genome.bank import changed_members
 from bridgeforge.genome.compose_checks import bad_paths, inside_problems, out_problem, prove, table_key, vanilla_clashes
 from bridgeforge.genome.gene import dumps
+from bridgeforge.licence_ledger import member_file
 from bridgeforge.safeio import atomic_write_text
 
 SCHEMA = "bridgeforge-composition"
@@ -207,20 +209,17 @@ def _join(part: Path, dest: Path, partial: set[str]) -> None:
             raise CompositionError(f"two donors have a different {relative}")
 
 
-def _changed_members(genes: list[dict], mod: Path) -> list[str]:
-    """The members whose content in `mod` is not the donor's."""
-    from bridgeforge.genome.bank import BankError, member_bytes
+def _needs_as_donor(donor_root: Path, needs: list[str]) -> list[dict]:
+    """The donor parts a gene needs, hashed in its donor: two donors' styles of one name with different fields read as one style neither
+    has (106.3)."""
+    from bridgeforge.genome.bank import member_bytes
 
-    changed = []
-    for gene in genes:
-        for member in gene["members"]:
-            try:
-                digest = hashlib.sha256(member_bytes(mod, member["what"], member["path"])).hexdigest()
-            except (BankError, OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
-                digest = f"unreadable: {exc}"
-            if digest != member["sha256"]:
-                changed.append(member["path"])
-    return sorted(set(changed))
+    rows = []
+    for path in needs:
+        what = "json-entry" if member_file(path) != path else "file"
+        with _naming(f"reading {path}"):
+            rows.append({"what": what, "path": path, "sha256": hashlib.sha256(member_bytes(donor_root, what, path)).hexdigest()})
+    return rows
 
 
 def _hull_file(mod: Path, hull: str) -> Path:
@@ -379,12 +378,11 @@ def tree_identity(folder: Path) -> str:
 
 
 def _parts(design: dict, core: Path, work: Path, base: Path, quiet: bool,
-           provider_roots: list[Path]) -> tuple[list[dict], list[tuple[Path, set[str]]], set[str]]:
-    """(every gene, [(its donor's part, the files the part holds only in part)], the libraries that hold parts the genes miss)."""
+           provider_roots: list[Path]) -> tuple[list[dict], list[tuple[Path, set[str], list[dict]]], set[str]]:
+    """(every gene, [(its donor's part, the files the part holds only in part, the donor parts it needs)], the libraries that hold parts the genes miss)."""
     from bridgeforge.genome.gene_set import merge_members, set_identity, walk
     from bridgeforge.genome.isolation import from_libraries
     from bridgeforge.genome.proof import build_carrier
-    from bridgeforge.licence_ledger import member_file
     from bridgeforge.vendor_plan import _mod_root
 
     by_mod: dict[Path, list[str]] = {}
@@ -417,7 +415,7 @@ def _parts(design: dict, core: Path, work: Path, base: Path, quiet: bool,
         _check_utf8(_mod_root(mod), {name for name in partial if not name.lower().endswith(".jar")})
         with _naming(f"copying the genes of {mod}"):
             build_carrier(_mod_root(mod), carrier, work / f"part-{number}", vanilla_core=core)
-        parts.append((work / f"part-{number}", partial))
+        parts.append((work / f"part-{number}", partial, _needs_as_donor(_mod_root(mod), donor)))
         everything += [genes[a] for a in sorted(genes)]
     return everything, parts, libraries
 
@@ -475,7 +473,7 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
         genes, parts, libraries = _parts(design, core, work, base, quiet, roots)
         needs_mods = sorted({m for g in genes for m in g["needs"]["mods"]} | libraries)
         mod.mkdir()
-        for part, partial in parts:
+        for part, partial, _needs in parts:
             _join(part, mod, partial)
             safe_rmtree(part, [work])
         clashes = vanilla_clashes(genes, core, mod)
@@ -493,7 +491,7 @@ def compose(design_path: Path, out: Path, vanilla_core: Path, *, provider_roots:
             shared = sorted(ref for ref, mods in owners.items() if len(mods) > 1)
             if shared:
                 raise CompositionError(f"two donors provide {', '.join(shared)}")
-        changed = _changed_members(genes, mod)
+        changed = changed_members([*(m for g in genes for m in g["members"]), *(need for _part, _partial, needs in parts for need in needs)], mod)
         if changed:
             raise CompositionError(f"joined, these parts are not the donors' any more: {', '.join(changed[:8])}")
         decision = _write_info(design, genes, mod, needs_mods)

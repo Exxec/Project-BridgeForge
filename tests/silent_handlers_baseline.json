@@ -220,7 +220,7 @@
       "silent": 1
     },
     "genome/closure.py": {
-      "silent": 6
+      "silent": 5
     },
     "genome/dependents.py": {
       "silent": 1

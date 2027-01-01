@@ -31,10 +31,11 @@ BANK_DIR = "Genes"
 SOURCES = "sources.json"
 ENTRIES = "entries.json"
 PUT_CHECKPOINT = "put.partial.jsonl"
+REBUILD_HELD = "rebuild-held.json"  # the entries that held records before the first of the runs of one rebuild
 REBUILD_CHECKPOINT = "rebuild.partial.jsonl"
 PUT_PLAN_CHECKPOINT = "put-plan.partial.jsonl"
 FOLDER_KINDS = ("working", "original", "archive")  # archive: a Done/ copy (94.G3 slice 2b)
-_OWN = {"blobs", "manifests", "records", SOURCES, ENTRIES, "index.json", "ROOT", PUT_CHECKPOINT, REBUILD_CHECKPOINT,
+_OWN = {"blobs", "manifests", "records", SOURCES, ENTRIES, "index.json", "ROOT", PUT_CHECKPOINT, REBUILD_CHECKPOINT, REBUILD_HELD,
         PUT_PLAN_CHECKPOINT}
 _WALK_CHECKPOINT = re.compile(r"walk-[0-9a-f]{16}\.partial\.jsonl")  # one for each source a rebuild describes side by side
 REBUILD_WORKERS = 6  # 20 sources on Test1, 2026-12-30: 165 s with 6, 176 s with 20; the few large sources decide
@@ -85,6 +86,19 @@ def member_bytes(root: Path, what: str, path: str) -> bytes:
         value = _nested_get(data, pointer_tokens(ptr))
         return _canonical_bytes(_canonical(value))
     raise BankError(f"{path}: no bank form for a member of kind {what!r}")
+
+
+def changed_members(members: list[dict], mod: Path) -> list[str]:
+    """The members whose content in `mod`, a copy they were put into, is not what they were hashed from."""
+    changed = set()
+    for member in members:
+        try:
+            digest = _sha(member_bytes(mod, member["what"], member["path"]))
+        except (BankError, OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
+            digest = f"unreadable: {exc}"
+        if digest != member["sha256"]:
+            changed.add(member["path"])
+    return sorted(changed)
 
 
 def record_id(manifest: str, source: dict, build: str | None) -> str:
@@ -467,6 +481,7 @@ def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False
     from bridgeforge.parallel import side_by_side
     from bridgeforge.paths import data_root
     from bridgeforge.progress import Checkpoint, report
+    from bridgeforge.safeio import atomic_write_text
     from bridgeforge.scan.scan_registry import scanner_identity
 
     target = Bank(bank)
@@ -492,6 +507,12 @@ def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False
     head = {"command": "gene bank rebuild", "sources": _sha(_canonical_bytes(sources)), "build": build, "checks": scanner_identity(),
             "core": fingerprint(Path(vanilla_core))}
     held = {_entry_key(row) for row in target.entries() if row.get("records")}  # rows that held records before this run
+    # 106.3: a run that goes on after another finds the refused sources' records already retired, and named none of them as newly refused.
+    # Not in the checkpoint: that one is thrown away when the code or the core changed in between.
+    before = target.root / REBUILD_HELD
+    if before.is_file():
+        held |= {tuple(key) for key in json.loads(before.read_text(encoding="utf-8"))}
+    atomic_write_text(before, json.dumps([list(key) for key in sorted(held)], indent=2) + "\n", newline="")
     with Checkpoint(target.root / REBUILD_CHECKPOINT, head) as checkpoint:
         pending: dict[str, tuple[dict, Path, str | None, Path]] = {}
         for entry in sources:
@@ -516,10 +537,11 @@ def rebuild(vanilla_core: Path, *, bank: Path | None = None, quiet: bool = False
                 report(number, len(sources), entry["anchor"], detail, seconds)
         root = target.finish()
         checkpoint.finish()
+    before.unlink()
     for left in [path for path in sorted(target.root.iterdir()) if path.is_file() and _WALK_CHECKPOINT.fullmatch(path.name)]:
         left.unlink()  # of a run cut short just after a source was done, or of a source since taken off the list
     refused = target.refusals()
-    # A source that held records and is refused now is a change no one asked for: listed apart (review of slice 2b, HIGH).
+    # A source that held records before the first of the runs that made this rebuild and is refused now is a change no one asked for: listed apart (review of slice 2b, HIGH).
     return {"sources": len(sources), "root": root, "problems": target.verify(), "refused": refused,
             "newly_refused": [row for row in refused if _entry_key(row) in held]}
 

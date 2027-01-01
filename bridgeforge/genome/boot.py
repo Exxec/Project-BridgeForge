@@ -349,6 +349,12 @@ def _not_loaded(facts: dict, what: str) -> tuple[str, str, str] | None:
     return None
 
 
+def _other_not_loaded(facts: dict) -> tuple[str, str, str]:
+    """A run without a mod that should have been there shows nothing for either copy (106.3: the carrier's passed)."""
+    folders = ", ".join(f["folder"] for f in facts["other_load_failures"])
+    return "UNKNOWN", "OTHER_NOT_LOADED", f"another enabled mod did not load ({folders})"
+
+
 def _judge_subtraction(facts: dict, static: dict, provides: list[str]) -> dict:
     lines = facts["fatal"] + facts["mod_errors"]
     explained, unexplained = _explained(lines, static.get("dependents") or [], facts["enabled"], provides)
@@ -360,8 +366,7 @@ def _judge_subtraction(facts: dict, static: dict, provides: list[str]) -> dict:
     elif outcome:
         verdict, boot, why = outcome
     elif facts["other_load_failures"]:
-        folders = ", ".join(f["folder"] for f in facts["other_load_failures"])
-        verdict, boot, why = "UNKNOWN", "OTHER_NOT_LOADED", f"another enabled mod did not load ({folders})"
+        verdict, boot, why = _other_not_loaded(facts)
     elif not facts["dialogs_watched"]:
         verdict, boot, why = "UNKNOWN", "NO_DIALOG_LOG", "no dialog log: an on-screen Fatal would not have been seen"
     elif lines:
@@ -383,6 +388,8 @@ def _judge_carrier(facts: dict, member: dict | None) -> dict:
         verdict, boot, why = "FAIL", "FAILED", f"{len(facts['fatal'])} Fatal and {len(facts['mod_errors'])} mod error line(s)"
     elif outcome:
         verdict, boot, why = outcome
+    elif facts["other_load_failures"]:
+        verdict, boot, why = _other_not_loaded(facts)
     elif not facts["main_menu"]:
         verdict, boot, why = "UNKNOWN", "NO_MAIN_MENU", "the log shows neither the main menu nor a Fatal"
     elif not facts["dialogs_watched"]:

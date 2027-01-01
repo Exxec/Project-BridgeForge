@@ -109,6 +109,12 @@ def _named(text: str, ident: str) -> bool:
     return re.search(rf"(?<![\w$]){re.escape(ident)}(?![\w$])", text) is not None
 
 
+def _industries(root: Path) -> dict[str, dict]:
+    from bridgeforge.genome.campaign import CAMPAIGN_CSV, _rows
+
+    return _rows(root, CAMPAIGN_CSV["industry"])
+
+
 def _field_users(gene: dict, index) -> dict[tuple[str, str], dict]:
     """The donor's other rows and spec files that name a member part in a field only the closure follows (`vendor_closure.row_links`,
     `spec_links`). A cloak shared by two phase hulls was a member of the first one's gene, and the subtraction passed with the second
@@ -124,6 +130,8 @@ def _field_users(gene: dict, index) -> dict[tuple[str, str], dict]:
         for path in specs.values():
             spec = _load_lenient_json_file(path)
             named.append((path.relative_to(index.root).as_posix(), spec_links(path.suffix.lower(), spec) if isinstance(spec, dict) else []))
+    for ident, row in _industries(index.root).items():
+        named.append((f"data/campaign/industries.csv [{ident}]", [("industry", str(row.get(column) or "").strip(), column) for column in ("upgrade", "downgrade")]))
     return {(user, f"{kind}:{ident}"): {"from": user, "to": f"{kind}:{ident}", "field": field}
             for user, links in named if user not in held for kind, ident, field in links if f"{kind}:{ident}" in parts}
 

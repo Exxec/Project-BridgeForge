@@ -10,7 +10,7 @@ A carrier holding only the system cannot boot, so this builds one carrier from t
   changed (a fingerprint of paths, sizes and times) is not resumed.
 - **Members.** A path two genes hold is written once. The same path with another hash is refused, never last-wins
   (advisor 2026-11-20); a jar entry is therefore written once. A file one gene holds whole and another in part (a row, a
-  JSON entry, a class) is refused too.
+  JSON entry, a class) is carried whole (106.3).
 - **The carrier.** It is built by `proof.build_carrier`, so a single gene's carrier is unchanged. Its id comes from the sorted
   identities of the carried genes. Only a star system's registration is made (the generated plugin). Every other recorded
   registration, such as the faction's `getFaction` call, is listed as not made.
@@ -38,7 +38,7 @@ from pathlib import Path
 
 from bridgeforge.analysis_reuse import keep_within
 from bridgeforge.genome.carrier_plugin import CarrierPluginRefused
-from bridgeforge.genome.evidence import header
+from bridgeforge.genome.evidence import DONOR_TREE, donor_tree, header
 from bridgeforge.genome.gene import GeneError, describe, dumps
 from bridgeforge.genome.isolation import classify_isolation, from_libraries, judge_missing, missing_parts
 from bridgeforge.genome.proof import ProofError, build_carrier, with_libraries, work_tree
@@ -117,9 +117,9 @@ def walk(mod: Path, anchor: str, vanilla_core: Path | None, *, checkpoint_path: 
 
 
 def merge_members(genes: dict[str, dict]) -> tuple[list[dict], list[dict]]:
-    """(each member path once, conflicts). A path two genes hold with different hashes is a conflict, and so is a file one
-    gene holds whole while another holds part of it (a row, a JSON entry, a jar class): the carrier would write the file
-    twice over (review 2026-11-20)."""
+    """(each member path once, conflicts). A path two genes hold with different hashes is a conflict. A file one gene holds whole while
+    another, or the same one, holds a part of it is none: the genes are of one mod, and the carrier takes the file (106.3; until then
+    the carrier wrote it twice over, so it was refused, and one gene was named in conflict with itself)."""
     merged: dict[tuple[str, str], dict] = {}
     owner: dict[tuple[str, str], str] = {}
     conflicts = []
@@ -130,10 +130,6 @@ def merge_members(genes: dict[str, dict]) -> tuple[list[dict], list[dict]]:
                 merged[key], owner[key] = member, anchor
             elif merged[key]["sha256"] != member["sha256"]:
                 conflicts.append({"path": member["path"], "genes": [owner[key], anchor]})
-    whole = {path: owner[(what, path)] for what, path in merged if what == "file"}
-    for what, path in sorted(merged):
-        if what != "file" and member_file(path) in whole:
-            conflicts.append({"path": path, "genes": [whole[member_file(path)], owner[(what, path)]]})
     return [merged[key] for key in sorted(merged)], conflicts
 
 
@@ -242,6 +238,15 @@ def unresolved_in_carrier(carrier: Path, genes: dict[str, dict]) -> list[dict]:
     return result
 
 
+def still_defined(copy: Path, provides: list[str]) -> list[str]:
+    """What the gene provides that a copy of the donor without the gene still defines."""
+    from bridgeforge.genome.campaign import _CampaignIndex
+    from bridgeforge.vendor_plan import _Index
+
+    index, campaign = _Index(Path(copy)), _CampaignIndex(Path(copy))
+    return [anchor for anchor in sorted(provides) if _anchor_missing(Path(copy), anchor, index, campaign) is None]
+
+
 def _manifest_name(number: int, anchor: str) -> str:
     kind, _, ident = anchor.partition(":")
     return f"{number:03d}-{kind}-{re.sub(r'[^A-Za-z0-9_.-]', '_', ident)[:80]}.json"
@@ -323,13 +328,13 @@ def prove_set(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None, q
         plugin = build_carrier(root, carrier_gene, work / "carrier", vanilla_core=core, work=work)
     except CarrierPluginRefused as refusal:
         raise ProofError(f"the carrier cannot make the star system's registered call: {refusal}") from refusal
-    tree, mods = work_tree(work / "carrier"), carrier_gene["needs"]["mods"]
+    donor, tree, mods = donor_tree(root), work_tree(work / "carrier"), carrier_gene["needs"]["mods"]
     judged = _judge_set(root, work / "carrier", genes, refused, core, dependency_folders(roots, mods), libraries)
     buckets, not_carried = suspect_buckets(genes)
     inputs = [("member", path) for path in sorted({member_file(m["path"]) for m in merged})]
     inputs += [("need", path) for path in sorted({member_file(p) for p in carrier_gene["needs"]["donor"]} - {i[1] for i in inputs})]
     proof = {**header(SET_PROOF, genes[anchor], root=root, inputs=inputs, verdict=judged["verdict"]),
-             made_against.FIELD: made_against.record(core, roots, mods), "work_tree_sha256": tree, "half": "static",
+             made_against.FIELD: made_against.record(core, roots, mods), DONOR_TREE: donor, "work_tree_sha256": tree, "half": "static",
              "carrier": {"id": f"gene_carrier_{carrier_gene['identity'][:12]}", "set_identity": carrier_gene["identity"],
                          "members": len(merged), **({"plugin": plugin} if plugin else {})},
              "carried": [{"anchor": a, "identity": genes[a]["identity"]} for a in carried_order(anchor, genes)],
@@ -344,5 +349,5 @@ def prove_set(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None, q
             "missing": len(judged["missing_parts"]), "undecided": judged["undecided"], "verdict": judged["verdict"], "stated": judged["stated"], "out": str(out)}
 
 
-__all__ = ["SET_PROOF", "merge_members", "prove_set", "registrations_not_made", "set_identity", "suspect_buckets",
+__all__ = ["SET_PROOF", "merge_members", "prove_set", "registrations_not_made", "set_identity", "still_defined", "suspect_buckets",
            "unresolved_in_carrier", "walk"]
