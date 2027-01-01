@@ -158,7 +158,7 @@ BLOCKING = ("TRUNCATED", "MOD_MISSING", "CLASS_UNRESOLVED", "CLASS_MISSING", "NO
             "FACTION_LIST_UNDEFINED")
 MAX_PLACES = 10
 HULLS_ONLY = "seen to stop the load for hulls only (RC8-43); expected for this kind"
-# 32 saves of seven mods that play on RC10 hold such an id (2027-01-01).
+# 29 saves of eight mods that play on RC10 hold such an id (2027-01-01).
 AUTHORED = "the faction's own file names it, so the game had it from the first start of the campaign: an oversight of the mod, not a loss"
 
 

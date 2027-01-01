@@ -48,7 +48,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   the same id (RC8-119). A third reader found nine faults in the repairs before the merge: the new guard check still took fourteen ordinary ways of asking for none.
   It now answers certain, unclear or guarded, and only a certain call reaches the fixer. Left: a null check in one method excuses the same lookup in another; a plain scan says too little of a loose script that starts with a byte order mark; the compile check of every revival reports it.
   The fourteen save files again, 2026-12-31 and 2027-01-01, two readers: 22 faults and, in their repairs, eleven more (`docs/reviews.d`); 32 fixed. The worst one: every
-  check but the doctor read a cut-off save as one that needs nothing more, and `save-removal` said SAFE_TO_REMOVE.
+  check but the doctor read a cut-off save as one that needs nothing more, and `save-removal` said SAFE_TO_REMOVE. Over 403 real saves no answer got worse, and 30 saves that the game had just written no longer read as failing.
   One locked folder ended `target-impact`, `dependency-graph` and `check-impact` too, and `target-impact` called such a mod CLEAN; every queue command tried on a queue with one (#473).
   `supersession` counted ships an author had commented out as content in 39 of 382 queued mods (Kingdom of Terra: 506, the game reads 226); `library-users` missed what a
   script reaches through the mod's own jar. `supersession` was not run again over the queue: its stored verdicts are of the old count.
