@@ -115,9 +115,9 @@ class LookupGuardTests(unittest.TestCase):
                                               + "void b(StarSystemAPI system) { if (system == null) return; }"), ["REVIEW"])
                 self.assertEqual(self._states(modifier + "void a(SectorAPI s) {" + use + "if (system == null) return; system.x(); }"), ["SAFE"])
 
-    def test_a_fields_check_and_an_inline_check_count_anywhere(self) -> None:
+    def test_a_fields_check_counts_anywhere_and_an_inline_check_where_it_is_asked(self) -> None:
         self.assertEqual(self._states('StarSystemAPI system; public void a() { system = s.getStarSystem("Corvus"); } public void b() { if (system != null) go(); }'), ["SAFE"])
-        self.assertEqual(self._states('public boolean has() { return s.getStarSystem("Corvus") != null; } public void b() { s.getStarSystem("Corvus").x(); }'), ["SAFE", "SAFE"])
+        self.assertEqual(self._states('public boolean has() { return s.getStarSystem("Corvus") != null; } public void b() { if (has()) s.getStarSystem("Corvus").x(); }'), ["SAFE", "SAFE"])
 
     def test_one_methods_checked_lookup_does_not_clear_anothers(self) -> None:
         self.assertEqual(self._states('public void a() { StarSystemAPI y = s.getStarSystem("Corvus"); if (y != null) y.x(); } '

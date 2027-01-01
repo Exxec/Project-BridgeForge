@@ -167,8 +167,8 @@ def _scan_projectiles(root: Path, result: ScanResult, below: list[Path], unsure:
         return
     sources = (root, *below)
     # The game reads .proj files from these two folders only.
-    projectiles = {spec.get("id") for folder in ("data/weapons/proj", "data/shipsystems/proj") for specs in
-                   (_own_specs(root, below, folder, ".proj"), *(_specs(source, folder, ".proj") for source in below)) for spec in specs.values()}
+    projectiles = {ident for folder in ("data/weapons/proj", "data/shipsystems/proj") for specs in
+                   (_own_specs(root, below, folder, ".proj"), *(_specs(source, folder, ".proj") for source in below)) for spec in specs.values() if isinstance(ident := spec.get("id"), str)}
     rows = {ident for source in sources for ident in _csv_rows_by_id(source / "data/weapons/weapon_data.csv")}
     for file, spec in guns.items():
         name = spec.get("projectileSpecId")

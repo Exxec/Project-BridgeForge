@@ -12,7 +12,7 @@ from .scan_classfile import _loaded_mod_jars
 from .scan_common import MISSION_FLEET_REFERENCE_PATTERN, _relative
 from .scan_javatext import _blank_java_comments
 from .scan_mission_classes import compiled_mission_members
-from .scan_json import _load_lenient_json_file, _parse_json, _wing_ids_set
+from .scan_json import _listed, _load_lenient_json_file, _parse_json, _wing_ids_set
 from .scan_ships import _resolve_hull_id, _ship_file_index, _skin_index
 
 
@@ -221,7 +221,7 @@ def _scan_mission_variant_assets(
                 evidence=evidence,
             )
     weapon_ids: set[str] = set()
-    for group in data.get("weaponGroups", []):
+    for group in _listed(data, "weaponGroups"):
         if not isinstance(group, dict):
             continue
         assigned = group.get("weapons", {})

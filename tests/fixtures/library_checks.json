@@ -1,0 +1,1286 @@
+{
+ "class exists helper": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = U.classExists(\"org.dark.shaders.util.ShaderLib\");\n public void onApplicationLoad() {\nif (gl) ShaderLib.init();\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class U  { public static boolean classExists(String n){ try { Global.getSettings().getScriptClassLoader().loadClass(n); return true; } catch (ClassNotFoundException e) { return false; } } }\n"
+  }
+ },
+ "class exists same": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean has(String n){ try { Class.forName(n); return true; } catch (ClassNotFoundException e) { return false; } }\n public void onApplicationLoad() {\nif (has(\"org.dark.shaders.util.ShaderLib\")) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "catch fq": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { ShaderLib.init(); } catch (java.lang.NoClassDefFoundError e) {}\n }\n}\n"
+  }
+ },
+ "catch fq thr": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { ShaderLib.init(); } catch (java.lang.Throwable e) {}\n }\n}\n"
+  }
+ },
+ "catch multi": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { ShaderLib.init(); } catch (Exception | NoClassDefFoundError e) {}\n }\n}\n"
+  }
+ },
+ "require helper throws": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nvoid need() throws Exception { if (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) throw new Exception(\"x\"); }\n public void onApplicationLoad() {\ntry { need(); ShaderLib.init(); } catch (Exception e) { log(); }\n }\n}\n"
+  }
+ },
+ "require other class": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { U.need(); ShaderLib.init(); } catch (Exception e) { log(); }\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class U  { static void need() throws Exception { if (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) return; } }\n"
+  }
+ },
+ "probe const elsewhere": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { Class.forName(Ids.SHADER); ShaderLib.init(); } catch (ClassNotFoundException e) { }\n }\n}\n",
+   "src/data/scripts/Ids.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class Ids  { public static final String SHADER = \"org.dark.shaders.util.ShaderLib\"; }\n"
+  }
+ },
+ "probe concat": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { Class.forName(\"org.dark\" + \".shaders.util.ShaderLib\"); ShaderLib.init(); } catch (ClassNotFoundException e) { }\n }\n}\n"
+  }
+ },
+ "util two methods": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\n public void onApplicationLoad() {\nif (gl) U.light();\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class U  { static float clamp(float x){return x;} static void light(){ new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ U.clamp(1f); } }\n"
+  }
+ },
+ "util two methods field": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean GL = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\n public void onApplicationLoad() {\n\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class U  { static float clamp(float x){return x;} static void light(){ new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ U.clamp(1f); } }\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class L  { void advance(){ if (P.GL) U.light(); } }\n",
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}"
+  }
+ },
+ "wrapper constant": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\n public void onApplicationLoad() {\nif (gl) L.add();\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport org.dark.shaders.light.StandardLight;\npublic class L { public static Color C = null; public static void add() { StandardLight l = new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ x(L.C); } }\n"
+  }
+ },
+ "template hook": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/Base.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic abstract class Base extends BaseModPlugin {\nprotected abstract void glInit();\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) glInit();\n }\n}\n",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends Base { protected void glInit(){ ShaderLib.init(); } }\n"
+  }
+ },
+ "set": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nSet<String> on = new HashSet<String>(); for (ModSpecAPI m : Global.getSettings().getModManager().getEnabledModsCopy()) on.add(m.getId()); if (on.contains(\"shaderLib\")) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "constid": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic final String GL_ID = \"shaderLib\";\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(GL_ID)) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "constid2": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(Ids.GL)) ShaderLib.init();\n }\n}\n",
+   "src/data/scripts/Ids.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class Ids  { static final String GL = \"shaderLib\"; }\n"
+  }
+ },
+ "reflect": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ((Runnable) Global.getSettings().getScriptClassLoader().loadClass(\"data.scripts.L\").newInstance()).run();\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L implements Runnable { public void run(){ new StandardLight(); } }\n"
+  }
+ },
+ "deftrue": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = true; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); } catch (ClassNotFoundException e) { gl = false; } }\n public void onApplicationLoad() {\nif (gl) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "anon later": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { add(new Runnable() { public void run() { ShaderLib.init(); } }); }\n }\n}\n"
+  }
+ },
+ "lambda": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) add(() -> ShaderLib.init());\n }\n}\n"
+  }
+ },
+ "switch": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nint mode() { return Global.getSettings().getModManager().isModEnabled(\"shaderLib\") ? 1 : 0; }\n public void onApplicationLoad() {\nswitch (mode()) { case 1: ShaderLib.init(); break; default: }\n }\n}\n"
+  }
+ },
+ "objects": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (java.util.Objects.nonNull(Global.getSettings().getModManager().getModSpec(\"shaderLib\"))) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "isenabled elsewhere in file": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void a(){ if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) log(); } void advance(){ new StandardLight(); } }\n"
+  }
+ },
+ "spec elsewhere in file": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean x(){ return Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; }\n public void onApplicationLoad() {\n\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void a(){ if (Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null) log(); } void advance(){ new StandardLight(); } }\n"
+  }
+ },
+ "flag then plain": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean hasShaderLib=Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ if (P.hasShaderLib) log(); new StandardLight(); } }\n"
+  }
+ },
+ "inverted": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean hasShaderLib=Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ if (!P.hasShaderLib) new StandardLight(); } }\n"
+  }
+ },
+ "ready flag": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean x(){ return Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; }\n public void onApplicationLoad() {\n\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { static boolean shaderLibReady; void advance(){ if (!shaderLibReady) { new StandardLight(); shaderLibReady = true; } } }\n"
+  }
+ },
+ "customdata": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean x(){ return Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; }\n public void onApplicationLoad() {\n\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ if (!e.getCustomData().containsKey(\"my_graphicslib_light\")) new StandardLight(); } }\n"
+  }
+ },
+ "setting": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean useGraphicsLib = Global.getSettings().getBoolean(\"useGraphicsLib\");\n public void onApplicationLoad() {\nif (useGraphicsLib) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "setting id": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean useGraphicsLib = Global.getSettings().getBoolean(\"useGraphicsLib\");\n public void onApplicationLoad() {\nif (useGraphicsLib) ShaderLib.init(); log(\"shaderLib\");\n }\n}\n"
+  }
+ },
+ "rethrow": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { ShaderLib.init(); } catch (Throwable t) { throw new RuntimeException(\"needs GraphicsLib\", t); }\n }\n}\n"
+  }
+ },
+ "rethrow ncdfe": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { ShaderLib.init(); } catch (NoClassDefFoundError t) { throw new RuntimeException(\"needs GraphicsLib\", t); }\n }\n}\n"
+  }
+ },
+ "spec throw": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().getModSpec(\"shaderLib\") == null) throw new RuntimeException(\"needs\"); ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "else throw": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { ShaderLib.init(); } else { throw new RuntimeException(\"needs\"); }\n }\n}\n"
+  }
+ },
+ "eqfalse throw": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\") == false) throw new RuntimeException(\"needs\"); ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "exit": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { System.exit(1); } ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "probe return other method": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\npublic void onGameLoad(boolean n) { ShaderLib.x(); }\n public void onApplicationLoad() {\ntry { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); } catch (ClassNotFoundException e) { return; } ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "try anon": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { add(new Runnable() { public void run() { ShaderLib.init(); } }); } catch (Throwable t) { }\n }\n}\n"
+  }
+ },
+ "try lambda": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { add(() -> ShaderLib.init()); } catch (Throwable t) { }\n }\n}\n"
+  }
+ },
+ "probe try anon": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); } catch (ClassNotFoundException e) { } ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "probe after": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { ShaderLib.init(); Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); } catch (ClassNotFoundException e) { }\n }\n}\n"
+  }
+ },
+ "super in plugin": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean hasShaderLib = true;\n public void onApplicationLoad() {\nShaderLib.init();\n }\n}\n"
+  }
+ },
+ "or": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\") || dev) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "param": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nvoid go(boolean hasShaderLib) { if (hasShaderLib) ShaderLib.init(); } boolean q = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\n public void onApplicationLoad() {\ngo(true);\n }\n}\n"
+  }
+ },
+ "finally": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { log(); } catch (Throwable t) { ShaderLib.init(); } boolean q=Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\n }\n}\n"
+  }
+ },
+ "finally2": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { log(); } catch (Throwable t) { } finally { ShaderLib.init(); } boolean q=Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\n }\n}\n"
+  }
+ },
+ "dowhile": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ndo { ShaderLib.init(); } while (Global.getSettings().getModManager().isModEnabled(\"shaderLib\"));\n }\n}\n"
+  }
+ },
+ "loop flag": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nboolean gl=false; for (ModSpecAPI m : Global.getSettings().getModManager().getEnabledModsCopy()) { gl = m.getId().equals(\"shaderLib\"); ShaderLib.init(); }\n }\n}\n"
+  }
+ },
+ "probe util two methods": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } }\n public void onApplicationLoad() {\nif (gl) U.light();\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class U  { static float clamp(float x){return x;} static void light(){ new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ U.clamp(1f); } }\n"
+  }
+ },
+ "probe util two methods, used by checked weapon": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } }\n public void onApplicationLoad() {\n\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class U  { static float clamp(float x){return x;} static void light(){ new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ U.clamp(1f); } }\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class L  { void advance(){ if (P.gl) U.light(); } }\n"
+  }
+ },
+ "probe wrapper constant": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } }\n public void onApplicationLoad() {\nif (gl) L.add();\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport org.dark.shaders.light.StandardLight;\npublic class L { public static Color C = null; public static void add() { StandardLight l = new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ x(L.C); } }\n"
+  }
+ },
+ "probe same-named class": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } }\n public void onApplicationLoad() {\nif (gl) L.add();\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport org.dark.shaders.light.StandardLight;\npublic class L { public static void add() { StandardLight l = new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ x(e.L); } }\n"
+  }
+ },
+ "probe template hook": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/Base.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic abstract class Base extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } protected abstract void glInit();\n public void onApplicationLoad() {\nif (gl) glInit();\n }\n}\n",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends Base { protected void glInit(){ ShaderLib.init(); } }\n"
+  }
+ },
+ "probe template hook modPlugin": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "mod_info.json": "{\"id\":\"tm\",\"name\":\"T\",\"version\":\"1\",\"gameVersion\":\"0.98a-RC10\",\"modPlugin\":\"data.scripts.P\"}",
+   "src/data/scripts/Base.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic abstract class Base extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } protected abstract void glInit();\n public void onApplicationLoad() {\nif (gl) glInit();\n }\n}\n",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends Base { protected void glInit(){ ShaderLib.init(); } }\n"
+  }
+ },
+ "probe weapon template hook": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/Base.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic abstract class Base  { private static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } void advance(){ if (gl) light(); } abstract void light(); }\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L extends Base { void light(){ new StandardLight(); } }\n"
+  }
+ },
+ "probe base no mention in sub but static call": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class U  { static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } static boolean ok(){return gl;} }\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ if (!U.ok()) return; new StandardLight(); } }\n"
+  }
+ },
+ "probe callback": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class U  { static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } static void run(Runnable r){ if (gl) r.run(); } }\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ U.run(new Runnable(){ public void run(){ new StandardLight(); } }); } }\n"
+  }
+ },
+ "probe try need throws": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nvoid need() throws Exception { if (!gl) throw new Exception(\"x\"); } private static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } }\n public void onApplicationLoad() {\ntry { need(); ShaderLib.init(); } catch (Exception e) { log(); }\n }\n}\n"
+  }
+ },
+ "probe try need other class": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { U.need(); ShaderLib.init(); } catch (Exception e) { log(); }\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class U  { private static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } static void need() throws Exception { if (!gl) throw new Exception(\"x\"); }  }\n"
+  }
+ },
+ "probe nested holder": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } private static class GL { static void init(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) GL.init();\n }\n}\n"
+  }
+ },
+ "probe nested holder w field": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;import org.dark.shaders.ShaderHook;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } private static class GL { static final ShaderHook X = new ShaderHook(); static { ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) GL.X.go();\n }\n}\n"
+  }
+ },
+ "probe nested instance": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } private static class GL { void init(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) new GL().init();\n }\n}\n"
+  }
+ },
+ "probe inst var": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } private static class GL { void init(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nGL g = gl ? new GL() : null; if (g != null) g.init();\n }\n}\n"
+  }
+ },
+ "probe iface": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } }\n public void onApplicationLoad() {\nFx g = gl ? new L() : new No(); g.init();\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L implements Fx { public void init(){ new StandardLight(); } }\n",
+   "src/data/scripts/Fx.java": "package data.scripts; public interface Fx { void init(); }",
+   "src/data/scripts/No.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class No implements Fx { public void init(){} }\n"
+  }
+ },
+ "probe assert-ish and": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } boolean start(){ ShaderLib.init(); return true; }\n public void onApplicationLoad() {\nboolean ok = gl && start();\n }\n}\n"
+  }
+ },
+ "probe const hull plugin": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } static ShaderThing T = gl ? ShaderLib.make() : null;\n public void onApplicationLoad() {\n\n }\n}\n"
+  }
+ },
+ "probe method ref": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } void start(){ ShaderLib.init(); }\n public void onApplicationLoad() {\nif (gl) go(this::start);\n }\n}\n"
+  }
+ },
+ "probe thread": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } class Starter extends Thread { public void run(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) new Starter().start();\n }\n}\n"
+  }
+ },
+ "probe onGameLoad nested name": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } static class GL { static void onApplicationLoad(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) GL.onApplicationLoad();\n }\n}\n"
+  }
+ },
+ "probe comparision flag==1": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } } static int mode = gl ? 1 : 0;\n public void onApplicationLoad() {\nif (mode == 1) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "probe label break": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean gl; static { try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); gl = true; } catch (ClassNotFoundException e) { gl = false; } }\n public void onApplicationLoad() {\ndo { if (!gl) break; ShaderLib.init(); } while (false);\n }\n}\n"
+  }
+ },
+ "spec util two methods": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\nif (gl) U.light();\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class U  { static float clamp(float x){return x;} static void light(){ new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ U.clamp(1f); } }\n"
+  }
+ },
+ "spec util two methods, used by checked weapon": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class U  { static float clamp(float x){return x;} static void light(){ new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ U.clamp(1f); } }\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class L  { void advance(){ if (P.gl) U.light(); } }\n"
+  }
+ },
+ "spec wrapper constant": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\nif (gl) L.add();\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport org.dark.shaders.light.StandardLight;\npublic class L { public static Color C = null; public static void add() { StandardLight l = new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ x(L.C); } }\n"
+  }
+ },
+ "spec same-named class": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\nif (gl) L.add();\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport org.dark.shaders.light.StandardLight;\npublic class L { public static void add() { StandardLight l = new StandardLight(); } }\n",
+   "src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ x(e.L); } }\n"
+  }
+ },
+ "spec template hook": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/Base.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic abstract class Base extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; protected abstract void glInit();\n public void onApplicationLoad() {\nif (gl) glInit();\n }\n}\n",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends Base { protected void glInit(){ ShaderLib.init(); } }\n"
+  }
+ },
+ "spec template hook modPlugin": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "mod_info.json": "{\"id\":\"tm\",\"name\":\"T\",\"version\":\"1\",\"gameVersion\":\"0.98a-RC10\",\"modPlugin\":\"data.scripts.P\"}",
+   "src/data/scripts/Base.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic abstract class Base extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; protected abstract void glInit();\n public void onApplicationLoad() {\nif (gl) glInit();\n }\n}\n",
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends Base { protected void glInit(){ ShaderLib.init(); } }\n"
+  }
+ },
+ "spec weapon template hook": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/Base.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic abstract class Base  { static boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; void advance(){ if (gl) light(); } abstract void light(); }\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L extends Base { void light(){ new StandardLight(); } }\n"
+  }
+ },
+ "spec base no mention in sub but static call": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class U  { static boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; static boolean ok(){return gl;} }\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ if (!U.ok()) return; new StandardLight(); } }\n"
+  }
+ },
+ "spec callback": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class U  { static boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; static void run(Runnable r){ if (gl) r.run(); } }\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ U.run(new Runnable(){ public void run(){ new StandardLight(); } }); } }\n"
+  }
+ },
+ "spec try need throws": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nvoid need() throws Exception { if (!gl) throw new Exception(\"x\"); } static boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\ntry { need(); ShaderLib.init(); } catch (Exception e) { log(); }\n }\n}\n"
+  }
+ },
+ "spec try need other class": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { U.need(); ShaderLib.init(); } catch (Exception e) { log(); }\n }\n}\n",
+   "src/data/scripts/U.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class U  { static boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; static void need() throws Exception { if (!gl) throw new Exception(\"x\"); }  }\n"
+  }
+ },
+ "spec nested holder": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; private static class GL { static void init(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) GL.init();\n }\n}\n"
+  }
+ },
+ "spec nested holder w field": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;import org.dark.shaders.ShaderHook;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; private static class GL { static final ShaderHook X = new ShaderHook(); static { ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) GL.X.go();\n }\n}\n"
+  }
+ },
+ "spec nested instance": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; private static class GL { void init(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) new GL().init();\n }\n}\n"
+  }
+ },
+ "spec inst var": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; private static class GL { void init(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nGL g = gl ? new GL() : null; if (g != null) g.init();\n }\n}\n"
+  }
+ },
+ "spec iface": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\nFx g = gl ? new L() : new No(); g.init();\n }\n}\n",
+   "src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L implements Fx { public void init(){ new StandardLight(); } }\n",
+   "src/data/scripts/Fx.java": "package data.scripts; public interface Fx { void init(); }",
+   "src/data/scripts/No.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class No implements Fx { public void init(){} }\n"
+  }
+ },
+ "spec assert-ish and": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; boolean start(){ ShaderLib.init(); return true; }\n public void onApplicationLoad() {\nboolean ok = gl && start();\n }\n}\n"
+  }
+ },
+ "spec const hull plugin": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; static ShaderThing T = gl ? ShaderLib.make() : null;\n public void onApplicationLoad() {\n\n }\n}\n"
+  }
+ },
+ "spec method ref": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; void start(){ ShaderLib.init(); }\n public void onApplicationLoad() {\nif (gl) go(this::start);\n }\n}\n"
+  }
+ },
+ "spec thread": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; class Starter extends Thread { public void run(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) new Starter().start();\n }\n}\n"
+  }
+ },
+ "spec onGameLoad nested name": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; static class GL { static void onApplicationLoad(){ ShaderLib.init(); } }\n public void onApplicationLoad() {\nif (gl) GL.onApplicationLoad();\n }\n}\n"
+  }
+ },
+ "spec comparision flag==1": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null; static int mode = gl ? 1 : 0;\n public void onApplicationLoad() {\nif (mode == 1) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "spec label break": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\ndo { if (!gl) break; ShaderLib.init(); } while (false);\n }\n}\n"
+  }
+ },
+ "spec==null throw": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().getModSpec(\"shaderLib\") == null) throw new RuntimeException(\"needs\"); ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "catch rethrow": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { ShaderLib.init(); } catch (NoClassDefFoundError t) { throw new RuntimeException(\"needs GraphicsLib\", t); }\n }\n}\n"
+  }
+ },
+ "weapon asks elsewhere": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void a(){ if (Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null) log(); } void advance(){ new StandardLight(); } }\n"
+  }
+ },
+ "weapon isModEnabled elsewhere": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void a(){ if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) log(); } void advance(){ new StandardLight(); } }\n"
+  }
+ },
+ "probe-return, other method": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\npublic void onGameLoad(boolean n) { ShaderLib.x(); }\n public void onApplicationLoad() {\ntry { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); } catch (ClassNotFoundException e) { return; } ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "probe-return in try, call before": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nShaderLib.init(); try { Global.getSettings().getScriptClassLoader().loadClass(\"org.dark.shaders.util.ShaderLib\"); } catch (ClassNotFoundException e) { return; }\n }\n}\n"
+  }
+ },
+ "setting flag": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean useGraphicsLib = Global.getSettings().getBoolean(\"useGraphicsLib\");\n public void onApplicationLoad() {\nif (useGraphicsLib) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "const flag": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic final boolean USE_GRAPHICSLIB = true;\n public void onApplicationLoad() {\nif (USE_GRAPHICSLIB) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "weapon const flag": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { static final boolean USE_GRAPHICSLIB = true; void advance(){ if (USE_GRAPHICSLIB) new StandardLight(); } }\n"
+  }
+ },
+ "ready flag (accepted)": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { static boolean shaderLibReady; void advance(){ if (!shaderLibReady) { new StandardLight(); shaderLibReady = true; } } }\n"
+  }
+ },
+ "else throw (accepted)": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { ShaderLib.init(); } else { throw new RuntimeException(\"needs\"); }\n }\n}\n"
+  }
+ },
+ "helper throws if null": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nvoid need() { if (Global.getSettings().getModManager().getModSpec(\"shaderLib\") == null) throw new RuntimeException(\"x\"); }\n public void onApplicationLoad() {\nneed(); ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "catch in unrelated method of weapon w isModEnabled false": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ if (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) new StandardLight(); } }\n"
+  }
+ },
+ "inverted plugin": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "wrong mod": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"lw_lazylib\")) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "wrong mod weapon": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ if (Global.getSettings().getModManager().isModEnabled(\"lw_lazylib\")) new StandardLight(); } }\n"
+  }
+ },
+ "commented": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\n/* if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) */ ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "return in lambda": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nrun(() -> { if (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) return; }); ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "return in anon": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nadd(new Runnable() { public void run() { if (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) return; } }); ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "weapon catch around one of two": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean gl = Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void a(){ try { new StandardLight(); } catch (Throwable t) {} } void advance(){ new StandardLight(); } }\n"
+  }
+ },
+ "jar plugin try anon": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\ntry { engine.addPlugin(new BaseEveryFrameCombatPlugin() { public void advance(float a) { ShaderLib.init(); } }); } catch (Throwable t) { }\n }\n}\n"
+  }
+ },
+ "switch fall": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nswitch (i) { case 0: if (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) break; ShaderLib.a(); case 1: ShaderLib.b(); }\n }\n}\n"
+  }
+ },
+ "reassigned local": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nboolean on = Global.getSettings().getModManager().isModEnabled(\"shaderLib\"); if (on) a(); on = true; if (on) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "loop continue then after": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nfor (X x : l) { if (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) continue; } ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "two flags same name": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean on = true; static class Q { boolean on = Global.getSettings().getModManager().isModEnabled(\"shaderLib\"); }\n public void onApplicationLoad() {\nif (on) ShaderLib.init();\n }\n}\n"
+  }
+ },
+ "unguarded second call": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.a(); ShaderLib.b();\n }\n}\n"
+  }
+ },
+ "var handed out": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) log(); add(new L());\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport org.dark.shaders.light.StandardLight;\npublic class L  { void advance(){ new StandardLight(); } }\n"
+  }
+ },
+ "plugin asks, calls L.add unguarded": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\n\n public void onApplicationLoad() {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) log(); L.add();\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport org.dark.shaders.light.StandardLight;\npublic class L { public static void add() { StandardLight l = new StandardLight(); } }\n"
+  }
+ },
+ "flag plugin, weapon calls wrapper": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean hasShaderLib=Global.getSettings().getModManager().getModSpec(\"shaderLib\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport org.dark.shaders.light.StandardLight;\npublic class L { public static void add() { StandardLight l = new StandardLight(); } }\n",
+   "jars/src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ if (P.hasShaderLib) log(); L.add(); } }\n"
+  }
+ },
+ "weapon wrapper in jar names": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "data/weapons/k.wpn": "{\"id\":\"k\",\"everyFrameEffect\":\"data.scripts.K\"}",
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean hasShaderLib=Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\n public void onApplicationLoad() {\n\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport org.dark.shaders.light.StandardLight;\npublic class L { public static void add() { StandardLight l = new StandardLight(); } }\n",
+   "jars/src/data/scripts/K.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class K  { void advance(){ if (P.hasShaderLib) log(); L.add(); } }\n"
+  }
+ },
+ "nex isModEnabled elsewhere in file": {
+  "never": "accepted",
+  "library": "Nexerelin",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport exerelin.campaign.SectorManager;\npublic class L  { void a(){ if (Global.getSettings().getModManager().isModEnabled(\"nexerelin\")) log(); } void advance(){ SectorManager.x(); } }\n"
+  }
+ },
+ "nex flag haveNexerelin or": {
+  "never": "accepted",
+  "library": "Nexerelin",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport exerelin.campaign.SectorManager;\npublic class P extends BaseModPlugin {\nstatic boolean haveNexerelin = Global.getSettings().getModManager().isModEnabled(\"nexerelin\");\n public void onApplicationLoad() {\nif (haveNexerelin || x) SectorManager.x();\n }\n}\n"
+  }
+ },
+ "nex string tag": {
+  "never": "accepted",
+  "library": "Nexerelin",
+  "files": {
+   "data/weapons/w.wpn": "{\"id\":\"w\",\"everyFrameEffect\":\"data.scripts.L\"}",
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\n\npublic class P extends BaseModPlugin {\nstatic boolean n = Global.getSettings().getModManager().getModSpec(\"nexerelin\") != null;\n public void onApplicationLoad() {\n\n }\n}\n",
+   "jars/src/data/scripts/L.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport exerelin.campaign.SectorManager;\npublic class L  { void advance(){ if (m.hasTag(\"nexerelin_x\")) SectorManager.x(); } }\n"
+  }
+ },
+ "isExerelin const": {
+  "never": "accepted",
+  "library": "Nexerelin",
+  "files": {
+   "jars/src/data/scripts/P.java": "package data.scripts;\nimport com.fs.starfarer.api.*;\nimport exerelin.campaign.SectorManager;\npublic class P extends BaseModPlugin {\nstatic boolean isExerelin = true;\n public void onApplicationLoad() {\nif (isExerelin) SectorManager.x();\n }\n}\n"
+  }
+ },
+ "fourth review, unchecked: multi decl flag": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean hasLunaLib = false, hasGraphicsLib = true;\npublic void onApplicationLoad() throws Exception {\nif (hasGraphicsLib) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, unchecked: param shadows flag": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean on = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\nvoid draw(boolean on) { if (on) ShaderLib.init(); }\npublic void onApplicationLoad() throws Exception {\ndraw(true);\n}\n}\n"
+  }
+ },
+ "fourth review, unchecked: local shadows, loop var": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean on = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\npublic void onApplicationLoad() throws Exception {\nfor (boolean on : all) if (on) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, unchecked: |= setting": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nboolean on = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\non |= setting;\nif (on) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, unchecked: chain C": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\nboolean h = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\npublic void onApplicationLoad() throws Exception {\nC.two();\n}\n}\n",
+   "src/p/C.java": "package p;\nimport com.fs.starfarer.api.Global;\npublic class C { static void one() { if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { L.add(); } } static void two() { L.add(); } }",
+   "src/p/L.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class L { public static void add() { ShaderLib.init(); } }\n"
+  }
+ },
+ "fourth review, unchecked: chain C plugin guards other": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) C.one();\nC.two();\n}\n}\n",
+   "src/p/C.java": "package p;\nimport com.fs.starfarer.api.Global;\npublic class C { static void one() { if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { L.add(); } } static void two() { L.add(); } }",
+   "src/p/L.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class L { public static void add() { ShaderLib.init(); } }\n"
+  }
+ },
+ "fourth review, unchecked: weapon C calls direct": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) C.one();\nC.two();\n}\n}\n",
+   "src/p/C.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class C { static void one() { if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.init(); } static void two() { ShaderLib.init(); } }"
+  }
+ },
+ "fourth review, unchecked: settings getter Boolean": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Cfg.useGraphicsLib()) ShaderLib.init();\n}\n}\n",
+   "src/p/Cfg.java": "package p;\nimport com.fs.starfarer.api.Global;\npublic class Cfg { public static Boolean useGraphicsLib() { return Global.getSettings().getBoolean(\"useGraphicsLib\"); } }"
+  }
+ },
+ "fourth review, unchecked: flag nonnull param": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nvoid go(String graphicsLibShip) { if (graphicsLibShip != null) { ShaderLib.init(); } }\npublic void onApplicationLoad() throws Exception {\ngo(\"x\");\n}\n}\n"
+  }
+ },
+ "fourth review, unchecked: obj nonnull set elsewhere": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Cfg.graphicsLibShips != null) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, class also named in data: bar events": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { L.add(); }\n}\n}\n",
+   "src/p/L.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class L  { public static void add() { ShaderLib.init(); } public void advance(float a) { ShaderLib.init(); } }\n",
+   "data/campaign/bar_events.csv": "id,plugin\na,p.L\n"
+  }
+ },
+ "fourth review, class also named in data: bounties ": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { L.add(); }\n}\n}\n",
+   "src/p/L.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class L  { public static void add() { ShaderLib.init(); } public void advance(float a) { ShaderLib.init(); } }\n",
+   "data/campaign/person_missions.csv": "mission id,plugin\na,p.L\n"
+  }
+ },
+ "fourth review, checked: onNewGame boolean getter": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\npublic static Boolean isOn() { return Global.getSettings().getModManager().isModEnabled(\"shaderLib\"); }\npublic void onApplicationLoad() throws Exception {\nif (isOn()) { ShaderLib.init(); }\n}\n}\n"
+  }
+ },
+ "fourth review, checked: nonplugin throw never": {
+  "never": "declared",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) L.add();\n}\n}\n",
+   "src/p/L.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class L  { static void add() { if (!Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) throw new IllegalStateException(\"x\"); ShaderLib.init(); } }\n"
+  }
+ },
+ "fourth review, chain: P asks, C.one and C.two": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) log();\nC.one(); C.two();\n}\n}\n",
+   "src/p/C.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class C  { static void one() { if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.init(); } static void two() { ShaderLib.init(); } }\n"
+  }
+ },
+ "fourth review, chain: P asks by import use, C.two": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.init();\nC.two();\n}\n}\n",
+   "src/p/C.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class C  { static void one() { if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.init(); } static void two() { ShaderLib.init(); } }\n"
+  }
+ },
+ "fourth review, chain: P asks, hands plugin that asks in init": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.init();\nGlobal.getSector().addScript(new C());\n}\n}\n",
+   "src/p/C.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class C implements EveryFrameScript { boolean x; C() { if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.a(); } public void advance(float a) { ShaderLib.init(); } }\n"
+  }
+ },
+ "fourth review, chain: two guarded helpers chain to L": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.init();\nC.two();\n}\n}\n",
+   "src/p/C.java": "package p;\nimport com.fs.starfarer.api.Global;\npublic class C  { static void one() { if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) L.add(); } static void two() { L.add(); } }\n",
+   "src/p/L.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class L  { public static void add() { ShaderLib.init(); } public void advance(float a) { ShaderLib.init(); } }\n"
+  }
+ },
+ "fourth review, chain: bar event": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { L.add(); }\n}\n}\n",
+   "src/p/L.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class L  { public static void add() { ShaderLib.init(); } public void advance(float a) { ShaderLib.init(); } }\n",
+   "data/campaign/bar_events.csv": "bar event id,tags,plugin\na,,p.L\n"
+  }
+ },
+ "fourth review, chain: person mission": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) { L.add(); }\n}\n}\n",
+   "src/p/L.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class L  { public static void add() { ShaderLib.init(); } public void advance(float a) { ShaderLib.init(); } }\n",
+   "data/campaign/person_missions.csv": "mission id,person id,plugin\na,b,p.L\n"
+  }
+ },
+ "fourth review, chain: bar event C asks": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) new C();\n}\n}\n",
+   "src/p/C.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class C  { void one() { if (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.a(); } public void advance(float a) { ShaderLib.init(); } }\n",
+   "data/campaign/bar_events.csv": "bar event id,tags,plugin\na,,p.C\n"
+  }
+ },
+ "fourth review, chain: param shadow realistic": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nprivate static boolean enabled = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\nvoid render(boolean enabled) { if (enabled) { ShaderLib.init(); } }\npublic void onApplicationLoad() throws Exception {\nrender(true);\n}\n}\n"
+  }
+ },
+ "fourth review, chain: local other method iter": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nvoid show(boolean enabled) { if (enabled) ShaderLib.init(); }\npublic void onApplicationLoad() throws Exception {\nboolean enabled = Global.getSettings().getModManager().isModEnabled(\"shaderLib\"); if (enabled) ShaderLib.a(); show(x);\n}\n}\n"
+  }
+ },
+ "fourth review, chain: lambda param": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nboolean on = Global.getSettings().getModManager().isModEnabled(\"shaderLib\"); if (on) ShaderLib.a();\nbtn.onToggle((on) -> { if (on) ShaderLib.init(); });\n}\n}\n"
+  }
+ },
+ "fourth review, chain: object flag field of other": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean on;\npublic void onApplicationLoad() throws Exception {\non = Global.getSettings().getModManager().isModEnabled(\"shaderLib\"); if (on) ShaderLib.a();\nif (button.on) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, chain: method same name other class": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean isActive() { return Global.getSettings().getModManager().isModEnabled(\"shaderLib\"); }\npublic void onApplicationLoad() throws Exception {\nif (isActive()) ShaderLib.a();\nif (ship.isActive()) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, chain: nested-class same name": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean active = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\npublic void onApplicationLoad() throws Exception {\nif (active) ShaderLib.a();\nif (ship.active) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, chain: multi field decl": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nstatic boolean debug = false, hasGraphicsLib = true;\npublic void onApplicationLoad() throws Exception {\nif (hasGraphicsLib) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, chain: multi 2": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean a = Global.getSettings().getModManager().isModEnabled(\"shaderLib\"); void q() { boolean z = false, a = true; }\npublic void onApplicationLoad() throws Exception {\nif (a) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, chain: Boolean getter": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (Cfg.useGraphicsLib()) ShaderLib.init();\n}\n}\n",
+   "src/p/Cfg.java": "package p;\nimport com.fs.starfarer.api.Global;\npublic class Cfg { public static Boolean useGraphicsLib() { return Global.getSettings().getBoolean(\"useGraphicsLib\"); } }"
+  }
+ },
+ "fourth review, chain: interface method flag": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nif (cfg.useGraphicsLib()) ShaderLib.init();\n}\n}\n",
+   "src/p/Cfg.java": "package p;\nimport com.fs.starfarer.api.Global;\npublic interface Cfg { boolean useGraphicsLib(); }"
+  }
+ },
+ "fourth review, chain: nonnull param, asks elsewhere": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nvoid go(String graphicsLibShip) { if (graphicsLibShip == null) return; ShaderLib.init(); }\npublic void onApplicationLoad() throws Exception {\nif (Global.getSettings().getModManager().isModEnabled(\"shaderLib\")) ShaderLib.a(); go(\"x\");\n}\n}\n"
+  }
+ },
+ "fourth review, chain: nonnull for var": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\n\npublic void onApplicationLoad() throws Exception {\nfor (String graphicsLibShip : l) if (graphicsLibShip != null) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, nex: nexerelin setting != null": {
+  "never": "accepted",
+  "library": "Nexerelin",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport exerelin.utilities.ExerelinConfig;\npublic class P extends BaseModPlugin {\nvoid go(String nexerelinFaction) { if (nexerelinFaction != null) ExerelinConfig.x(); }\npublic void onApplicationLoad() throws Exception {\ngo(\"x\");\n}\n}\n"
+  }
+ },
+ "fourth review, more unchecked: field flag in inner obj": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean enabled = Global.getSettings().getModManager().isModEnabled(\"shaderLib\");\npublic void onApplicationLoad() throws Exception {\nif (settings.enabled) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, more unchecked: ship.isX same helper name": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport com.fs.starfarer.api.BaseModPlugin;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin {\nboolean has() { return Global.getSettings().getModManager().isModEnabled(\"shaderLib\"); }\npublic void onApplicationLoad() throws Exception {\nif (has()) ShaderLib.a(); if (list.has()) ShaderLib.init();\n}\n}\n"
+  }
+ },
+ "fourth review, mutant: a lambda in a try runs later": {
+  "never": "accepted",
+  "library": "GraphicsLib",
+  "files": {
+   "src/p/P.java": "package p;\nimport com.fs.starfarer.api.Global;\nimport org.dark.shaders.util.ShaderLib;\npublic class P extends BaseModPlugin { public void onApplicationLoad() { try { run(() -> { ShaderLib.init(); }); } catch (Throwable t) { } } }\n"
+  }
+ }
+}

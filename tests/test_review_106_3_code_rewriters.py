@@ -241,7 +241,7 @@ class JavaEditTests(unittest.TestCase):
     def test_new_methods_go_in_the_class_that_needs_them(self) -> None:
         body = ("class Demo implements HullModEffect {\n    int a;\n}\n"
                 "class Other {\n    // isSModEffectAPenalty() is not here\n}\n// closes Demo }\n")
-        text = _java_fix("target-interface-method-missing", body, [])
+        text = _java_fix("target-interface-method-missing", body, ["HullModEffect", "showInRefitScreenModPickerFor(ShipAPI), isSModEffectAPenalty()"])
         self._balanced(text)
         first, other = text.split("class Other")
         self.assertIn("showInRefitScreenModPickerFor", first)

@@ -8,6 +8,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 from bridgeforge.cut_list import first_items
+from ..game_csv import records
 from ..models import ScanResult
 from pathlib import Path, PurePosixPath
 from .scan_campaign import _declared_spec_ids
@@ -211,16 +212,18 @@ def _scan_wing_roles(root: Path, result: ScanResult) -> None:
         return
     relative = _relative(root, path)
     try:
-        rows = list(csv.DictReader(io.StringIO(_read_as_the_game(path, newline="")[0], newline="")))
+        text = _read_as_the_game(path, newline="")[0]
+        kept = [not commented for cells, _first, _end, commented in list(records(text))[1:] if cells]  # a row the game drops (RC8-47)
+        rows = list(csv.DictReader(io.StringIO(text, newline="")))
     except (OSError, csv.Error):
         return
     # The game compares the text as it is written: `fighter` stops it too (javap of RC10 `loading.D`, Enum.valueOf, 2026-12-31). RC8's com.fs.starfarer.api.loading.WingRole enum (javap, 2026-09-14): BOMBER, FIGHTER, INTERCEPTOR,
     # ASSAULT, SUPPORT. ASSAULT was wrongly treated as removed; Vacuum's ASSAULT wings load live (VAC-R003).
     allowed = {"FIGHTER", "INTERCEPTOR", "BOMBER", "ASSAULT", "SUPPORT"}
     evidence: list[dict[str, str | int]] = []
-    for index, row in enumerate(rows, start=2):
+    for index, (row, keeps) in enumerate(zip(rows, kept, strict=True), start=2):
         wing_id = (row.get("id") or "").strip()
-        if not wing_id or wing_id.startswith("#"):
+        if not keeps or not wing_id or wing_id.startswith("#"):
             continue
         role = (row.get("role") or "").strip()
         evidence.append({"line": index, "id": wing_id, "role": role})
@@ -235,16 +238,14 @@ def _registered_csv_ids(path: Path) -> set[str] | None:
     if not path.is_file():
         return None
     try:
-        rows = csv.reader(io.StringIO(_read_as_the_game(path, newline="")[0], newline=""))
-        header = next(rows, [])
-        normalized = [cell.strip().lower() for cell in header]
+        header, *rows = [(cells, commented) for cells, _first, _end, commented in records(_read_as_the_game(path, newline="")[0])] or [([], False)]
+        normalized = [cell.strip().lower() for cell in header[0]]
         if "id" not in normalized:
             return None
         id_index = normalized.index("id")
         registered: set[str] = set()
-        for row in rows:
-            first_value = next((cell.strip() for cell in row if cell.strip()), "")
-            if first_value.startswith("#") or id_index >= len(row):
+        for row, commented in rows:
+            if commented or id_index >= len(row):  # `"#1 Gun"` and ` #1 Gun` are rows to the game (RC8-47)
                 continue
             identifier = row[id_index].strip()
             if identifier:
@@ -589,7 +590,7 @@ def _scan_rules_condition_defects(root: Path, result: ScanResult, vanilla_core: 
     try:
         with rules.open(encoding="utf-8-sig", errors="replace", newline="") as handle:
             rows = [row for row in csv.DictReader(handle) if not (row.get("id") or "").lstrip().startswith("#")]
-    except OSError:
+    except (OSError, csv.Error):  # `csv.Error`: a cell over 131,072 characters
         return
     merged: list[str] = []
     faction_refs: list[tuple[str, str]] = []

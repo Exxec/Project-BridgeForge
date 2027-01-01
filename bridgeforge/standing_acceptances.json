@@ -43,7 +43,7 @@
       "id": "SA-104.72-guarded-library",
       "finding": "undeclared-library-dependency",
       "evidence_has": ["guard:present"],
-      "evidence_lacks": ["required:", "jar-class-without-source:", "probe-present-but-unguarded-use:", "unchecked-use:", "guard-not-followed:"],
+      "evidence_lacks": ["required:", "jar-class-without-source:", "probe-present-but-unguarded-use:", "unchecked-use:", "guard-not-followed:", "loose-script:"],
       "covers": "a known library the mod uses only behind a check that it is installed, and does not declare; one it throws without, uses unguarded, or whose use in a jar class shows no check still comes to the owner",
       "owner_ruling": "\"yes to all three\", to: \"accept safely checked optional libraries for all mods\" (owner 2026-12-30)",
       "evidence": ["RC8-13"],

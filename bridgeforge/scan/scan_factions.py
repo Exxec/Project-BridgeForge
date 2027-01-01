@@ -11,7 +11,7 @@ from .scan_common import BLACK_HOLE_HINT_PATTERN, FACTION_SPECIAL_ROLE_KEYS, OBS
 from .scan_content import _vanilla_faction_ids
 from .scan_faction_files import faction_files, listed_faction_paths
 from .scan_javatext import _blank_java_comments
-from .scan_json import _csv_header, _load_lenient_json_file, _read_csv_rows, _wing_ids_set
+from .scan_json import _csv_header, _listed, _load_lenient_json_file, _read_csv_rows, _wing_ids_set
 from .scan_spec_files import specs_in
 
 
@@ -450,7 +450,7 @@ def _scan_faction_known_tags(root: Path, result: ScanResult, vanilla_core: Path 
             continue
         for key in _KNOWN_LISTS:
             block = spec.get(key)
-            listed_tags = block.get("tags") if isinstance(block, dict) else None
+            listed_tags = _listed(block, "tags") if isinstance(block, dict) else []
             # A dead tag only costs something when the block gives the faction none of this mod's own items (by id or
             # by a tag a mod item carries): 28 queue mods held 156 findings, mostly dead fighter/weapon tags beside
             # lists that already cover the mod's items (2026-10-05). Exigency's knownShips [exigency_bp, base_bp]

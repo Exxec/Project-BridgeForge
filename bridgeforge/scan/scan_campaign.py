@@ -4,12 +4,14 @@ from __future__ import annotations
 import json
 import re
 from bridgeforge.cut_list import first_items
+from ..game_csv import game_ids
 from ..models import ScanResult
 from pathlib import Path, PureWindowsPath
 from .scan_classfile import NON_MOD_JAR_DIRS, _iter_jar_class_files, _parse_class_file
 from .scan_common import CAMPAIGN_ENTITY_CREATION_PATTERN, CAMPAIGN_SYSTEM_CREATION_PATTERN, _relative
-from .scan_javatext import _ANY_METHOD_SIGNATURE_PATTERN, _blank_java_comments, _enclosing_method_span, _method_body_with_helpers
-from .scan_json import _load_lenient_json_file, _parse_json, _read_csv_rows_lenient
+from .scan_javatext import _blank_java_comments, _method_body_with_helpers
+from .scan_json import _load_lenient_json_file, _parse_json
+from .scan_null_checks import lookup_null_guarded
 from .scan_spec_files import specs_in
 
 
@@ -206,36 +208,7 @@ def _scan_system_generation_unguarded(root: Path, result: ScanResult) -> None:
 
 def _system_lookup_null_guarded(text: str, system_name: str) -> bool:
     """True when getStarSystem("<name>") is compared with null, inline or through the variable it's assigned to."""
-    return _lookup_null_guarded(text, "getStarSystem", system_name)
-
-
-def _local_variable_scope(text: str, assignment: re.Match) -> tuple[int, int] | None:
-    """The method `variable = ...` stands in when the variable is declared there; None for a field."""
-    start, end = _enclosing_method_span(text, assignment.start(), _ANY_METHOD_SIGNATURE_PATTERN)
-    declared = re.compile(rf"([\w$>\]]+)\s+{re.escape(assignment.group(1))}\s*[=;,:)]")
-    before = declared.finditer(text, start, assignment.end())
-    return (start, end) if any(m.group(1) not in {"return", "else", "throw", "new", "case", "do"} for m in before) else None
-
-
-def _lookup_null_guarded(text: str, method: str, name: str, position: int | None = None) -> bool:
-    """True when <method>("<name>") is compared with null, inline or through the variable it's assigned to.
-    Used for getStarSystem and getEntityById: Fantastic Furniture checks getEntityById("gilead") != null before
-    using it, and an agent could not clear a finding that had nothing to fix (pilot 4, 2026-09-29).
-
-    A local variable's check counts only in its own method, and, with `position` (the lookup asked about), only for a lookup
-    in that method: a check of another method's variable of the same name is not this one's (review 106.3 area 3,
-    2026-12-28). A field's check counts anywhere in the file."""
-    call = re.escape(method) + r'\s*\(\s*"' + re.escape(name) + r'"\s*\)'
-    if re.search(call + r"\s*[!=]=\s*null|null\s*[!=]=\s*[^;]*" + call, text):
-        return True
-    for match in re.finditer(r"\b([A-Za-z_$][\w$]*)\s*=\s*[^;=]*" + call, text):
-        variable = re.escape(match.group(1))
-        scope = _local_variable_scope(text, match)
-        if scope and position is not None and not scope[0] <= position < scope[1]:
-            continue
-        if re.search(rf"\b{variable}\s*[!=]=\s*null\b|\bnull\s*[!=]=\s*{variable}\b", text[slice(*(scope or (0, len(text))))]):
-            return True
-    return False
+    return lookup_null_guarded(text, "getStarSystem", system_name)
 
 
 def _scan_campaign_identifier_context(root: Path, result: ScanResult) -> None:
@@ -612,7 +585,8 @@ def _scan_legacy_market_conditions(root: Path, result: ScanResult) -> None:
     """Code that adds a pre-0.9 market condition. MarketAPI.addIndustry is absent from 0.8.1a's API (javap, 2026-09-28),
     so a class that calls addCondition with one of these ids and never addIndustry is unported 0.8 market code. An id handed
     straight to addCondition counts in any class: a partly ported one still stops New Game (RC8-16; review 106.3 area 3)."""
-    own = {(row.get("id") or "").strip() for row in _read_csv_rows_lenient(root / "data" / "campaign" / "market_conditions.csv") or []}
+    # A condition a declared dependency brings is there too; a commented row brings none (RC8-47).
+    own = {ident for base in (root, *map(Path, result.migration_context.get("dependency_roots") or [])) for ident in game_ids(base / "data" / "campaign" / "market_conditions.csv")}
     legacy = {cid for cid in LEGACY_MARKET_CONDITIONS if cid not in own}
     hits: dict[str, set[str]] = {}
     lists: dict[str, tuple[set[str], set[str]]] = {}  # a class that only holds the ids: them, and every name in it

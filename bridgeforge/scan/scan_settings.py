@@ -42,7 +42,7 @@ def _mod_declared_script_rows(root: Path) -> dict[str, str]:
                         continue
                     row_id = (row.get("id") or "").strip() or "?"
                     declared.setdefault(script.rsplit(".", 1)[-1], f"{relative} id={row_id}")
-        except OSError:
+        except (OSError, csv.Error):  # `csv.Error`: a cell over 131,072 characters
             continue
     for path in sorted((root / "data" / "shipsystems").glob("*.system")):
         data = _load_lenient_json_file(path)
