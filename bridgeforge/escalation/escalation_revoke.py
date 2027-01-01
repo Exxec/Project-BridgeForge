@@ -151,6 +151,19 @@ def _progress(log: list[dict], target_id: str) -> dict:
             "finished": bool(accounts) and accounts[-1].get("outstanding") == []}
 
 
+def _unaccounted(log: list[dict], target_id: str) -> bool:
+    """A revocation of this ruling was begun by the code before 106.3, which wrote no account: what it had done is not known."""
+    begun = [r for r in log if r.get("revokes") == target_id]
+    return bool(begun) and _progress(log, target_id)["outstanding"] is None and not any(r.get("by_place") for r in begun)
+
+
+def _fallen_before(log: list[dict], ruling: str, target_id: str) -> tuple[set[str], bool]:
+    """(the places a revocation other than `target_id`'s already took this ruling out of, whether one may have done so unrecorded). What is accepted there
+    now was accepted since, by a person, and is not this ruling's."""
+    others = {r["revokes"] for r in log if r.get("revokes") not in (None, target_id) and ruling in _derived_closure(log, r["revokes"])}
+    return {place for other in others for place in _progress(log, other)["done"].get(ruling, ())}, any(_unaccounted(log, other) for other in others)
+
+
 def _change(workspace: Path, step):
     """`step()`, with a failure that names the baseline and what to do."""
     try:
@@ -250,8 +263,7 @@ def _start(queue: Path, target_id: str, reason: str, today: str, renamed: dict[s
         return [*log, entry], affected, {**earlier, "resumed": False}, False
     if earlier["finished"] and not also:
         raise ValueError(f"ruling {target_id} is already invalid: it was revoked, and nothing is outstanding. A copy it does not name is cleaned with --also NAME.")
-    # The code before 106.3 wrote no account, so what it had done is not known.
-    return log, affected, {**earlier, "resumed": True}, earlier["outstanding"] is None and not any(r.get("by_place") for r in begun)
+    return log, affected, {**earlier, "resumed": True}, _unaccounted(log, target_id)
 
 
 def revoke_ruling(queue: Path, target_id: str, reason: str, today: str | None = None, renamed: dict[str, str] | None = None,
@@ -275,7 +287,8 @@ def revoke_ruling(queue: Path, target_id: str, reason: str, today: str | None = 
     outstanding: list[dict] = []
     kept, not_recorded = list(earlier["kept"]), []
     for ruling in affected:
-        missed, stays = _undo(queue, log, ruling, renamed, unsure, earlier["done"].get(ruling["id"], set()), record)
+        before, unclear = _fallen_before(log, ruling["id"], target_id)
+        missed, stays = _undo(queue, log, ruling, renamed, unsure or unclear, earlier["done"].get(ruling["id"], set()) | before, record)
         outstanding, kept = [*outstanding, *missed], [*kept, *stays]
         if ruling["ruling"] == "accept":
             not_recorded += [f"ruling {ruling['id']} does not say which findings it accepted in {mod}" for mod in sorted(ruling["mods"] - set(ruling["keys"]))]

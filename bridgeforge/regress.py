@@ -130,9 +130,12 @@ def run_regression(queue: Path, rig: Path, out: Path, *, bat: str | None = None,
 
 def _judge_row(row: dict, verdicts: dict, log: Path) -> None:
     """Put a group report's verdicts into a regress row (shared by a live pass and a re-judge)."""
+    from bridgeforge.probe.strict_exit import rounds_missing
+
     row["members"] = {mod: v.get("verdict") for mod, v in verdicts["members"].items()}
     row["failures"] = {mod: v["failures"] + v["crashes"] for mod, v in verdicts["members"].items() if v["failures"] or v["crashes"]}
     row["unattributed"] = verdicts["unattributed"]
+    row["rounds_missing"] = rounds_missing(verdicts)
     text = Path(log).read_text(encoding="utf-8", errors="replace")
     row["combat_perf"] = perf_lines(Path(log))
     row["supply_failures"] = sorted({m["subject"] for m in map(_SUPPLY_FAIL.search, text.splitlines()) if m})
@@ -191,7 +194,7 @@ def _result_text(row: dict) -> str:
 
 
 def _attention(rows: list[dict]) -> list[dict]:
-    """What a person should look at: members that did not PASS, and groups that never reached a verdict."""
+    """What a person should look at: members that did not PASS, groups that never reached a verdict, and battles that never started."""
     found = []
     for row in rows:
         members = row.get("members")
@@ -199,6 +202,8 @@ def _attention(rows: list[dict]) -> list[dict]:
             found.append({"group": row["group"], "members": members if isinstance(members, list) else sorted(members or {}),
                           "why": row["summary"]})
             continue
+        if row.get("rounds_missing"):
+            found.append({"group": row["group"], "members": sorted(members), "why": f"the battle never started for round(s) {', '.join(map(str, row['rounds_missing']))}"})
         if row.get("unattributed") and all(verdict == "PASS" for verdict in members.values()):
             # 106.2: a throwing submarket or a missing planet type names no member, so every member passed and nobody was told.
             found.append({"group": row["group"], "members": sorted(members), "why": "FAIL lines no member owns", "detail": row["unattributed"][:5]})

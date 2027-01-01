@@ -32,6 +32,7 @@ SKIP_QUIET_SECONDS = 15
 HOLD_POLL_SECONDS = 10
 SHORT_POLL_SECONDS = 20
 HOLD_NAME, SKIP_NAME = "live-hold", "live-skip-idle"
+LEASE_FILE = ".portfolio-lock"  # what `portfolio.output_lease` locks
 JOB_FOLDER = "maintenance-job"
 GAME_PROGRAMS = ("java.exe", "javaw.exe", "starsector.exe")
 READY, NOT_IDLE, PAUSED = 0, 3, 4
@@ -127,33 +128,29 @@ def java_seen() -> bool | None:
     return None if listed.returncode != 0 or not names else not names.isdisjoint(GAME_PROGRAMS)
 
 
-def queue_at_work() -> bool:
-    """A `live run-queue` has this machine, also between its runs when no game is open."""
-    from bridgeforge.live.run_queue import LOCK_FOLDER
+def _in_use(folder: Path) -> bool:
+    """Whether a program holds the folder's lock. It only looks: without a lock file nobody holds one, and none is made."""
     from bridgeforge.portfolio import output_lease
 
-    folder = machine_dir() / LOCK_FOLDER
-    if not folder.is_dir():
+    if not (folder / LEASE_FILE).is_file():
         return False
     try:
         with output_lease(folder):
             return False
     except ValueError:
         return True
+
+
+def queue_at_work(state: Path | None = None) -> bool:
+    """A `live run-queue` has this machine, also between its runs when no game is open."""
+    from bridgeforge.live.run_queue import LOCK_FOLDER
+
+    return _in_use((state if state is not None else machine_dir()) / LOCK_FOLDER)
 
 
 def job_at_work() -> bool:
     """A job of `bridgeforge maintenance` has the machine for itself: it reads or copies whole mods and touches no key."""
-    from bridgeforge.portfolio import output_lease
-
-    folder = machine_dir() / JOB_FOLDER
-    if not folder.is_dir():
-        return False
-    try:
-        with output_lease(folder):
-            return False
-    except ValueError:
-        return True
+    return _in_use(machine_dir() / JOB_FOLDER)
 
 
 def set_marker(name: str, on: bool, *, folder: Path | None = None) -> None:

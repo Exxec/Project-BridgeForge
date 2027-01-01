@@ -199,13 +199,13 @@ def _unused_test_id(rig: Path, test_id: str) -> str:
 
 
 def _needs_a_look(row: dict, archive: bool) -> bool:
-    """A group a person must look at: an error, a run that did not finish, a member that did not PASS, or (with archive) a PASS
+    """A group a person must look at: an error, a run that did not finish, a member that did not PASS, a battle that never started, or (with archive) a PASS
     member left unarchived. Record and archive stop on an uncovered caught exception, an unexplained shipped change, a junk
     file or a stale live result (Vayra's Sector, 2026-11-19, passed live and needed all four explained by hand)."""
     if row.get("error") or (row.get("live") or {}).get("verdict") != "LIVE_DONE":
         return True
     verdicts = row.get("verdicts") or {}
-    if any(v != "PASS" for v in verdicts.values()):
+    if any(v != "PASS" for v in verdicts.values()) or row.get("rounds_missing"):
         return True
     return archive and (bool(row.get("record_stopped")) or len(row.get("archived") or []) < len(verdicts))
 
@@ -214,6 +214,7 @@ def _run_group(row: dict, plan: dict, number: int, queue: Path, rig: Path, test_
                play: Callable, install: Callable, judge: Callable, record: Callable) -> None:
     """Install, play and judge one group into `row`; record it only after LIVE_DONE, and only with `archive`."""
     from .probe.last_pass_mods import told
+    from .probe.strict_exit import rounds_missing
 
     mods = told(queue, rig, install(plan, number))  # 129.5: what was enabled besides the plan, and what the last pass had and this run has not
     if mods:
@@ -231,6 +232,8 @@ def _run_group(row: dict, plan: dict, number: int, queue: Path, rig: Path, test_
     row["verdicts"] = {mod: v.get("verdict") for mod, v in verdicts["members"].items()}
     if verdicts.get("unattributed"):
         row["unattributed"] = verdicts["unattributed"]
+    if missing := rounds_missing(verdicts):
+        row["rounds_missing"] = missing
     if "variant" in row:
         from .live.live_variants import comparison_facts
 

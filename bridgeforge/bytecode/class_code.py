@@ -152,6 +152,7 @@ _OBJECT_METHODS = frozenset({"equals:(Ljava/lang/Object;)Z", "hashCode:()I", "to
 _NULL_CHECKS = ("Method java/util/Objects.requireNonNull:(Ljava/lang/Object;)Ljava/lang/Object;", ".getClass:()Ljava/lang/Class;")
 _APPEND_TEXT = "Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;"
 _TARGET = re.compile(r"^\s*(?:\d+: (?:if|goto|jsr)\w*\s+|(?:-?\d+|default): )(\d+)\s*$")
+_KEEPS_TEXT = re.compile(r"invoke|astore|aastore|put(?:field|static)|areturn")  # the author's own valueOf: javac's is followed by the concatenation or its next value
 _TO_TEXT = "Method java/lang/String.valueOf:(Ljava/lang/Object;)Ljava/lang/String;"
 _CONCAT = "java/lang/invoke/StringConcatFactory.makeConcat"
 _REPORT_NULL = "$$$reportNull$$$"
@@ -388,7 +389,7 @@ class _Code:
                     if before == "aload_0" and not static:
                         dropped |= {rows[i - 1].offset, row.offset, rows[i + 1].offset}
                     op, text = "check", "not null"
-                elif row.comment == _TO_TEXT and concatenates:
+                elif row.comment == _TO_TEXT and concatenates and (not _KEEPS_TEXT.match(after) or ":makeConcat" in rows[i + 1].comment):
                     dropped.add(row.offset)
                     converted += 1
                 elif _REPORT_NULL in text and i >= 3 and rows[i - 2].op == "ifnonnull" and self._operand(lines, rows[i - 2]) == next_offset:

@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "15ecb620e2b23c4079e761c85f3549c0533ea463",
+  "date": "2027-01-01",
+  "by": "independent review of the files no review had read, 106.3",
+  "scope": [
+    ".claude/skills/bridgeforge-new-check/scripts/sweep_check.py",
+    ".claude/skills/bridgeforge-rule-experiment/scripts/read_results.py",
+    ".claude/skills/bridgeforge-rule-experiment/scripts/scratch_mods.py",
+    "bridgeforge/atlas/atlas_constants.py",
+    "bridgeforge/atlas/atlas_copies.py",
+    "bridgeforge/atlas/atlas_unread.py",
+    "bridgeforge/bytecode/class_code.py",
+    "bridgeforge/escalation/attempt_state.py",
+    "bridgeforge/escalation/escalation_revoke.py",
+    "bridgeforge/escalation/new_damage.py",
+    "bridgeforge/finding_asks.py",
+    "bridgeforge/live/queue_preview.py",
+    "bridgeforge/live/rig_config.py",
+    "bridgeforge/probe/battle_followup.py",
+    "bridgeforge/probe/battle_retry.py",
+    "bridgeforge/probe/probe_missions.py",
+    "bridgeforge/probe/strict_exit.py",
+    "bridgeforge/research/research_runs.py",
+    "bridgeforge/research/research_sides.py",
+    "probe-mod/battle-mod/bf_battle/data/missions/bfbattle/MissionDefinition.java",
+    "probe-mod/battle-mod/bf_battle/data/scripts/bfbattle/BfBattleMeter.java",
+    "probe-mod/battle-mod/bf_battle/data/scripts/bfbattle/BfBattleNoAdmiral.java",
+    "probe-mod/battle-mod/bf_battle/data/scripts/bfbattle/BfBattlePlugin.java",
+    "probe-mod/src/com/bridgeforge/probe/HullModDescriptionProbe.java",
+    "probe-mod/src/com/bridgeforge/probe/ProbeText.java",
+    "tools/release_preview.py"
+  ],
+  "not_looked_at": [
+    "bridgeforge/genome/settings_keys.py"
+  ],
+  "limits": [
+    "no game, rig or live run was used; the battle mod was compiled with javac, not with the game's own compiler",
+    "callers were read only where a judgement needed them",
+    "the tests were searched by name, not run with the repairs taken out",
+    "release_preview.py was read only"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/probe/strict_exit.py",
+      "kind": "K4",
+      "fault": "a run with a battle round that never started was a complete pass for --strict, `live run-queue`, `live-queue` and `regress`",
+      "case": "content-ids passed, round 1 of 2 defined, no combat START",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_a_report_with_a_round_that_never_started_is_no_pass_and_no_finding; test_a_queue_and_a_regression_pass_name_the_group; test_the_queue_keeps_the_rounds_of_the_report",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/probe/probe_missions.py",
+      "kind": "K6",
+      "fault": "the probe never looked up the ships of a mission whose source is under src/",
+      "case": "src/data/missions/x/MissionDefinition.java with its class in the jar",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_the_probe_reads_src_and_random_pickers_and_leaves_out_what_nobody_can_start",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/probe/probe_missions.py",
+      "kind": "K6",
+      "fault": "the probe never looked up a ship drawn from a random picker, and neither side read one behind a cast",
+      "case": "flags.add(\"x\"); flag = (String) flags.pick(); addToFleet(.., flag, ..)",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_the_probe_reads_src_and_random_pickers_and_leaves_out_what_nobody_can_start",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/probe/probe_missions.py",
+      "kind": "K7",
+      "fault": "the probe failed a mod for a mission nobody can start, and for a wing in a jar mission whose id does not end in _wing",
+      "case": "a mission mission_list.csv does not list; a wing `drones`",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_the_probe_reads_src_and_random_pickers_and_leaves_out_what_nobody_can_start; test_a_wing_without_the_usual_ending_is_a_wing_in_a_jar_too",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/live/queue_preview.py",
+      "kind": "K4",
+      "fault": "the preview of a begun queue did not say that another run holds the rig",
+      "case": "run A done, then another run takes the rig",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_the_rig_of_another_run_is_told_unless_the_queue_gives_it_back",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/live/queue_preview.py",
+      "kind": "K4",
+      "fault": "the preview did not say that another queue is at work",
+      "case": "another queue between two of its runs",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_another_queue_at_work_is_told",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/escalation/escalation_revoke.py",
+      "kind": "other",
+      "fault": "revoking a ruling also took out what a person had accepted anew after the ruling derived from it was revoked",
+      "case": "D derives from S; revoke D, accept again for another reason, revoke S",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_a_newer_acceptance_survives_the_fall_of_the_ruling_it_replaced",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/atlas/atlas_constants.py",
+      "kind": "K2",
+      "fault": "a mod's own constant class in a jar was read as the game's",
+      "case": "my.ids.Industries with a non-final SPACEPORT",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_a_mods_own_constant_is_not_read_as_an_id_of_the_game",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "9",
+      "file": ".claude/skills/bridgeforge-new-check/scripts/sweep_check.py",
+      "kind": "K4",
+      "fault": "a sweep written over the one it is compared with was compared with itself",
+      "case": "OUT and --compare are one file",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_a_sweep_written_over_the_one_it_is_compared_with_still_compares",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "10",
+      "file": ".claude/skills/bridgeforge-new-check/scripts/sweep_check.py",
+      "kind": "K1",
+      "fault": "a workspace whose mod was not found was left out with no word",
+      "case": "the mod two folders down in original/",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_a_folder_without_a_mod_is_named",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/research/research_runs.py",
+      "kind": "K1",
+      "fault": "a gate read VALIDATED beside a failed run, on an older pass of a run that failed later, and on another mod's pass in a group run",
+      "case": "evidence: a note file and a run recorded FAIL",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_the_latest_record_of_a_run_decides_and_a_failed_one_stands_against_the_rest; test_another_members_pass_is_not_this_mods",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/bytecode/class_code.py",
+      "kind": "K8",
+      "fault": "a text the author made with String.valueOf was taken for one the compiler made, so two different methods compared as equal",
+      "case": "l.add(String.valueOf(o)) against l.add(o) in a method that joins texts",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_a_text_the_author_made_is_not_taken_for_javacs",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/escalation/new_damage.py",
+      "kind": "other",
+      "fault": "the reasons shown to a person held a raw `<n>` and a count of 0 files",
+      "case": "gun (1 file(s): a) becomes gun (2 file(s): a, c)",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_last_files.py: test_a_risen_count_and_a_new_file_are_told_in_words_a_person_can_read",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "14",
+      "file": "probe-mod/src/com/bridgeforge/probe/ProbeText.java",
+      "kind": "other",
+      "fault": "of two star systems with one id only the last is named when it changed",
+      "case": "two systems with one id",
+      "status": "LEFT",
+      "evidence": "the line that counts all differences still shows it; it needs a new probe build, and no mod is known with two systems of one id",
+      "settled": "2027-01-01"
+    }
+  ]
+}
