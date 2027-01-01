@@ -157,6 +157,9 @@ def _truncated(campaign_xml: Path) -> bool:
 BLOCKING = ("TRUNCATED", "MOD_MISSING", "CLASS_UNRESOLVED", "CLASS_MISSING", "NON_FINITE", "MEMORY_CYCLE", "FACTION_UNDEFINED",
             "FACTION_LIST_UNDEFINED")
 MAX_PLACES = 10
+HULLS_ONLY = "seen to stop the load for hulls only (RC8-43); expected for this kind"
+# 32 saves of seven mods that play on RC10 hold such an id (2027-01-01).
+AUTHORED = "the faction's own file names it, so the game had it from the first start of the campaign: an oversight of the mod, not a loss"
 
 
 class _NonFinite:
@@ -267,15 +270,18 @@ def _class_problems(campaign_xml: Path, providers: ClassProviders, unreadable: l
 
 def _faction_problems(factions: _FactionIds, vanilla_core: Path, folders: list[Path]) -> list[dict]:
     content = LoadedContent([vanilla_core, *folders])
-    problems: list[dict] = [{"class": "FACTION_UNDEFINED", "faction": faction} for faction in sorted(factions.ids - content.factions())]
+    loaded = content.factions()
+    problems: list[dict] = [{"class": "FACTION_UNDEFINED", "faction": faction} for faction in sorted(factions.ids - set(loaded))]
     defined = content.ids() if factions.lists else {}
     for faction, lists in sorted(factions.lists.items()):
         for name, values in sorted(lists.items()):
             kind = FACTION_LISTS[name]
-            missing = sorted(set(values) - defined[kind])
-            if missing:
-                row = {"class": "FACTION_LIST_UNDEFINED", "faction": faction, "list": name, "kind": kind, "ids": missing}
-                problems.append(row if kind == "hull" else {**row, "note": "seen to stop the load for hulls only (RC8-43); expected for this kind"})
+            # The game makes a damaged hull `<hull>_default_D` of every hull; a faction can hold it too (a sound save, 2026-12-21).
+            missing = {value for value in values if value not in defined[kind] and not (kind == "hull" and value.removesuffix("_default_D") in defined[kind])}
+            authored = missing & loaded.get(faction, {}).get(name, set())
+            for ids, note in ((missing - authored, "" if kind == "hull" else HULLS_ONLY), (authored, AUTHORED)):
+                row = {"class": "FACTION_LIST_UNDEFINED", "faction": faction, "list": name, "kind": kind, "ids": sorted(ids)}
+                problems += [row | ({"note": note} if note else {}) | ({"severity": "REVIEW"} if note == AUTHORED else {})] if ids else []
     return problems
 
 
@@ -337,7 +343,7 @@ def diagnose(save: Path, mods_dir: Path, vanilla_core: Path | None = None, cycle
         problems += _content_problems(campaign_xml, folders, absent, vanilla_core, skipped)
         if cycles:
             problems += _cycle_problems(save)
-    blocked = any(problem["class"] in BLOCKING for problem in problems)
+    blocked = any(problem["class"] in BLOCKING and problem.get("severity") != "REVIEW" for problem in problems)
     verdict = "TRUNCATED" if truncated else "WILL_LIKELY_FAIL" if blocked else "NO_KNOWN_PROBLEM"
     return {"schema_version": SCHEMA_VERSION, "mode": "READ_ONLY_SAVE_DOCTOR", "save": str(descriptor.get("save_dir")),
             "character": descriptor.get("character_name"), "game_version": descriptor.get("game_version"),

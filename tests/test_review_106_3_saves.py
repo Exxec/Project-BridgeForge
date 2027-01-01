@@ -161,15 +161,27 @@ class ContentTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             core, mod = self._tables(root)
             content = LoadedContent([core, mod])
-            self.assertEqual((content.ids()["hull"], content.ids()["weapon"], content.factions()), ({"wolf", "mm_ship"}, {"mm_gun"}, {"pirates", "mmf"}))
+            self.assertEqual((content.ids()["hull"], content.ids()["weapon"], set(content.factions())), ({"wolf", "mm_ship"}, {"mm_gun"}, {"pirates", "mmf"}))
             save = _campaign(root, self.FACTION, (("mm", "1.0"),))
             self.assertEqual(_kinds(diagnose(save, root / "mods", core)), [])
             for name, text in (("hulls/ship_data", "name,id\n#Ship,mm_ship\n"), ("weapons/weapon_data", "name,id\n#Gun,mm_gun\n"),
                                ("world/factions/factions", "faction\n#data/world/factions/mmf.faction\n")):
                 _write(mod / "data" / f"{name}.csv", text)
             off = LoadedContent([core, mod])
-            self.assertEqual((off.ids()["hull"], off.ids()["weapon"], off.factions()), ({"wolf"}, set(), {"pirates"}))
+            self.assertEqual((off.ids()["hull"], off.ids()["weapon"], set(off.factions())), ({"wolf"}, set(), {"pirates"}))
             self.assertEqual(_kinds(diagnose(save, root / "mods", core)), ["FACTION_LIST_UNDEFINED"])
+
+    def test_an_id_the_factions_own_file_names_is_for_review_and_a_lost_one_blocks(self) -> None:
+        with resolved_temp_dir() as root:
+            core, mod = self._tables(root)
+            save = _campaign(root, self.FACTION.replace("<st>mm_ship</st>", "<st>mm_ship_default_D</st>\n<st>mm_never</st>\n<st>%s</st>"), (("mm", "1.0"),))
+            whole = (save / "campaign.xml").read_text(encoding="utf-8")
+            _write(mod / "data/world/factions/pirates.faction", '{"knownShips":{"hulls":["mm_never"],"tags":["x"]},"priorityShips":["mm_gone"]}')
+            for other, verdict, rows in (("wolf", "NO_KNOWN_PROBLEM", [(["mm_never"], "REVIEW")]), ("mm_gone", "WILL_LIKELY_FAIL", [(["mm_gone"], None), (["mm_never"], "REVIEW")])):
+                with self.subTest(other):
+                    _write(save / "campaign.xml", whole % other)
+                    result = diagnose(save, root / "mods", core)
+                    self.assertEqual((result["verdict"], [(row["ids"], row.get("severity")) for row in result["problems"]]), (verdict, rows))
 
     def test_a_hull_is_known_by_the_id_in_its_file_not_by_the_files_name(self) -> None:
         with resolved_temp_dir() as root:
@@ -185,7 +197,7 @@ class ContentTests(unittest.TestCase):
             core, mod = self._tables(root)
             _write(mod / "mod_info.json", json.dumps({"id": "mm", "version": "1.0", "replace": ["data/hulls/ship_data.csv", "data/world/factions/factions.csv"]}))
             content = LoadedContent([core, mod])
-            self.assertEqual((content.ids()["hull"], content.factions()), ({"mm_ship"}, {"mmf"}))
+            self.assertEqual((content.ids()["hull"], set(content.factions())), ({"mm_ship"}, {"mmf"}))
 
     def test_an_id_without_the_mods_prefix_is_named_where_only_an_id_can_stand(self) -> None:
         with resolved_temp_dir() as root:

@@ -79,6 +79,19 @@ def faction_file_ids(directory: Path) -> set[str]:
     return _json_ids(directory, "*.faction", "id", [])
 
 
+def _strings(value: object) -> Iterator[str]:
+    """Every text in a JSON value, the keys of its objects included."""
+    if isinstance(value, str):
+        yield value.strip()
+    elif isinstance(value, dict):
+        yield from value
+        for inner in value.values():
+            yield from _strings(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from _strings(inner)
+
+
 _SPEC_TABLES = {  # kind: spec files, the key of their id, the table that must have a row for them
     "hull": ("*.ship", "hullId", "data/hulls/ship_data.csv"),
     "weapon": ("*.wpn", "id", "data/weapons/weapon_data.csv"),
@@ -112,15 +125,20 @@ class LoadedContent:
         found["hull"] |= set().union(*(_json_ids(folder / "data", "*.skin", "skinHullId", []) for folder in self.folders))
         return found
 
-    def factions(self) -> set[str]:
+    def factions(self) -> dict[str, dict[str, set[str]]]:
+        """Each faction's id -> the names its loaded files hold under each of their keys (`priorityShips`: hull ids and tags). A mod's file
+        for a faction of another one need not repeat the id."""
         listed = {str(row.get("faction") or "").strip().replace("\\", "/") for path in self._tables(_FACTIONS) for row in game_rows(path) or ()}
-        ids: set[str] = set()
-        for name in listed - {""}:
-            for folder in self.folders:
-                data = _load_lenient_json_file(folder / name) if (folder / name).is_file() else None
-                if isinstance(data, dict) and isinstance(data.get("id"), str):
-                    ids.add(data["id"].strip())
-        return ids
+        found: dict[str, dict[str, set[str]]] = {}
+        for name in sorted(listed - {""}):
+            files = [data for folder in self.folders if (folder / name).is_file() and isinstance(data := _load_lenient_json_file(folder / name), dict)]
+            named: dict[str, set[str]] = {}
+            for key, value in (pair for data in files for pair in data.items()):
+                named.setdefault(key, set()).update(_strings(value))
+            for data in files:
+                if isinstance(data.get("id"), str):
+                    found[data["id"].strip()] = named
+        return found
 
 
 def collect_mod_id_universe(mod_dir: Path, unread: list[str] | None = None) -> dict[str, set[str]]:
