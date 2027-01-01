@@ -154,8 +154,9 @@ def _loadable_sources(root: Path, sources: dict[str, str]) -> set[str]:
     return {name for name, file in sources.items() if _in_its_own_file(name, file) and loadable_source(root, root / file)}
 
 
-def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]:
-    """Every class of the mod's dependencies and of theirs, in jars and loose sources: the game loads them all together (104.61 e)."""
+def _provider_classes(root: Path, provider_roots: list[Path] | None) -> tuple[set[str], list[str]]:
+    """(every class of the mod's dependencies and of theirs, in jars and loose sources: the game loads them all together (104.61 e), the
+    jars of theirs that could not be read)."""
     from ..mod_files import read_mod_info
     from ..system_reachability import loadable_source
 
@@ -163,6 +164,7 @@ def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]
     own_id = (read_mod_info(root) or {}).get("id")
     waiting = _dependency_roots(root, provider_roots)
     names: set[str] = set()
+    closed: list[str] = []
     while waiting:
         provider = waiting.pop()
         if provider in seen or provider == root:
@@ -171,10 +173,13 @@ def _provider_classes(root: Path, provider_roots: list[Path] | None) -> set[str]
         if own_id and (read_mod_info(provider) or {}).get("id") == own_id:  # an older copy of this mod, through a cycle: it is not loaded with it
             continue
         waiting += _dependency_roots(provider, provider_roots)
-        names |= {member.removesuffix(".class").replace("/", ".") for _jar, member, _data in iter_class_files_in_jars(game_loaded_jars(provider))}
+        for jar in game_loaded_jars(provider):
+            unreadable: list[str] = []
+            names |= {member.removesuffix(".class").replace("/", ".") for _jar, member, _data in iter_class_files_in_jars([jar], unreadable, java_names=True)}
+            closed += [f"{provider.name}/{_relative(provider, jar)}"] if unreadable else []
         names |= {name for name, file in _source_class_index(provider).items()
                   if file.startswith("data/") and _in_its_own_file(name, file) and loadable_source(provider, provider / file)}  # what the game can find by name
-    return names
+    return names, closed
 
 
 def _library_was_read(fqn: str, provided: set[str]) -> bool:
@@ -200,7 +205,7 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
         found |= set(_vanilla_api_jar_class_info(vanilla_core)) | set(_vanilla_loose_script_fqns(vanilla_core))
     beyond: set[str] | None = None  # read only when a class is still missing
     reported = set((result.migration_context.get("configured_class_integrity") or {}).get("source_only") or [])
-    unread = result.migration_context.get("jars_not_opened") or []
+    unread: list[str] = list(result.migration_context.get("jars_not_opened") or [])
     unloaded = _entities_never_loaded(root, vanilla_core, provider_roots)
     for reference in game_class_references(root):
         class_name = reference[2]
@@ -217,13 +222,15 @@ def _scan_data_class_references_missing(root: Path, result: ScanResult, vanilla_
             _report_unverified(result, reference, "vanilla")
             continue
         if provider_roots:
-            beyond = _provider_classes(root, provider_roots) if beyond is None else beyond
+            if beyond is None:
+                beyond, closed = _provider_classes(root, provider_roots)
+                unread += closed
             if class_name in beyond:
                 continue
         if _is_external_dependency_class(class_name) and not _library_was_read(class_name, beyond or set()):
             _report_unverified(result, reference, "external")
             continue
-        if unread and class_name not in sources:
+        if unread:
             _report_unverified(result, reference, "jar", unread)
             continue
         _report_missing(result, reference, sources.get(class_name), vanilla_core is not None, _is_external_dependency_class(class_name))
@@ -235,7 +242,7 @@ def _report_unverified(result: ScanResult, reference: Reference, why: str, jars:
     if why == "jar":
         result.add(
             id="data-class-reference-missing", category="content", severity="low", classification="UNKNOWN", confidence="LOW",
-            explanation="This class was found nowhere, but a jar of this mod could not be opened (`unreadable-jar`) and may hold it.",
+            explanation="This class was found nowhere, but a jar of this mod, or of one it requires, could not be read and may hold it.",
             file=file, evidence=[f"field:{field}", f"class:{class_name}", *(f"jar-not-opened:{jar}" for jar in jars)])
         return
     result.add(

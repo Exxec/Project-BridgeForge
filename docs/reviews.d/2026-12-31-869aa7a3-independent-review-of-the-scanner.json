@@ -28,7 +28,7 @@
   "limits": [
     "the game was not started; what it does was read from RC10's classes, and its class loader and compiler were tried alone",
     "files listed with a diff were read in the diff and where it leads",
-    "the repairs had no second reader"
+    "a second reader of the repairs found nine faults in them (the library guard, a rule command's second class, file name case, flags set again, the null check, a library's own jars, enum constants) and ten no test held; all settled before the merge"
   ],
   "findings": [
     {
@@ -38,7 +38,7 @@
       "fault": "a call behind `if (has) X;`, `if (!has) return;` or `a && has` is called unguarded, and the automatic fixer then makes the library required",
       "case": "a mod plugin that probes GraphicsLib",
       "status": "FIXED",
-      "evidence": "tests/test_review_106_3_scan_batch.py: test_every_way_a_mod_keeps_a_call_for_when_the_library_is_there, test_the_fixer_leaves_a_mod_that_checks_first_as_it_is",
+      "evidence": "tests/test_library_guards.py: test_each_way_of_asking, test_the_fixer_requires_the_library_only_when_a_call_is_plainly_unasked; tests/test_review_106_3_scan_batch.py: test_every_way_a_mod_keeps_a_call_for_when_the_library_is_there",
       "settled": "2026-12-31"
     },
     {
@@ -78,7 +78,7 @@
       "fault": "a jar that was not opened or is over the limits is taken as proof that its classes are missing",
       "case": "a jar with one very compressible file",
       "status": "FIXED",
-      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_jar_over_the_limits_still_names_its_classes, test_a_jar_that_cannot_be_opened_proves_no_class_missing",
+      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_jar_over_the_limits_still_names_its_classes, test_a_jar_that_cannot_be_opened_proves_no_class_missing, test_a_librarys_jar_is_read_as_java_reads_it",
       "settled": "2026-12-31"
     },
     {
@@ -257,8 +257,8 @@
       "kind": "K8",
       "fault": "a null check in one method marks the same lookup in another method as guarded",
       "case": "getStarSystem(\"Foo\") in two methods",
-      "status": "FIXED",
-      "evidence": "tests/test_review_106_3_scan_batch.py: test_a_null_check_in_another_method_is_not_this_ones",
+      "status": "LEFT",
+      "evidence": "the repair called four guarded shapes unguarded (the check in the caller, in a boolean field, in the outer method, in `if (...) return true;`), which are commoner than this fault; taken back",
       "settled": "2026-12-31"
     },
     {

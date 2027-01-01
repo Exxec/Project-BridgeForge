@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .scan_classfile import _iter_jar_class_files, _parse_class_file
 from .scan_javatext import _blank_java_comments
-from .scan_library_guards import library_call_outside_guard, library_flags
+from .scan_library_guards import CERTAIN, UNCLEAR, library_calls_outside_guard, library_names
 from .scan_supertypes import source_types
 
 
@@ -26,8 +26,8 @@ LIBRARY_PROBE_MARKERS = {
 _PRESENCE_PROBE = re.compile(r'\b(?:loadClass|forName)\s*\(\s*"([^"]+)"')
 
 
-def _unguarded_library_users(root: Path, source_hits: list[str], library: str, dependency_id: str, every_hit_guarded: bool = False) -> list[str]:
-    """Source files that use a library with no sign of a guard: no isModEnabled(<id>), no loadClass/forName probe, no catch of
+def _unguarded_library_users(root: Path, source_hits: list[str], library: str, dependency_id: str, every_hit_guarded: bool = False) -> tuple[list[str], list[str]]:
+    """(source files that plainly use it unguarded, mod plugins whose guard this could not follow). Source files that use a library with no sign of a guard: no isModEnabled(<id>), no loadClass/forName probe, no catch of
     NoClassDefFoundError/LinkageError/Throwable, and no `if (...)` condition naming the library or its id (a flag the plugin
     set from its own probe). A probe elsewhere in the mod does not protect such a file: Free Stars Union's AicModPlugin probes
     ShaderLib in a try/catch, yet aic_temporalstats built a StandardLight in combat and stopped the game with
@@ -36,23 +36,25 @@ def _unguarded_library_users(root: Path, source_hits: list[str], library: str, d
     id_guard = re.compile(r'\bisModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
     catches = re.compile(r"catch\s*\(\s*(?:final\s+)?(?:\w+\s*\|\s*)*(?:NoClassDefFoundError|LinkageError|Throwable|Error)\b")
     markers = LIBRARY_PROBE_MARKERS.get(library, ())
-    unguarded = []
+    unguarded: list[str] = []
+    unclear: list[str] = []
+    named = library_names(library, dependency_id)
     for relative in source_hits:
         try:
             text = _blank_java_comments((root / relative).read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue  # `unreadable-source` reports it
-        flag = library_flags(text, library, dependency_id, markers)
         probes = any(any(m.lower() in name.lower() for m in markers) for name in _PRESENCE_PROBE.findall(text))
-        if not (id_guard.search(text) or probes or catches.search(text) or re.search(rf"\bif\s*\([^;{{}}]*(?:{flag.pattern})", text, re.IGNORECASE)):
+        if not (id_guard.search(text) or probes or catches.search(text) or re.search(rf"\bif\s*\([^;{{}}]*(?:{named})", text, re.IGNORECASE)):
             unguarded += [] if every_hit_guarded else [relative]
-        elif (_MOD_PLUGIN_CLASS.search(text) and not _probe_returns_early(text, markers)
-              and library_call_outside_guard(text, markers, flag)):
+        elif _MOD_PLUGIN_CLASS.search(text) and not _probe_returns_early(text, markers):
             # A probe in the mod plugin does not cover a call outside any guarding block: onApplicationLoad runs at every start.
             # Only the mod plugin: a helper class's call is usually guarded by its caller, which this textual check cannot see
             # (a sweep of 300 workspaces found 3 such false hits in shader and ship system classes, 2026-10-11).
-            unguarded.append(relative)
-    return unguarded
+            answer = library_calls_outside_guard(text, library, dependency_id, markers)
+            unguarded += [relative] if answer == CERTAIN else []
+            unclear += [relative] if answer == UNCLEAR else []
+    return unguarded, unclear
 
 
 _MOD_PLUGIN_CLASS = re.compile(r"\bextends\s+BaseModPlugin\b")

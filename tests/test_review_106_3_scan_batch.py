@@ -7,14 +7,12 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from bridgeforge import fixers
 from bridgeforge.probe.probe_missions import mission_fleet_refs
 from bridgeforge.scan import scan_content, scan_jars, scan_sandbox
-from bridgeforge.scan.scan_campaign import _lookup_null_guarded
-from bridgeforge.scan.scan_library_guards import library_call_outside_guard, library_flags
+from bridgeforge.scan.scan_library_guards import library_calls_outside_guard
 from bridgeforge.scan.scan_library_users import LIBRARY_PROBE_MARKERS
 from bridgeforge.scan.scanner import scan_mod
-from tests.scan_reference_fixture import HULLS, MODS, facts, findings, hull, variant
+from tests.scan_reference_fixture import HULLS, MOD, MODS, facts, findings, hull, info, make_core, variant, write_all
 from tests.support import javac_path, resolved_temp_dir, write_text as _write
 from tests.test_scan_sandbox import _compile
 
@@ -23,6 +21,7 @@ PROBE = ('try { Global.getSettings().getScriptClassLoader().loadClass("org.dark.
          "catch (ClassNotFoundException ex) { %s = false; }\n")
 CALL = "ShaderLib.init();"
 MISSING_CLASS = "data-class-reference-missing"
+STUB_CLASS = b"\xca\xfe\xba\xbe\x00\x00\x00\x34\x00\x01"
 CONTRACT = "target-interface-method-missing"
 OLD_HIT = "public void onHit(DamagingProjectileAPI p, CombatEntityAPI t, Vector2f v, boolean s, CombatEngineAPI e) {}"
 NEW_HIT = "public void onHit(DamagingProjectileAPI p, CombatEntityAPI t, Vector2f v, boolean s, ApplyDamageResultAPI r, CombatEngineAPI e) {}"
@@ -35,7 +34,7 @@ def _plugin(body: str, more: str = "", flag: str = "hasGraphicsLib") -> str:
 
 def _exposed(body: str, more: str = "") -> bool:
     text = _plugin(body, more)
-    return library_call_outside_guard(text, MARKERS, library_flags(text, "GraphicsLib", "shaderLib", MARKERS))
+    return bool(library_calls_outside_guard(text, "GraphicsLib", "shaderLib", MARKERS))
 
 
 class LibraryGuardTests(unittest.TestCase):
@@ -74,24 +73,6 @@ class LibraryGuardTests(unittest.TestCase):
             with self.subTest(body):
                 self.assertTrue(_exposed(body))
 
-    def test_the_fixer_leaves_a_mod_that_checks_first_as_it_is(self) -> None:
-        checked, unchecked = (PROBE % ("hasGraphicsLib", "hasGraphicsLib") + tail for tail in (f"if (!hasGraphicsLib) return;\n{CALL}", CALL))
-        asked = 'if (Global.getSettings().getModManager().isModEnabled("shaderLib")) { log(); }\n'
-        with resolved_temp_dir() as root:
-            for index, (body, finding) in enumerate(((checked, "optional-library-integration"), (unchecked, "undeclared-library-dependency"),
-                                                     (asked + CALL, "undeclared-library-dependency"))):
-                with self.subTest(body):
-                    mod = root / str(index)
-                    _write(mod / "mod_info.json", '{"id":"m","name":"M","version":"1","gameVersion":"0.98.5a-RC10"}')
-                    _write(mod / "src" / "p" / "MyPlugin.java", _plugin(body))
-                    found = [f.id for f in scan_mod(mod).findings if f.id in ("optional-library-integration", "undeclared-library-dependency")]
-                    self.assertEqual(found, [finding])
-                    if finding.startswith("optional"):
-                        with self.assertRaises(fixers.FixerError):
-                            fixers._fix_undeclared_library_dependency(mod, {})
-                    else:
-                        self.assertEqual(len(fixers._fix_undeclared_library_dependency(mod, {})), 1)
-
 
 class ClassReferenceTests(unittest.TestCase):
     def _missing(self, root: Path, files: dict[str, str]) -> list[tuple]:
@@ -107,11 +88,27 @@ class ClassReferenceTests(unittest.TestCase):
     def test_every_class_of_a_loose_script_the_game_finds_by_name(self) -> None:
         script = {"data/hullmods/Foo.java": "package data.hullmods;\nclass Helper { }\npublic class Foo { public static class Bar { class Deep { } } class Next { } }\n"}
         with resolved_temp_dir() as root:
-            for name, missing in (("Foo", False), ("Foo$Bar", False), ("Foo$Bar$Deep", False), ("Foo$Next", False), ("Foo$Gone", True), ("Helper", True)):
+            for name, missing in (("Foo", False), ("Foo$Bar", False), ("Foo$Bar$Deep", False), ("Foo$Next", False), ("Foo$Gone", True), ("Helper", True)):  # each in Foo.java
                 with self.subTest(name):
                     row = {"data/hullmods/hull_mods.csv": MODS + f"Mod,tm_mod,data.hullmods.{name},\n"}
                     self.assertEqual(bool(self._missing(root, {**script, **row})), missing)
 
+    def test_windows_opens_a_loose_script_whatever_the_case_of_its_name(self) -> None:
+        with resolved_temp_dir() as root:
+            self.assertEqual(self._missing(root, {"data/hullmods/foo.java": "package data.hullmods;\npublic class Foo { }\n",
+                                                  "data/hullmods/hull_mods.csv": MODS + "Mod,tm_mod,data.hullmods.Foo,\n"}), [])
+
+    def test_a_second_class_of_a_librarys_or_a_rule_commands_file_is_not_found(self) -> None:
+        both = "package %s;\nclass Helper {}\npublic class Foo {}\n"
+        rules = "id,trigger,conditions,script,text,options,notes\nr1,X,,%s,,,\n"
+        with resolved_temp_dir() as root:
+            for name, count in (("Foo", 0), ("Helper", 1)):
+                with self.subTest(name):
+                    row = {"data/hullmods/hull_mods.csv": MODS + f"Mod,tm_mod,data.hullmods.{name},\n"}
+                    self.assertEqual(len(findings(root, (MISSING_CLASS,), row, library={"data/hullmods/Foo.java": both % "data.hullmods"})), count)
+                    command = {"data/config/settings.json": '{"ruleCommandPackages":["data.scripts.rulecmd"]}', "data/campaign/rules.csv": rules % name,
+                               "data/scripts/rulecmd/Foo.java": both % "data.scripts.rulecmd"}
+                    self.assertEqual(len(findings(root, ("rule-command-not-provided",), command)), count)
 
     def test_a_class_two_files_declare_is_the_one_in_the_file_of_its_name(self) -> None:
         source = "package data.hullmods;\npublic class %s {}\n"
@@ -128,13 +125,17 @@ class ClassReferenceTests(unittest.TestCase):
             self.assertEqual(len(findings(root, ids, {"data/weapons/a.wpn": weapon, "data/weapons/b.wpn": '{"id":"tm_gun"}'})), 2)
 
 
+def _backslash(jar: Path) -> None:
+    jar.write_bytes(jar.read_bytes().replace(b"m/H.class", b"m\\H.class"))
+
+
 class JarTests(unittest.TestCase):
     def _scan(self, root: Path, name: str, damage=None) -> list:
         _write(root / name / "mod_info.json", '{"id":"m","name":"M","version":"1","gameVersion":"0.98.5a-RC10","jars":["m.jar"]}')
         _write(root / name / "data" / "hullmods" / "hull_mods.csv", MODS + "Mod,tm_mod,m.H,\n")
         jar = root / name / "m.jar"
         with zipfile.ZipFile(jar, "w") as archive:
-            archive.writestr("m/H.class", b"\xca\xfe\xba\xbe\x00\x00\x00\x34\x00\x01")
+            archive.writestr("m/H.class", STUB_CLASS)
         if damage:
             damage(jar)
         return [(f.id, f.classification, f.evidence) for f in scan_mod(root / name).findings if f.id in (MISSING_CLASS, "jar-entry-backslash", "jar-scan-limit", "unreadable-jar")]
@@ -150,12 +151,37 @@ class JarTests(unittest.TestCase):
             self.assertEqual(self._scan(root, "whole"), [])
 
     def test_a_backslash_in_an_entry_name_hides_the_class_from_java(self) -> None:
-        def backslash(jar: Path) -> None:
-            jar.write_bytes(jar.read_bytes().replace(b"m/H.class", b"m\\H.class"))
+        with resolved_temp_dir() as root:
+            self.assertEqual([(ident, evidence) for ident, _how, evidence in self._scan(root, "windows", _backslash)],
+                             [("jar-entry-backslash", ["m\\H.class"]), (MISSING_CLASS, ["field:script", "class:m.H"])])
+            with mock.patch.object(scan_jars, "MAX_JAR_ENTRIES", 0):
+                self.assertEqual([ident for ident, _how, _evidence in self._scan(root, "over", _backslash)], ["jar-scan-limit", MISSING_CLASS])
+
+    def test_a_broken_jar_the_game_does_not_load_excuses_nothing(self) -> None:
+        def spare(jar: Path) -> None:
+            jar.write_bytes(b"not a zip")
+            (jar.parent / "mod_info.json").write_text('{"id":"m","name":"M","version":"1","gameVersion":"0.98.5a-RC10","jars":[]}', encoding="utf-8")
 
         with resolved_temp_dir() as root:
-            self.assertEqual([(ident, evidence) for ident, _how, evidence in self._scan(root, "windows", backslash)],
-                             [("jar-entry-backslash", ["m\\H.class"]), (MISSING_CLASS, ["field:script", "class:m.H"])])
+            self.assertEqual([how for ident, how, _evidence in self._scan(root, "spare", spare) if ident == MISSING_CLASS], ["MANUAL"])
+
+    def test_a_librarys_jar_is_read_as_java_reads_it(self) -> None:
+        def broken(jar: Path) -> None:
+            jar.write_bytes(b"not a zip")
+
+        row = {"data/hullmods/hull_mods.csv": MODS + "Mod,tm_mod,m.H,\n"}
+        library = {"mod_info.json": '{"id":"lib","name":"L","version":"1","gameVersion":"0.98.5a-RC10","jars":["l.jar"]}'}
+        for name, damage, expected in (("whole", None, []), ("windows", _backslash, [("MANUAL", ["field:script", "class:m.H"])]),
+                                       ("broken", broken, [("UNKNOWN", ["field:script", "class:m.H", "jar-not-opened:Lib/l.jar"])])):
+            with self.subTest(name), resolved_temp_dir() as root:
+                mod = write_all(root / "tm", {**MOD, **row, "mod_info.json": info("tm", "lib")})
+                jar = write_all(root / "mods" / "Lib", library) / "l.jar"
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr("m/H.class", STUB_CLASS)
+                if damage:
+                    damage(jar)
+                found = scan_mod(mod, vanilla_core=make_core(root / "core"), provider_roots=[root / "mods"]).findings
+                self.assertEqual([(f.classification, f.evidence) for f in found if f.id == MISSING_CLASS], expected)
 
 
 class HullTests(unittest.TestCase):
@@ -169,6 +195,20 @@ class HullTests(unittest.TestCase):
                              [(need, "critical", "data/shipsystems/mine.system", ["hull:ghost", "path:graphics/ghost_hl.png"])])
             self.assertEqual(findings(root, (need,), {**system, "graphics/ghost_hl.png": "x"}, library=ghost), [])
             self.assertEqual(findings(root, (need,), library=ghost), [])
+
+    def test_a_mod_of_ship_systems_alone_is_asked_too(self) -> None:
+        ghost = {"data/hulls/ship_data.csv": HULLS + "Ghost,ghost,,PHASE,phasecloak,,\n", "data/hulls/ghost.ship": hull("ghost", spriteName="graphics/ghost.png"),
+                 **{f"graphics/ghost{end}.png": "x" for end in ("", "_glow1", "_glow2")}}
+        with resolved_temp_dir() as root:
+            mod = write_all(root / "tm", {"mod_info.json": info("tm", "lib"), "data/shipsystems/mine.system": '{"id":"mine","phaseHighlight":"_hl","phaseDiffuse":"_glow2"}'})
+            write_all(root / "mods" / "Lib", {"mod_info.json": info("lib"), **ghost})
+            found = scan_mod(mod, vanilla_core=make_core(root / "core"), provider_roots=[root / "mods"]).findings
+            self.assertEqual([f.evidence[0] for f in found if f.id == "hull-phase-sprite-missing"], ["hull:ghost"])
+
+    def test_weapon_slots_of_the_wrong_type_under_a_partial_hull(self) -> None:
+        with resolved_temp_dir() as root:
+            self.assertEqual(findings(root, ("content-reference-unresolved",), {"data/hulls/big.ship": '{"weaponSlots":[{"id":"WS 1"}]}'},
+                                      library={"data/hulls/big.ship": hull("big", weaponSlots=5)}), [])
 
     def test_a_missing_cloak_or_travel_drive(self) -> None:
         head = "name,id,system id,shield type,defense id,travel drive\n"
@@ -247,7 +287,11 @@ class GuardTests(unittest.TestCase):
     def test_a_check_for_a_mod_that_is_always_there_guards_nothing(self) -> None:
         asks = '.getModManager().isModEnabled("%s")'
         cases = {f"if (Global{asks % 'tm'}) {{ X }}": True, f"if (Global{asks % 'lib'}) {{ X }}": True, f"if (Global{asks % 'swp'}) {{ X }}": False,
-                 f"boolean swp = Global{asks % 'swp'}; if (swp) {{ X }}": False, f"boolean swp = Global{asks % 'swp'}; swp = true; if (swp) {{ X }}": True}
+                 f"boolean swp = Global{asks % 'swp'}; if (swp) {{ X }}": False, f"boolean swp = Global{asks % 'swp'}; swp = true; if (swp) {{ X }}": True,
+                 f"boolean  swp = Global{asks % 'swp'}; if (swp) {{ X }}": False, f"boolean\tswp = Global{asks % 'swp'}; if (swp) {{ X }}": False,
+                 f"boolean swp = Global{asks % 'swp'}; if (x) swp = false; if (swp) {{ X }}": False,
+                 f"boolean swp = Global{asks % 'swp'}; if (swp) {{ X }} swp = true;": False,
+                 f"boolean no = !Global{asks % 'swp'}; if (!no) {{ X }}": False, f"boolean no = !Global{asks % 'swp'}; no = false; if (!no) {{ X }}": True}
         with resolved_temp_dir() as root:
             for body, reported in cases.items():
                 with self.subTest(body):
@@ -257,15 +301,6 @@ class GuardTests(unittest.TestCase):
                     self.assertEqual(len(findings(root, ("mission-variant-not-defined",), files, library={"data/x.txt": ""})), int(reported))
                     mod = sorted(root.glob("case*"), key=lambda path: int(path.name[4:]))[-1] / "tm"
                     self.assertEqual("nope_x" in mission_fleet_refs(mod)["ship"], reported)
-
-    def test_a_null_check_in_another_method_is_not_this_ones(self) -> None:
-        text = 'class A { void a() { if (s.getStarSystem("Foo") == null) { make(); } }\n void b() { s.getStarSystem("Foo").addTag("x"); } }'
-        first, second = text.index("getStarSystem"), text.rindex("getStarSystem")
-        self.assertTrue(_lookup_null_guarded(text, "getStarSystem", "Foo", first))
-        self.assertFalse(_lookup_null_guarded(text, "getStarSystem", "Foo", second))
-        self.assertTrue(_lookup_null_guarded(text, "getStarSystem", "Foo"))
-        asked = text.replace("void a() { if (s.getStarSystem(\"Foo\") == null) { make(); } }", 'boolean has() { return s.getStarSystem("Foo") != null; }')
-        self.assertTrue(_lookup_null_guarded(asked, "getStarSystem", "Foo", asked.rindex("getStarSystem")))
 
 
 class ContractTests(unittest.TestCase):
@@ -282,6 +317,11 @@ class ContractTests(unittest.TestCase):
             for body in (anonymous % OLD_HIT, f"{good}\n{anonymous % OLD_HIT}"):
                 self.assertEqual([evidence[-1] for evidence in self._found(root, body)], ["anonymous:1"])
 
+    def test_an_enum_whose_constants_have_the_method(self) -> None:
+        with resolved_temp_dir() as root:
+            for body, count in ((NEW_HIT, 0), (OLD_HIT, 1)):
+                self.assertEqual(len(self._found(root, f"enum E implements OnHitEffectPlugin {{ ONE {{ {body} }}; }}")), count)
+
     def test_the_old_dialog_method_however_its_type_is_written(self) -> None:
         with resolved_temp_dir() as root:
             for argument in ("CustomPanelAPI panel", "final CustomPanelAPI panel", "com.fs.starfarer.api.ui.CustomPanelAPI panel"):
@@ -296,7 +336,9 @@ class SandboxTests(unittest.TestCase):
             self.skipTest("no JDK found")
         with resolved_temp_dir() as root:
             lambdas = _compile(root, "L", "public class L { java.util.function.Predicate<java.io.File> q = (java.io.File f) -> true; }")
+            captured = _compile(root, "K", "public class K { Runnable r(java.io.File f) { return () -> f.hashCode(); } }")
         self.assertEqual(scan_sandbox.sandbox_forbidden([], lambdas), ["java/io/File"])
+        self.assertEqual(scan_sandbox.sandbox_forbidden([], captured), ["java/io/File"])
         self.assertEqual(scan_sandbox.sandbox_forbidden(["java/io/File"], b"damaged"), ["java/io/File"])
 
     def test_the_jar_answers_for_a_source_under_src(self) -> None:

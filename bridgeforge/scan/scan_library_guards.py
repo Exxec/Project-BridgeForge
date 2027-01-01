@@ -1,16 +1,55 @@
-"""Whether a library call in one source runs only with the library: the blocks, conditions and early exits around it (106.3).
+"""Whether a mod plugin calls a library also without the library: the blocks, conditions and early exits around each call (106.3).
 
-Textual, one file at a time: a guard in a caller is not seen."""
+Textual, one file at a time, so it gives three answers. Only a call in plain sight, in a method the game itself calls, is CERTAIN and
+may reach the automatic fixer. A call this cannot follow is UNCLEAR: the second review (2026-12-31) found fourteen ordinary ways of
+writing a guard that a yes-or-no answer took for none, and the fixer then made the library required."""
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+
+from .scan_javatext import _blank_java_comments, _needs_other_mod
+
+CERTAIN, UNCLEAR, GUARDED = "certain", "unclear", ""
+WITH, WITHOUT, NEITHER = 1, -1, 0  # what a condition says: true only with the library, false only with it, or neither
 
 _CATCHES_MISSING_CLASS = re.compile(r"\b(?:NoClassDefFoundError|LinkageError|Throwable|Error)\b")
 _PROBE = re.compile(r'\b(?:loadClass|forName)\s*\(\s*"([^"]+)"')
 _IMPORT_LINE = re.compile(r"^\s*import\s+([\w.]+)\.(\w+)\s*;", re.M)
 _CATCH = re.compile(r"\s*catch\s*\(([^)]*)\)\s*\{")
-_EXIT = re.compile(r"\b(?:return|throw|continue|break)\b[^;{}]*;\s*$")
-WITH, WITHOUT, NEITHER = 1, -1, 0  # what a condition says: it holds only with the library, only without it, or says nothing
+_LABEL = re.compile(r"\s*(?:case\b[^:;{}]*|default\s*):(?!:)")
+_ELSE = re.compile(r"\s*else\b")
+_ASKS = re.compile(r"\s*(if|while|for|switch)\s*(?=\()")
+_LEAVES = re.compile(r"\s*(?:return|throw|continue|break)\b")
+_OPERATOR = re.compile(r"&&|\|\||\?(?!\s*(?:>|extends\b|super\b|,))|(?<!:):(?!:)|,|->|(?<![=!<>+\-*/%&|^])=(?!=)")
+_ASSIGNED = re.compile(r"(?<![\w.])(?:\w+\.)?(\w+)\s*=(?!=)\s*([^;{}]*);")
+_RETURNED = re.compile(r"\breturn\b([^;{}]*);")
+_SAID = re.compile(r"(?<![\w.])(?:\w+\.)?\w+\s*=(?!=)|\breturn\b")  # where either of the two begins
+_BOOLEAN_METHOD = re.compile(r"\bboolean\s+(\w+)\s*\([^)]*\)[^{;]*\{")
+_NULL = (re.compile(r"([\w.]+(?:\([^()]*\))?)\s*([!=])=\s*null\b"), re.compile(r"\bnull\s*([!=])=\s*([\w.]+(?:\([^()]*\))?)"))
+_OTHER_MOD = "otherModIsOn"  # as long as isModEnabled, so that no offset moves
+
+_TYPE = re.compile(r"\b(?:class|interface|enum|record)\s+(\w+)|\bnew\b[^;]*\)\s*$")
+_METHOD = re.compile(r"\b(\w+)\s*\([^()]*\)\s*(?:throws\b[^{]*)?$")
+_PLUGIN = re.compile(r"\bclass\s+\w+[^{]*\bextends\s+(?:[\w.]+\.)?BaseModPlugin\b")
+# The methods of BaseModPlugin (javap of RC10, 2026-12-31).
+_CALLED_BY_THE_GAME = frozenset((
+    "afterGameSave", "beforeGameSave", "onGameSaveFailed", "onApplicationLoad", "onEnabled", "onGameLoad", "onNewGame", "onNewGameAfterEconomyLoad",
+    "pickShipAI", "pickWeaponAutofireAI", "pickDroneAI", "pickMissileAI", "onNewGameAfterTimePass", "configureXStream", "onNewGameAfterProcGen",
+    "onDevModeF8Reload", "onAboutToStartGeneratingCodex", "onAboutToLinkCodexEntries", "onCodexDataGenerated"))
+_RUNS_ONCE = re.compile(r"\s*(?:static|try\b.*|finally|do|synchronized\b.*|.*(?:=|\])\s*)?\s*", re.S)  # a block that always runs when it is reached
+_CHOICE = re.compile(r"\b(?:if|else|while|for|case|default|switch|catch|new)\b[^;]*\{|\b(?:if|else|while|for|case|default|switch)\b|&&|\|\||\?|->")
+_MAY_LEAVE = re.compile(r"\b(?:return|throw)\b")
+
+
+def library_names(library: str, dependency_id: str) -> str:
+    """The pattern of a name that speaks of the library: one holding its mod id or its own name (`hasGraphicsLib`)."""
+    return "|".join(sorted({re.escape(dependency_id), re.escape(library.replace(" ", ""))}))
+
+
+def _names_library(name: str, markers: tuple[str, ...]) -> bool:
+    return any(marker.lower() in name.lower() for marker in markers)
 
 
 def _closing(text: str, opening: int, pair: str) -> int:
@@ -22,149 +61,276 @@ def _closing(text: str, opening: int, pair: str) -> int:
     return len(text)
 
 
-def library_flags(text: str, library: str, dependency_id: str, markers: tuple[str, ...]) -> re.Pattern:
-    """What names the library's presence in a condition: a name holding the library's or its mod id (`hasGraphicsLib`,
-    `isModEnabled("shaderLib")`), and any variable or method this file sets from its own check, whatever it is called."""
-    check = r'isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"'
-    own = set(re.findall(r"\b(\w+)\s*=[^;=]*" + check, text, re.IGNORECASE))
-    for match in _PROBE.finditer(text):
-        if _names_library(match.group(1), markers):
-            own |= set(re.findall(r"\b(\w+)\s*=\s*true\s*;", text[match.end():_end_of_block(text, match.end())]))
-    for match in re.finditer(r"\bboolean\s+(\w+)\s*\([^)]*\)[^{;]*\{", text):
-        body = text[match.end():_closing(text, match.end() - 1, "{}")]
-        if re.search(check, body, re.IGNORECASE) or any(_names_library(name, markers) for name in _PROBE.findall(body)):
-            own.add(match.group(1))
-    copies = re.findall(r"\b(\w+)\s*=\s*(\w+)\s*;", text)  # `isExerelin = foundExerelin;`
-    while more := {name for name, source in copies if source in own} - own:
-        own |= more
-    names = sorted({re.escape(dependency_id), re.escape(library.replace(" ", ""))})
-    whole = "".join(rf"|\b{re.escape(name)}\b" for name in sorted(own))
-    return re.compile(rf"(?:{'|'.join(names)}){whole}", re.IGNORECASE)
-
-
-def _names_library(name: str, markers: tuple[str, ...]) -> bool:
-    return any(marker.lower() in name.lower() for marker in markers)
-
-
-def _end_of_block(text: str, start: int) -> int:
-    """The `}` that closes the block `start` stands in."""
-    depth = 0
-    for index in range(start, len(text)):
-        depth += {"{": 1, "}": -1}.get(text[index], 0)
-        if depth < 0:
-            return index
-    return len(text)
-
-
-def _meaning(condition: str, flag: re.Pattern) -> int:
-    """WITH: true only with the library. WITHOUT: whenever the library is absent it is true, so what follows an exit has it."""
-    named = [part for part in re.split(r"&&|\|\|", condition) if flag.search(part)]
-    if not named:
-        return NEITHER
-    absent = [re.match(r"[\s(]*!(?!=)", part) is not None or re.search(r"==\s*(?:false|null)\b", part) is not None for part in named]
-    if not any(absent):
-        return NEITHER if "||" in condition and "&&" not in condition else WITH
-    return NEITHER if "&&" in condition and "||" not in condition else WITHOUT
-
-
-def _leading_if(statement: str) -> tuple[str, str] | None:
-    """(condition, what follows it) when the statement or block header starts with `if (...)` or `else if (...)`."""
-    start = re.match(r"\s*(?:else\s+)?if\s*(?=\()", statement)
-    if start is None:
-        return None
-    end = _closing(statement, start.end(), "()")
-    return statement[start.end() + 1:end], statement[end + 1:]
-
-
-def _try_guards(text: str, opening: int, markers: tuple[str, ...]) -> bool:
-    """A `try` block that survives a missing library: a catch takes the error, or the block itself asks for the library first, so a
-    missing one leaves it before the call."""
-    closing = _closing(text, opening, "{}")
-    if any(_names_library(name, markers) for name in _PROBE.findall(text[opening:closing])):
-        return True
-    while (caught := _CATCH.match(text, closing + 1)) is not None:
-        if _CATCHES_MISSING_CLASS.search(caught.group(1)):
-            return True
-        closing = _closing(text, caught.end() - 1, "{}")
-    return False
-
-
+@dataclass
 class _Block:
-    def __init__(self, guarded: bool, meaning: int, start: int) -> None:
-        self.guarded, self.meaning, self.start = guarded, meaning, start
-        self.last_if = NEITHER  # what the `if` just before said, for the `else` after it
+    start: int
+    header: str
+    outer: _Block | None
+    guarded: bool = False
+    meaning: int = NEITHER  # what its own plain `if` said
+    last_if: int = NEITHER  # what the `if` just before said, for the `else` after it
+    leaves: bool = False  # its last statement so far leaves it
+    depth: int = 0  # the parentheses open in it
+    asked: list[str] = field(default_factory=list)  # its conditions, in order
+    at_start: bool = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.at_start = self.guarded
+
+    def chain(self) -> list[_Block]:
+        """The blocks around it from the outermost type on, itself last."""
+        return [*(self.outer.chain() if self.outer and self.outer.outer else []), self]
 
 
-def library_call_outside_guard(text: str, markers: tuple[str, ...], flag: re.Pattern) -> bool:
-    """A direct use of a class the file imports from the library (`ShaderLib.init()`, `new StandardLight(...)`) that also runs
-    without the library. Neutrino's NCModPlugin probed ShaderLib in a static block yet called ShaderLib.init() unguarded in
-    onApplicationLoad, which stopped the game at startup without GraphicsLib (SMOKE-neu-20261011). `text` has no comments."""
-    simple = sorted({m.group(2) for m in _IMPORT_LINE.finditer(text) if _names_library(m.group(1) + ".", markers)})
-    if not simple:
-        return False
-    names = "|".join(re.escape(name) for name in simple)
-    usage = re.compile(r"(?<![\w.])(?:" + names + r")\s*\.|\bnew\s+(?:" + names + r")\b")
-    stack = [_Block(False, NEITHER, 0)]
-    boundary = 0
-    for index, char in enumerate(text):
-        if char not in "{};":
-            continue
-        piece, block = text[boundary:index], stack[-1]
-        boundary = index + 1
-        if char == "{":
-            if _exposed_use(piece, block, usage, flag):
+@dataclass(frozen=True)
+class _Use:
+    at: int
+    statement: int  # where its statement begins
+    block: _Block
+
+
+class _Source:
+    """One source: what it says of the library's presence, and which places run without it."""
+
+    def __init__(self, text: str, library: str, dependency_id: str, markers: tuple[str, ...]) -> None:
+        self.text, self.markers = text, markers  # without comments
+        code = _blank_java_comments(text, strings=True)
+        self.types = sorted({m.group(2) for m in _IMPORT_LINE.finditer(text) if _names_library(m.group(1) + ".", markers)})
+        names = library_names(library, dependency_id)
+        for call in re.finditer(r"\bisModEnabled\s*\(([^()]*)\)", text):
+            if not re.search(names, call.group(1), re.IGNORECASE):  # another mod's presence says nothing of this one
+                code = code[:call.start()] + _OTHER_MOD + code[call.start() + len(_OTHER_MOD):]
+        self.code = code
+        imported = "".join(rf"(?!{re.escape(name)}\b)" for name in self.types)  # the library's own class is no flag
+        self._presence = re.compile(rf"(?<![\w.])(?:\w+(?:\([^()]*\))?\.)*{imported}(\w*(?:{names})\w*)(?:\([^()]*\))?(?![\w.(])", re.IGNORECASE)
+        self.values: dict[str, set[bool]] = {}  # {variable or method: its values that need the library}
+        self._learned: re.Pattern | None = None
+        self._learn()
+
+    def _learn(self) -> None:
+        said: dict[str, list[tuple[str, int]]] = {}
+        for match in _ASSIGNED.finditer(self.code):
+            said.setdefault(match.group(1), []).append((match.group(2).strip(), match.start()))
+        for method in _BOOLEAN_METHOD.finditer(self.code):
+            for match in _RETURNED.finditer(self.code, method.end(), _closing(self.code, method.end() - 1, "{}")):
+                said.setdefault(method.group(1), []).append((match.group(1).strip(), match.start()))
+        for _round in range(6):  # a flag copied from a flag
+            exposed = {use.at for use in self.exposed(_SAID)}
+            values = {name: needs for name, answers in said.items()
+                      if (needs := {value for value in (True, False) if self._always_needs(answers, value, exposed)})}
+            if values == self.values:
+                return
+            self.values = values
+            self._learned = re.compile(rf"(?<![\w.])(?:\w+\.)?({'|'.join(values)})\b(?:\(\s*\))?") if values else None
+
+    def _always_needs(self, answers: list[tuple[str, int]], value: bool, exposed: set[int]) -> bool:
+        asked = [(text, at) for text, at in answers if text != ("false" if value else "true")]
+        return bool(asked) and all(at not in exposed or self.needs(text, value) for text, at in asked)
+
+    def needs(self, condition: str, value: bool) -> bool:
+        """`condition` can be `value` only with the library."""
+        if self._learned is not None:  # `shaders()`, `this.on` and `MyPlugin.on` are `shaders` and `on`
+            condition = self._learned.sub(r"\1", condition)
+        elif "isModEnabled" not in condition and not self._presence.search(condition):
+            return False
+        condition = _NULL[0].sub(lambda m: ("!" if m.group(2) == "=" else "") + m.group(1), condition)
+        condition = _NULL[1].sub(lambda m: ("!" if m.group(1) == "=" else "") + m.group(2), condition)
+        condition = self._presence.sub(lambda m: m.group() if m.group(1) in self.values else "isModEnabled()", condition)
+        return _needs_other_mod(condition, value, self.values)
+
+    def exposed(self, usage: re.Pattern) -> list[_Use]:
+        """The matches of `usage` that also run without the library."""
+        found: list[_Use] = []
+        block, boundary = _Block(0, "", None), 0
+        for match in re.finditer(r"[{}();]", self.code):
+            char, index = match.group(), match.start()
+            if char in "()":
+                block.depth += 1 if char == "(" else -1
+                continue
+            if char == ";" and block.depth > 0:  # for (;;)
+                continue
+            if char == "{":
+                block = self._opened(boundary, index, block, usage, found)
+            elif char == ";":
+                self._statement(boundary, index, block, usage, found)
+            else:
+                self._read(boundary, index, block, usage, found)  # the end of `{ ShaderLib.a() }`
+                block = self._closed(block)
+            boundary = index + 1
+        return found
+
+    def _read(self, start: int, end: int, block: _Block, usage: re.Pattern, found: list[_Use]) -> tuple[bool, int, list[str], int]:
+        """(whether what follows its conditions is guarded, what its last `if` says, its conditions, where the rest begins)."""
+        at, asked, meaning = start, [], NEITHER
+        while label := _LABEL.match(self.code, at, end):
+            block.guarded, at = block.at_start, label.end()  # another way in
+        guarded = block.guarded
+        if other := _ELSE.match(self.code, at, end):
+            guarded, at = guarded or block.last_if == WITHOUT, other.end()
+            asked.append("else")
+        while ask := _ASKS.match(self.code, at, end):
+            closing = min(_closing(self.code, ask.end(), "()"), end)
+            self._look(ask.end() + 1, closing, start, block, guarded, usage, found)
+            condition = self.code[ask.end() + 1:closing]
+            asked.append(ask.group(1))
+            if ask.group(1) in ("if", "while"):
+                only_with = self.needs(condition, True)
+                guarded = guarded or only_with
+                meaning = WITH if only_with else WITHOUT if self.needs(condition, False) else NEITHER
+            at = min(closing + 1, end)
+        self._look(at, end, start, block, guarded, usage, found)
+        return guarded, meaning, asked, at
+
+    def _look(self, start: int, end: int, statement: int, block: _Block, guarded: bool, usage: re.Pattern, found: list[_Use]) -> None:
+        if not guarded and not re.match(r"\s*import\b", self.code[start:end]):
+            found += [_Use(use.start(), statement, block) for use in usage.finditer(self.code, start, end) if not self._asked_first(self.code[start:use.start()])]
+
+    def _statement(self, start: int, end: int, block: _Block, usage: re.Pattern, found: list[_Use]) -> None:
+        _guarded, meaning, asked, rest = self._read(start, end, block, usage, found)
+        leaves = _LEAVES.match(self.code, rest, end) is not None
+        self._after_if(block, meaning, asked, leaves)
+        block.leaves = leaves and not asked
+
+    def _after_if(self, block: _Block, meaning: int, asked: list[str], leaves: bool) -> None:
+        """`if (!hasLibrary) return;`: the rest of the block has it. After `if (!hasLibrary) ... else if (x) ...`, so has every `else`."""
+        if asked == ["if"] and meaning == WITHOUT and leaves:
+            block.guarded = True
+        block.last_if = WITHOUT if asked[:1] == ["else"] and block.last_if == WITHOUT else meaning
+
+    def _opened(self, start: int, index: int, outer: _Block, usage: re.Pattern, found: list[_Use]) -> _Block:
+        header = self.code[start:index]
+        if _method_name(header, outer):
+            return _Block(index + 1, header, outer, outer.guarded)
+        guarded, meaning, asked, _rest = self._read(start, index, outer, usage, found)
+        guarded = guarded or re.match(r"\s*try\b", header) is not None and self._try_guards(index)
+        return _Block(index + 1, header, outer, guarded, meaning, asked=asked)
+
+    def _closed(self, block: _Block) -> _Block:
+        if block.outer is None:
+            return block
+        block.outer.leaves = False
+        self._after_if(block.outer, block.meaning, block.asked, block.leaves)
+        return block.outer
+
+    def _try_guards(self, opening: int) -> bool:
+        """A `try` block that survives a missing library: a catch takes the error, or the block itself asks for the library's class first,
+        so a missing one leaves it before the call."""
+        closing = _closing(self.code, opening, "{}")
+        if any(_names_library(name, self.markers) for name in _PROBE.findall(self.text[opening:closing])):
+            return True
+        while (caught := _CATCH.match(self.code, closing + 1)) is not None:
+            if _CATCHES_MISSING_CLASS.search(caught.group(1)):
                 return True
-            stack.append(_opened(text, index, piece, block, markers, flag))
-        elif char == "}":
-            if len(stack) > 1:
-                stack.pop()
-                _closed(stack[-1], block, text[block.start:index])
-        elif _statement_exposed(piece, block, usage, flag):
-            return True
-    return False
+            closing = _closing(self.code, caught.end() - 1, "{}")
+        return False
+
+    def _asked_first(self, before: str) -> bool:
+        """The same expression asks for the library and only then goes on: `has && Lib.x()`, `!has || Lib.x()`, `has ? Lib.x()`,
+        `!has ? null : Lib.x()` (P9 Colony Group)."""
+        return any(self._level_asks(level) for level in _levels(before))
+
+    def _level_asks(self, level: str) -> bool:
+        chosen: list[tuple[str, bool]] = []
+        start, depth, last = 0, 0, 0
+        for match in re.finditer(r"[()]|" + _OPERATOR.pattern, level):
+            operator = match.group()
+            depth += {"(": 1, ")": -1}.get(operator, 0)
+            if depth or operator in ("(", ")", "&&", "||"):
+                continue
+            if operator == "?":
+                chosen.append((level[start:match.start()], True))
+            elif operator == ":":
+                waiting = [place for place, (_condition, value) in enumerate(chosen) if value]
+                if waiting:
+                    chosen = [*chosen[:waiting[-1]], (chosen[waiting[-1]][0], False)]
+            else:
+                chosen = []
+            start = last = match.end()
+        *skipped, tail = _split_top(level[last:], "||")
+        *held, _own = _split_top(tail, "&&")
+        return (any(self.needs(_expression(condition), value) for condition, value in chosen)
+                or any(self.needs(_expression(part), False) for part in skipped) or any(self.needs(_expression(part), True) for part in held))
 
 
-def _opened(text: str, index: int, header: str, outer: _Block, markers: tuple[str, ...], flag: re.Pattern) -> _Block:
-    condition = _leading_if(header)
-    meaning = _meaning(condition[0], flag) if condition else NEITHER
-    guarded = outer.guarded or meaning == WITH
-    if re.match(r"\s*else\b", header):
-        guarded = guarded or outer.last_if == WITHOUT
-    elif re.search(r"\btry\b", header):
-        guarded = guarded or _try_guards(text, index, markers)
-    return _Block(guarded, meaning, index + 1)
+def _expression(text: str) -> str:
+    return re.sub(r"^\s*return\b", "", text)
 
 
-def _closed(outer: _Block, block: _Block, body: str) -> None:
-    outer.last_if = block.meaning
-    if block.meaning == WITHOUT and _EXIT.search(body):
-        outer.guarded = True  # `if (!hasLibrary) { return; }`: the rest of the block has it
+def _split_top(text: str, operator: str) -> list[str]:
+    parts, depth, start = [], 0, 0
+    for index, char in enumerate(text):
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        if depth == 0 and text.startswith(operator, index):
+            parts.append(text[start:index])
+            start = index + len(operator)
+    return [*parts, text[start:]]
 
 
-def _exposed_use(text: str, block: _Block, usage: re.Pattern, flag: re.Pattern) -> bool:
-    return (not block.guarded and not text.lstrip().startswith("import")
-            and any(not _asked_first(text[:use.start()], flag) for use in usage.finditer(text)))
+def _levels(before: str) -> Iterator[str]:
+    """What stands left of a place, one piece for each parenthesis still open around it, the innermost first."""
+    depth, end = 0, len(before)
+    for index in range(len(before) - 1, -1, -1):
+        depth += {")": 1, "(": -1}.get(before[index], 0)
+        if depth < 0:
+            yield before[index + 1:end]
+            depth, end = 0, index
+    yield before[:end]
 
 
-def _asked_first(before: str, flag: re.Pattern) -> bool:
-    """The same expression asks for the library and only then goes on to the call: `has && Lib.x()`, `!has || Lib.x()`, `has ? Lib.x()`
-    (P9 Colony Group)."""
-    for found in flag.finditer(before):
-        operator = re.search(r"&&|\|\||\?", before[found.end():])
-        term = re.split(r"&&|\|\||[=?:;{}]", before[:found.start()])[-1]
-        if operator and (operator.group() == "||") == (re.search(r"!(?!=)", term) is not None):
-            return True
-    return False
+def _method_name(header: str, outer: _Block) -> str | None:
+    """The method, constructor or `None` a block in a type's body is."""
+    if outer.outer is None or not _TYPE.search(outer.header) or _TYPE.search(header):
+        return None
+    method = _METHOD.search(header)
+    return method.group(1) if method and "=" not in header[:method.start()].rpartition(")")[2] else None
 
 
-def _statement_exposed(statement: str, block: _Block, usage: re.Pattern, flag: re.Pattern) -> bool:
-    condition = _leading_if(statement)
-    meaning = _meaning(condition[0], flag) if condition else NEITHER
-    otherwise = re.match(r"\s*else\b", statement) is not None and block.last_if == WITHOUT
-    # What follows the condition runs only when it holds; the condition itself runs first.
-    asked, rest = (statement[:len(statement) - len(condition[1])], condition[1]) if condition else ("", statement)
-    exposed = not otherwise and (_exposed_use(asked, block, usage, flag) or meaning != WITH and _exposed_use(rest, block, usage, flag))
-    block.last_if = meaning
-    if condition and meaning == WITHOUT and _EXIT.search(condition[1] + ";"):
-        block.guarded = True
-    return exposed
+def library_calls_outside_guard(text: str, library: str, dependency_id: str, markers: tuple[str, ...]) -> str:
+    """Whether the mod plugin in `text` (no comments) uses a class it imports from the library (`ShaderLib.init()`, `new StandardLight(...)`)
+    also without it. Neutrino's NCModPlugin probed ShaderLib in a static block yet called ShaderLib.init() unguarded in
+    onApplicationLoad, which stopped the game at startup without GraphicsLib (SMOKE-neu-20261011). A call in a helper method counts
+    where the helper is called (Better Colonies asks first and then calls its helper, 2026-12-31)."""
+    source = _Source(text, library, dependency_id, markers)
+    if not source.types:
+        return GUARDED
+    names = "|".join(re.escape(name) for name in source.types)
+    waiting = [(use, True) for use in source.exposed(re.compile(rf"(?<![\w.])(?:{names})\s*\.|\bnew\s+(?:{names})\b"))]
+    answer = GUARDED
+    followed: set[tuple[str, bool]] = set()
+    while waiting:
+        use, sure = waiting.pop()
+        method, started_by_game, plain = _place(source.code, use)
+        if started_by_game:
+            if sure and plain:
+                return CERTAIN
+            answer = UNCLEAR
+        elif method is None:
+            answer = UNCLEAR
+        elif (method, sure and plain) not in followed:
+            followed.add((method, sure and plain))
+            owners = "|".join({"this", *re.findall(r"\bclass\s+(\w+)", source.code)})
+            call = re.compile(rf"(?<![\w.])(?:(?:{owners})\.)?{re.escape(method)}\s*\(")
+            waiting += [(one, sure and plain) for one in source.exposed(call)]
+            if not any(not _declares(source.code, match.end() - 1) for match in call.finditer(source.code)):
+                answer = UNCLEAR  # called from another file
+    return answer
+
+
+def _declares(code: str, parenthesis: int) -> bool:
+    return re.match(r"\s*(?:throws\b[^{;]*)?\{", code[_closing(code, parenthesis, "()") + 1:]) is not None
+
+
+def _place(code: str, use: _Use) -> tuple[str | None, bool, bool]:
+    """(the method around a use, whether the game itself runs that code, whether nothing stands between its start and the use)."""
+    chain = use.block.chain()
+    plugin = _PLUGIN.search(chain[0].header) is not None
+    at = 1
+    while at < len(chain) and re.search(r"\b(?:class|enum|record)\s+\w", chain[at].header):
+        at += 1
+    inside = chain[at:]
+    method = _method_name(inside[0].header, chain[at - 1]) if inside else None
+    by_game = plugin and at == 1 and (method is None or method in _CALLED_BY_THE_GAME)
+    start = inside[0].start if inside else use.statement
+    plain = (all(_RUNS_ONCE.fullmatch(block.header) and not _CHOICE.search(block.header) for block in inside[1 if method else 0:])
+             and not _CHOICE.search(code[use.statement:use.at]) and not _MAY_LEAVE.search(code[start:use.statement]))
+    return method, by_game, plain

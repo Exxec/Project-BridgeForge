@@ -42,6 +42,11 @@ def _lacking(one: SourceType, name: str, method: re.Pattern, base: str | None, t
     return _left_without(one, name, method, base, types) if one.abstract else [one.name]
 
 
+def _has_itself(one: SourceType) -> str:
+    """Where a type may have the method: its own members, and for an enum the bodies of its constants."""
+    return one.text[one.body:_closing_brace(one.text, one.body - 1)] if one.kind == "enum" else own_members(one)
+
+
 _ANONYMOUS = re.compile(r"\bnew\s+[\w.]+\s*\(\s*\)\s*\{")
 
 
@@ -66,7 +71,7 @@ def _scan_interface_contracts(root: Path, text: str, relative: str, result: Scan
         if not named and not anonymous:
             continue
         # Each class by its own body: one with the method says nothing of another in the same file (106.3, 2026-12-31).
-        implementers = [one for one in declared if interface in one.interfaces and not method.search(own_members(one))]
+        implementers = [one for one in declared if interface in one.interfaces and not method.search(_has_itself(one))]
         if method.search(blank) and not implementers and not anonymous:
             continue
         # A class extending RC8's base class inherits the method (javap 2026-10-05: BaseHullMod has

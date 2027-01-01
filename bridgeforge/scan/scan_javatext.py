@@ -275,6 +275,7 @@ def _call_argument_count(text: str, index: int) -> int:
 
 _MOD_GUARD_VARIABLE = re.compile(r"\bboolean\s+(\w+)\s*=([^;]*\bisModEnabled\s*\([^;]*);")
 _ENABLED_ID = re.compile(r'\bisModEnabled\s*\(\s*"([^"]*)"')
+_ASSIGNMENT = re.compile(r"(?<![\w.])(?:(boolean)\s+|this\.)?(\w+)\s*=(?!=)([^;{}]*)")
 _IF_BLOCK = re.compile(r"\bif\s*\(([^{};]*)\)\s*\{")
 _ENABLED_CALL = re.compile(r"[\w.()\s]*\bisModEnabled\s*\((?:[^()]|\([^()]*\))*\)")
 _BOOLEAN_COMPARISON = re.compile(r"(.*?)([!=])=\s*(true|false)", re.S)
@@ -336,8 +337,17 @@ def _guard_variables(text: str) -> dict[str, set[bool]]:
     for name, value in _MOD_GUARD_VARIABLE.findall(text):
         needs = {wanted for wanted in (True, False) if _needs_other_mod(value, wanted, {})}
         found[name] = found[name] & needs if name in found else needs
-    # One that is set again later no longer says what its declaration said.
-    return {name: needs for name, needs in found.items() if not re.search(rf"(?<![\w.])(?<!boolean ){re.escape(name)}\s*=(?!=)", text)}
+    return found
+
+
+def _still_as_declared(variables: dict[str, set[bool]], before: str) -> dict[str, set[bool]]:
+    """`variables` without what an assignment in `before` undid: `swp = true;` after the declaration. `swp = false;` only narrows it."""
+    kept = {name: set(needs) for name, needs in variables.items()}
+    for match in _ASSIGNMENT.finditer(before):
+        name, value = match.group(2), match.group(3).strip()
+        if name in kept and not match.group(1):
+            kept[name] -= {wanted for wanted in (True, False) if value != ("false" if wanted else "true")}
+    return kept
 
 
 def _without_checks_for(code: str, text: str, enabled: Collection[str]) -> str:
@@ -361,7 +371,7 @@ def _blank_mod_guarded_blocks(text: str, enabled: Collection[str] = ()) -> str:
     variables = _guard_variables(code)
     blanked = list(text)
     for match in _IF_BLOCK.finditer(code):
-        if not _needs_other_mod(match.group(1), True, variables):
+        if not _needs_other_mod(match.group(1), True, _still_as_declared(variables, code[:match.start()])):
             continue
         end = match.end() - 1 + len(_brace_body(code, match.end() - 1)) - 1
         for index in range(match.end(), end):

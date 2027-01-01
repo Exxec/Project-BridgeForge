@@ -16,7 +16,7 @@ from ..mod_files import read_mod_info
 from ..models import ScanResult
 from .scan_classfile import _dependency_jar_class_names
 from .scan_common import LIBRARY_DEPENDENCY_IDS, _relative
-from .scan_content import _source_class_index
+from .scan_content import _in_its_own_file, _source_class_index
 from .scan_jarchecks import _vanilla_api_jar_class_info, _vanilla_loose_script_fqns
 from .scan_json import _load_lenient_json_file
 from .scan_references import _RULE_COMMAND_PATTERN, _dependency_roots, _rule_command_packages
@@ -95,9 +95,9 @@ def _class_resolver(root: Path, result: ScanResult, vanilla_core: Path, provider
     packages = sorted(_rule_command_packages(root, vanilla_core, provider_roots))
     # The mod's loose scripts count by their path (`<mod>/<package path>/<Command>.java`) or by their `package` line, as
     # `_loose_script_fqns` reads vanilla's; how the game's script loader finds one was not proven live (unverified), so
-    # either is accepted rather than risk a false Fatal finding. A dependency's loose scripts count by path.
+    # either is accepted, in a file of its name, rather than risk a false Fatal finding. A dependency's loose scripts count by path.
     script_roots = [root, *_dependency_roots(root, provider_roots)]
-    loaded = (set(result.compiled_class_names) | set(_source_class_index(root)) | set(_vanilla_api_jar_class_info(vanilla_core))
+    loaded = (set(result.compiled_class_names) | {name for name, file in _source_class_index(root).items() if _in_its_own_file(name, file)} | set(_vanilla_api_jar_class_info(vanilla_core))
               | set(_vanilla_loose_script_fqns(vanilla_core)) | set(_dependency_jar_class_names(root, provider_roots)))
     # A core whose settings.json cannot be read (a test fixture, a damaged install) hides vanilla's own list, which adds
     # its rulecmd sub-packages (salvage, newgame, missions, ...): fall back to any vanilla class in a `.rulecmd.` package.

@@ -321,8 +321,9 @@ def _scan_content_graph(root: Path, result: ScanResult) -> None:
 
 
 def _in_its_own_file(name: str, file: str) -> bool:
-    """The source file carries the name of the class, or of the class around it: the only file the game looks in for it."""
-    return name.rpartition(".")[2].split("$", 1)[0] == PurePosixPath(file).stem
+    """The source file carries the name of the class, or of the class around it: the only file the game looks in for it.
+    Windows opens `foo.java` for Foo."""
+    return name.rpartition(".")[2].split("$", 1)[0].casefold() == PurePosixPath(file).stem.casefold()
 
 
 @once_per_scan
