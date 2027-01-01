@@ -1,7 +1,7 @@
 # BridgeForge: notes for Claude sessions
 
 BridgeForge is an offline, evidence-first toolkit for reviving legacy Starsector mods on
-0.98.5a-RC9 (Java 17; see "Target" below). Charter: `docs/PROJECT_CHARTER.md`. Command guide:
+0.98.5a-RC10 (Java 17; see "Target" below). Charter: `docs/PROJECT_CHARTER.md`. Command guide:
 `docs/BRIDGEFORGE_REVIVAL_GUIDE.md`. Active plan: [ROADMAP-3.md](ROADMAP-3.md); earlier decisions/history:
 [page 1](docs/archive/ROADMAP.md) and [page 2](docs/archive/ROADMAP-2.md). Release history: `CHANGELOG.md`. Direction for fixers, checks and automation: item 73,
 `docs/AUTOMATION_PLAN.md`, including the owner's 2026-10-14 decisions on what may run without a person. Local sessions also
@@ -14,14 +14,16 @@ Before proposing substantial implementation, read `docs/VISION.md`, `docs/STRATE
 capabilities, required architecture, completion validation, then optional improvements/debt. Separate working,
 incomplete, blocked and next work. Necessary small fixes may be bundled; they must not replace milestone progress.
 Strategic direction changes require explicit owner approval and a recorded proposal with supporting evidence.
-The S1-S4 documents are proposed strategy; this policy does not itself approve implementation or publication.
+S1 is complete and owner-accepted (2026-10-25, `docs/S1_COMPLETION_REVIEW.md`); S2-S4 keep the status
+`docs/STRATEGIC_ROADMAP.md` gives them. This policy does not itself approve implementation or publication.
 
 DOC-001 (source-audited 2026-10-18, fixed the same day): `archive --refresh` and group `--archive --refresh` move the prior
 archive to `Done/_replaced-<date>/` and restore it if the new write fails; never delete an archive. Implementation status of
 items 73/75 was in `docs/archive/ROADMAP_STATUS-2026-11-26.md`; status now lives in ROADMAP-3's `Status:` lines and `docs/ROADMAP_BOARD.md` (item 101); the runs still needed on this machine are in `docs/LOCAL_HANDOFF.md` section 0b.
 ## Target (owner 2026-12-17)
 
-Revivals now target **0.98.5a-RC10**, the second hotfix of 0.98.5a (owner 2026-12-17: "yes" to the bump; ROADMAP-3 item 100).
+Revivals now target **0.98.5a-RC10**, the second hotfix of 0.98.5a (owner 2026-12-17: "yes" to the bump; ROADMAP-3 item 100); its
+registry entry is QUALIFIED since 2027-01-01.
 Trust the build the core reports (`bridgeforge target show` prints `target_core_reports`), not a folder name or memory.
 - **White_Legion:** RC9 was installed over RC7 in `C:\Program Files (x86)\Fractal Softworks\Starsector985a` (Java 17; its
   `jre\bin` has `javac`). Check what that core reports before using it as RC10.
@@ -34,7 +36,7 @@ Trust the build the core reports (`bridgeforge target show` prints `target_core_
 Pass `--vanilla-core @target` (any core argument resolves the token from `bridgeforge-state/target.json`; `bridgeforge
 target show`). RC9 is the previous target and the reference for archives validated from 2026-11-25 to 2026-12-17; RC7 is
 the reference for archives validated from 2026-11-15 to 2026-11-25; RC8
-(`C:\Program Files (x86)\Fractal Softworks\Starsector`, registry status QUALIFIED) is the reference for archives validated
+(`C:\Program Files (x86)\Fractal Softworks\Starsector`) is the reference for archives validated
 before 2026-11-15. When a new game version appears: `bridgeforge
 target-bump NEW_CORE` (api-diff, target-impact, catalogue and registry entry in `bridgeforge-state/targets/<build>/`, then
 the new build becomes the target), the gated fixers the catalogue lists (`rc8-signature-changed`,
@@ -80,7 +82,7 @@ progress rather than waiting blind.
 - `rebuild-from-reference` merges only `.ship`/`.wpn`/`.variant`/`.skin`/`.system` JSON, not `.java`
   or CSV. It reports a CONFLICT only where the mod and RC8 both changed a value; a value only RC8
   changed takes RC8's.
-- Reference installs sit beside RC8 in `C:\Program Files (x86)\Fractal Softworks\`: `Starsector62`,
+- Reference installs (White_Legion only; Test1 has RC8 alone there, checked 2027-01-01) sit beside RC8 in `C:\Program Files (x86)\Fractal Softworks\`: `Starsector62`,
   `Starsector7.2`, `Starsector8.1`, `Starsector9a` (0.9a, 2018-11), `Starsector9.0` (0.91a,
   2019-05), `Starsector9.5.1a`. `SectorAPI.addMessage`/`createFleet(String, String)` were removed
   between 0.8.1a and 0.9, so API-drift checks for them need the 0.8.1a reference.
@@ -130,15 +132,21 @@ in a cloud session. Build and test what you can, then add an entry to `docs/LOCA
 - `bridgeforge-rule-experiment`: whether a fixer is needed, by javap or one rig-only scratch-mod boot (item 99).
 - `bridgeforge-parallel-items`: several roadmap items at once in worktrees, each independently reviewed before its PR.
 - `bridgeforge-new-check`: a scanner check from its crash to its merge, with a one-minute sweep over every original and live-tested copy.
+- `suite-start` and `suite-finish`: begin or resume a session from the last handoff, and close one with a handoff that can be checked;
+- `suite-tools`: which sister project's check answers a question, and what its answer does not prove;
+- `variant-benchmark`: make, rank and play ship variants against the fixed benchmark fleets;
+- `release-manager`: prepare a release for the owner's yes (tagging and publishing need that yes for the very version);
+- `skill-maintainer`: write or repair a skill so that what it tells a session to type still works.
 
 The machine-specific skills live in each machine's `~/.claude/skills`, not in this public repository: `test1-run` (running
-on the second PC) and `memory-mirror`.
+on the second PC), `memory-mirror`, `live-run`, `bridgeforge-live-triage`, `gene-boot-run`, `prepatcher-table` and
+`gradle-mutation-check`.
 
 ## Layout
 
 - `bridgeforge/` the package. `cli.py` builds/dispatches through `cli_commands.COMMAND_MODULES`; each owner module
   defines `add_parser(subcommands)` and `run_cli(args)`. Domain implementations live in `research/`, `atlas/`, `corpus/`,
-  `escalation/`, `probe/`, `rig/`, `live/`, `bytecode/`, `scan/` and `save/`; B2 rewrites live in `fixers/` with its public API
+  `escalation/`, `probe/`, `rig/`, `live/`, `bytecode/`, `scan/`, `save/` and `genome/`; B2 rewrites live in `fixers/` with its public API
   exported by `fixers/__init__.py`. Full placement and shim rules: [ARCHITECTURE.md](ARCHITECTURE.md).
   Scanner orchestration is `scan/scanner.py`; checks and shared parsing live beside it. Internal imports use those
   implementations, not the 11 root Salvor compatibility facades. `tests/refactor_module_moves.json` and
@@ -149,7 +157,7 @@ on the second PC) and `memory-mirror`.
   from `__file__` (`tests/test_paths.py`). The suite never sees the variable. `hygiene` reports a plain (non-editable) or
   out-of-date installed copy of bridgeforge in the interpreter.
 - `case_workspace.py` is the S1 read-only adapter for both workspace dialects; it grants no mutation or qualification rights.
-  Its implementation/status and next slice are in `docs/S1_PROGRESS.md`.
+  S1 is complete; its record is `docs/S1_PROGRESS.md`.
 - `tests/` unittest suite; `tests/support.py` has `resolved_temp_dir()`, `link_dir()` and `write_text()` (import it as `_write`; 96.5 C9). `tests/run_partitioned.py` runs CI's
   shards (`--shard K/N`, by `tests/module_timings.json`) and the pre-push hook's fast partition (`tests/slow_tests.json`).
 - `probe-mod/` the in-game probe (Java, public API only); built by `build-probe-mod`.
@@ -189,15 +197,15 @@ on the second PC) and `memory-mirror`.
   the log means another mission started, not that the probe's combat hung. `probe-group live` pins the resolution and
   `canSkipTutorial` and restores the owner's values (93.28). `rig-doctor`'s `launcher_prefs` check asks only whether a
   licence key is stored: the key is never read, printed or copied (owner rule 2026-11-17).
-- Run ruff as `uvx ruff@0.17.5 check .`: the project `.venv` has none and no `AppData\Local\Python` install exists on this machine
-  (checked 2026-11-15). `[tool.ruff] required-version` in `pyproject.toml` pins it: ruff refuses to run at another version, the
-  hooks and `checks.sh` run `uvx ruff@<pin>`, and CI's ruff-action names the same version (96.5 C8; change them together). It runs pyflakes plus flake8-bugbear (`B`, four noisy rules ignored in `pyproject.toml`).
+- Run ruff as `uvx ruff@0.17.5 check .` (Test1's project `.venv` has the same version, checked 2027-01-01). `[tool.ruff] required-version` in `pyproject.toml` pins it: ruff refuses to run at another version, the
+  hooks and `checks.sh` run `uvx ruff@<pin>`, and CI's ruff-action names the same version (96.5 C8; change them together). It runs pyflakes, flake8-bugbear (`B`),
+  flake8-bandit (`S`) and blind-except (`BLE`); `pyproject.toml` names the rules that are off and why.
 - Workspace arguments take a path (`"In operation/<name>"`); `audit-explain` refuses one without `working/`.
 
 ## Checks before committing
 
 ```bash
-uvx ruff@0.17.5 check .                   # pyflakes + bugbear + syntax; one-line statements are house style
+uvx ruff@0.17.5 check .                   # pyflakes + bugbear + bandit + syntax; one-line statements are house style
 python -m bridgeforge.test_guard --jobs   # full suite in parts at once (9 minutes in 20 parts on Test1); also fails if the checkout changed
 python tools/type-check.py                # pinned mypy; no file may gain type errors
 python -m bridgeforge docs-index          # after adding a check or CLI option; commit docs/*.md
