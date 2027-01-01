@@ -102,7 +102,7 @@ def _skip_attributes(data: bytes, pos: int, count: int) -> int:
 class _ClassFileInfo:
     """Parsed facts about one .class file, resolved from its constant pool."""
 
-    __slots__ = ("this_class", "referenced_classes", "methods", "super_class", "interfaces", "fields", "string_constants", "utf8_values", "transient_fields", "synthetic_methods")
+    __slots__ = ("this_class", "referenced_classes", "methods", "super_class", "interfaces", "fields", "string_constants", "utf8_values", "transient_fields", "synthetic_methods", "boolean_members")
 
     def __init__(
         self,
@@ -125,13 +125,15 @@ class _ClassFileInfo:
         self.transient_fields: frozenset[str] = frozenset()
         # (name, descriptor) of each method the compiler wrote, which no source holds (bridges; 104.29)
         self.synthetic_methods: frozenset[tuple[str, str]] = frozenset()
+        # names of the boolean fields and methods it reads or calls, its own and others'
+        self.boolean_members: frozenset[str] = frozenset()
         # Java string literals (CONSTANT_String), and every Utf8 entry (member names referenced, etc.)
         self.string_constants = string_constants or set()
         self.utf8_values = utf8_values
 
 
 def _parse_class_file(data: bytes) -> _ClassFileInfo | None:
-    return parsed_facts("class-file/v2", data, lambda: _parse_class_file_uncached(data))
+    return parsed_facts("class-file/v3", data, lambda: _parse_class_file_uncached(data))
 
 
 def _parse_class_file_uncached(data: bytes) -> _ClassFileInfo | None:
@@ -152,6 +154,7 @@ def _parse_class_file_uncached(data: bytes) -> _ClassFileInfo | None:
         utf8: dict[int, str] = {}
         class_name_index: dict[int, int] = {}
         string_indexes: list[int] = []
+        members: list[tuple[int, int]] = []
         index = 1
         while index < constant_pool_count:
             tag = data[pos]
@@ -164,7 +167,11 @@ def _parse_class_file_uncached(data: bytes) -> _ClassFileInfo | None:
             elif tag == 7:  # Class
                 name_index, pos = _class_pool_u2(data, pos)
                 class_name_index[index] = name_index
-            elif tag in (9, 10, 11, 12, 17, 18):  # Fieldref/Methodref/IfaceMethodref/NameAndType/Dynamic/InvokeDynamic
+            elif tag == 12:  # NameAndType
+                member_name, pos = _class_pool_u2(data, pos)
+                member_type, pos = _class_pool_u2(data, pos)
+                members.append((member_name, member_type))
+            elif tag in (9, 10, 11, 17, 18):  # Fieldref/Methodref/IfaceMethodref/Dynamic/InvokeDynamic
                 pos += 4
             elif tag == 8:  # String
                 string_index, pos = _class_pool_u2(data, pos)
@@ -222,6 +229,7 @@ def _parse_class_file_uncached(data: bytes) -> _ClassFileInfo | None:
         parsed = _ClassFileInfo(this_class, referenced_classes, methods, super_class, interfaces, fields, string_constants, frozenset(utf8.values()))
         parsed.transient_fields = frozenset(transient)
         parsed.synthetic_methods = frozenset(synthetic)
+        parsed.boolean_members = frozenset(utf8[name] for name, kind in members if name in utf8 and utf8.get(kind, "").rpartition(")")[2] == "Z")
         return parsed
     except (IndexError, KeyError, UnicodeDecodeError):
         return None

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .scan_classfile import _iter_jar_class_files, _parse_class_file
 from .scan_javatext import _blank_java_comments
-from .scan_library_guards import CERTAIN, UNCLEAR, library_calls_outside_guard, library_names
+from .scan_library_guards import CERTAIN, GUARDED, UNCLEAR, calls_outside_guard, library_calls_outside_guard, library_names
 from .scan_supertypes import source_types, types_in
 
 
@@ -30,11 +30,14 @@ _CATCHES = re.compile(r"catch\s*\(\s*(?:final\s+)?(?:\w+\s*\|\s*)*(?:NoClassDefF
 
 
 def _shows_a_guard(text: str, library: str, dependency_id: str) -> bool:
-    """The source, its comments blanked, asks for this library somewhere: see `_unguarded_library_users` for the ways."""
+    """The source, its comments blanked, asks for this library somewhere or catches that it is missing: see `_unguarded_library_users`."""
+    return _asks_for(text, library, dependency_id) or _CATCHES.search(text) is not None
+
+
+def _asks_for(text: str, library: str, dependency_id: str) -> bool:
     markers = LIBRARY_PROBE_MARKERS.get(library, ())
     return bool(re.search(r'\bisModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', text, re.IGNORECASE)
                 or any(any(m.lower() in name.lower() for m in markers) for name in _PRESENCE_PROBE.findall(text))
-                or _CATCHES.search(text)
                 or re.search(rf"\bif\s*\([^;{{}}]*(?:{library_names(library, dependency_id)})", text, re.IGNORECASE))
 
 
@@ -87,6 +90,7 @@ class _JarClass:
     guarded: bool = False
     names: set[str] = field(default_factory=set)  # the top-level classes it refers to
     parents: set[str] = field(default_factory=set)  # its superclass and interfaces
+    past_its_guard: set[str] = field(default_factory=set)  # those of `names` it also uses where its check does not stand (sources only)
 
 
 def _jar_classes_by_use(root: Path, library: str, dependency_id: str, prefixes: tuple[str, ...]) -> dict[str, _JarClass]:
@@ -103,7 +107,7 @@ def _jar_classes_by_use(root: Path, library: str, dependency_id: str, prefixes: 
         entry.uses_library |= any(ref.startswith(prefixes) for ref in info.referenced_classes)
         entry.guarded |= ("isModEnabled" in info.utf8_values and dependency_id.lower() in strings
                           or bool({"loadClass", "forName"} & info.utf8_values) and any("." in s and m in s for s in strings for m in markers)
-                          or bool({"Z", "()Z"} & info.utf8_values) and any(flag.fullmatch(name) for name in info.utf8_values - info.string_constants)
+                          or any(flag.fullmatch(name) for name in info.boolean_members)
                           or bool(_MISSING_CLASS_CATCHES & info.referenced_classes))
         entry.names |= {ref.split("$", 1)[0] for ref in info.referenced_classes}
         if "$" not in info.this_class:
@@ -154,16 +158,28 @@ def jar_users_without_source(root: Path, library: str, dependency_id: str, prefi
 
 def _reached_without_a_guard(classes: dict[str, _JarClass], by_game: set[str], prefixes: tuple[str, ...]) -> set[str]:
     """Reached with no guard on the way: a class the game is told of or that nothing refers to, then what it refers to. A plugin whose
-    own helper refers back to it (a static field) is named by a class and still started by the game."""
+    own helper refers back to it (a static field) is named by a class and still started by the game. What no start leads to at all (two
+    classes that only name each other) counts too: how it runs is not known."""
     named = {ref for name, entry in classes.items() for ref in entry.names - {name}}
     exposed: set[str] = set()
-    stack = [name for name in classes if name in by_game or name not in named and not _is_library_type(name, classes, prefixes)]
+    of_library = {name for name in classes if name not in by_game and name not in named and _is_library_type(name, classes, prefixes)}
+    starts = [name for name in classes if name in by_game or name not in named and name not in of_library]
+    accounted: set[str] = set()
+    stack = [*starts, *of_library]
     while stack:
         name = stack.pop()
-        if name in exposed or classes[name].guarded:
+        if name not in accounted:
+            accounted.add(name)
+            stack += [ref for ref in classes[name].names if ref in classes]
+    stack, seen = [*starts, *(classes.keys() - accounted)], set[str]()
+    while stack:
+        name = stack.pop()
+        if name in seen:
             continue
-        exposed.add(name)
-        stack += [ref for ref in classes[name].names if ref in classes]
+        seen.add(name)
+        if not classes[name].guarded:
+            exposed.add(name)
+        stack += [ref for ref in (classes[name].past_its_guard if classes[name].guarded else classes[name].names) if ref in classes]
     return exposed
 
 
@@ -183,21 +199,42 @@ def sources_reached_unchecked(root: Path, source_hits: list[str], library: str, 
                 texts[source.relative_to(root).as_posix()] = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
             except OSError:
                 continue  # `unreadable-source` reports it
-    files: dict[str, str] = {}  # the full name of a file's class, as the JVM writes it -> the file
-    for relative, text in texts.items():
-        package = re.search(r"^\s*package\s+([\w.]+)\s*;", text, re.MULTILINE)
-        files[f"{package.group(1).replace('.', '/')}/{Path(relative).stem}" if package else Path(relative).stem] = relative
+    files = _class_of_each_file(texts)
     by_simple_name: dict[str, set[str]] = {}
     for name in files:
-        by_simple_name.setdefault(name.rpartition("/")[2], set()).add(name)
+        by_simple_name.setdefault(_plain(name).rpartition("/")[2], set()).add(name)
+    markers = LIBRARY_PROBE_MARKERS.get(library, ())
     classes: dict[str, _JarClass] = {}
     for name, relative in files.items():
         text = texts[relative]
         imported = {simple: f"{package}.{simple}".replace(".", "/") for package, simple in _IMPORT.findall(text)}
-        supers = {parent for one in types_in(text)[:1] for parent in one.supertypes}
-        classes[name] = _JarClass(relative in source_hits, _shows_a_guard(text, library, dependency_id),
-                                  {other for word in set(re.findall(r"\w+", text)) & by_simple_name.keys() for other in by_simple_name[word]},
-                                  {imported.get(parent, parent) for parent in supers})
-    by_game = _started_by_the_game(root, classes) | {name for name, relative in files.items() if _MOD_PLUGIN_CLASS.search(texts[relative])}
+        words = set(re.findall(r"\w+", _IMPORT.sub("", _blank_java_comments(text, strings=True))))  # an import or a string runs nothing
+        # A catch is a guard only around the calls themselves: `try { foo(); } catch (Throwable t) { }` says nothing of the next line.
+        guarded = _asks_for(text, library, dependency_id) or (
+            _CATCHES.search(text) is not None and library_calls_outside_guard(text, library, dependency_id, markers) == GUARDED)
+        classes[name] = _JarClass(relative in source_hits, guarded, {other for word in words & by_simple_name.keys() for other in by_simple_name[word]} - {name},
+                                  {imported.get(parent, parent) for one in types_in(text)[:1] for parent in one.supertypes})
+    for name, entry in classes.items():
+        users = {_plain(other).rpartition("/")[2] for other in entry.names if not classes[other].guarded} if entry.guarded else set()
+        if users:
+            past = calls_outside_guard(texts[files[name]], library, dependency_id, markers, sorted(users))
+            entry.past_its_guard = {other for other in entry.names if _plain(other).rpartition("/")[2] in past}
+    told = _started_by_the_game(root, {_plain(name): entry for name, entry in classes.items()})
+    by_game = {name for name, relative in files.items() if _plain(name) in told or _MOD_PLUGIN_CLASS.search(texts[relative])}
     exposed = _reached_without_a_guard(classes, by_game, prefixes)
-    return sorted(files[name] for name in exposed if classes[name].uses_library and name.replace("/", ".") not in optional)
+    return sorted(files[name] for name in exposed if classes[name].uses_library and _plain(name).replace("/", ".") not in optional)
+
+
+def _class_of_each_file(texts: dict[str, str]) -> dict[str, str]:
+    """{the full name of a file's class, as the JVM writes it: the file}. A second file of the same class gets `~` and its path: a loose
+    script and the source of a jar are both there, and either may be the one that uses the library."""
+    files: dict[str, str] = {}
+    for relative, text in texts.items():
+        package = re.search(r"^\s*package\s+([\w.]+)\s*;", text, re.MULTILINE)
+        name = f"{package.group(1).replace('.', '/')}/{Path(relative).stem}" if package else Path(relative).stem
+        files[name if name not in files else f"{name}~{relative}"] = relative
+    return files
+
+
+def _plain(name: str) -> str:
+    return name.partition("~")[0]

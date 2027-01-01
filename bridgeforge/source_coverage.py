@@ -12,7 +12,7 @@ from __future__ import annotations
 
 
 def _source_classes(findings: list[dict]) -> set[tuple[str, str]]:
-    return {(f["id"], f["file"].replace("\\", "/")[:-5]) for f in findings
+    return {(f.get("id", "?"), f["file"].replace("\\", "/")[:-5]) for f in findings
             if (f.get("file") or "").endswith(".java") and "!" not in f["file"]}
 
 
@@ -21,7 +21,7 @@ def _covered(finding: dict, sources: set[tuple[str, str]]) -> bool:
     if not member.endswith(".class") or not jar.endswith(".jar"):
         return False
     stem = member[:-6].split("$", 1)[0]
-    return any(fid == finding["id"] and (src == stem or src.endswith("/" + stem)) for fid, src in sources)
+    return any(fid == finding.get("id", "?") and (src == stem or src.endswith("/" + stem)) for fid, src in sources)
 
 
 def drop_covered_jar_findings(findings: list[dict], sources: list[dict] | None = None) -> list[dict]:

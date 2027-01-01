@@ -124,7 +124,7 @@ class StandingAcceptanceTableTests(unittest.TestCase):
                 _json(working / "mod_info.json", {"id": "lib", "name": "Lib", "version": "1", "gameVersion": "0.98a-RC8"})
                 _write(working / "src/demo/A.java", plugin.replace("%s", "A").format(""))
                 if body is not None:
-                    _write(working / "src/demo/B.java", plugin.replace("%s", "B").format("new A().a(); " + check))  # the only way to A
+                    _write(working / "src/demo/B.java", plugin.replace("%s", "B").format(check + " { new A().a(); } " + check))  # the only way to A
                 result = revive(working.parent, apply=False)
             self.assertEqual(len([p for p in result["packets"] if p["finding"] == LIBRARY]), asked)
             self.assertEqual([r["roadmap"] for r in result["standing_acceptances"] if r["finding"] == LIBRARY], [] if asked else ["104.72"])

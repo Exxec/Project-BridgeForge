@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -58,10 +59,11 @@ def _differences(original: Path, working: Path) -> tuple[str, list[str]]:
         if old == new:
             continue
         try:
-            left, right = (raw.decode("utf-8").splitlines(keepends=True) for raw in (old, new))
+            left, right = (re.findall(r"[^\n]*\n|[^\n]+", raw.decode("utf-8")) for raw in (old, new))  # `splitlines` also cuts at a form feed
         except UnicodeDecodeError:
             others.append(f"changed, not UTF-8 text: {name}")
             continue
-        lines = difflib.unified_diff(left, right, f"a/{name}", f"b/{name}")
+        tab = "\t" if " " in name else ""  # without it `patch` ends the name at the space
+        lines = difflib.unified_diff(left, right, f"a/{name}{tab}", f"b/{name}{tab}")
         chunks += [line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines]
     return "".join(chunks), others

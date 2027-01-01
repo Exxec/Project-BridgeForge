@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import re
 
+from bridgeforge.scan.scan_javatext import _blank_java_comments
+
 _TYPES = r"(?:float|int|boolean|double|long|short|byte|char|String|Vector2f|Color)"
 _FIELD = re.compile(r"^(?P<indent>[ \t]*)(?:private\s+|protected\s+|public\s+)?(?P<type>" + _TYPES +
                     r")\s+(?P<name>\w+)\s*(?:=\s*(?P<init>[^;,]+?))?\s*;[ \t]*(?:\r?\n)", re.M)
@@ -59,11 +61,25 @@ def _methods(blank: str) -> list[tuple[int, int, int, str, str]]:
 
 
 def _inner_bodies(blank: str) -> list[tuple[int, int]]:
-    """Where code stands that runs later than the method around it: a method or class body inside a method, and a lambda."""
-    methods = _methods(blank)
+    """Where code stands that may run later than the method around it: the methods of a class made there, and a lambda's own body."""
+    methods, code = _methods(blank), _blank_java_comments(blank, strings=True)  # an arrow in a string is none
     return [(match.end() - 1, _close_brace(blank, match.end() - 1)) for match in _METHOD.finditer(blank)
             if match.group(1) not in _CONTROL and any(start < match.start() < end for start, end, *_ in methods)] \
-        + [(match.start(), end) for match in re.finditer("->", blank) for start, end, *_ in methods if start < match.start() < end]
+        + [(match.start(), _lambda_end(code, match.end())) for match in re.finditer("->", code)
+           if not re.search(r"\b(?:case\b[^;{}]*|default\s*)$", code[:match.start()])]
+
+
+def _lambda_end(code: str, start: int) -> int:
+    """Where the lambda whose arrow ends at `start` ends: at its closing brace, or before the `,`, `;` or `)` after its expression."""
+    body = re.compile(r"\s*").match(code, start)
+    if body is not None and code.startswith("{", body.end()):
+        return _close_brace(code, body.end())
+    depth = 0
+    for index in range(start, len(code)):
+        depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(code[index], 0)
+        if depth < 0 or depth == 0 and code[index] in ",;":
+            return index
+    return len(code)
 
 
 def used_only_in(blank: str, field: str, method: str) -> bool:
@@ -83,7 +99,6 @@ def used_only_in(blank: str, field: str, method: str) -> bool:
 
 def port_hullmod_state(text: str, fields: list[str], class_name: str) -> str:
     """Return `text` with `fields` moved into a per-ship State; raise HullModStateError when not mechanical."""
-    from bridgeforge.scan.scanner import _blank_java_comments
 
     blank = _blank_java_comments(text, strings=True)
     declarations = {}

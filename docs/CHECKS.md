@@ -297,8 +297,10 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_alternative_needs_straight_quotes` | `(alternative: str) -> bool` | A rules.csv text alternative whose curly double quotes RC8 cannot read: an opening quote with no closing one, or a comma between a pair. Metelson Industries' greetingMIHostileWeaker/Stronger (a curly opening quote closed by a straight one, "speaks quickly, <U+201C>If our lives are already written, it would...") stopped RC8 at startup with 'Mismatched quotes in the string' (alternatives bisected on the rig, BIS4E-BIS4H 2026-10-06; the straight-quote version loaded). A balanced pair with no comma inside loads (Faction Relationships Uniquified, live validated), so it is left alone. |
 | `_annotate_source_reachability` | `(root: Path, result: ScanResult) -> None` | Resolve only unambiguous local class-qualified calls from configured roots. |
 | `_anonymous_without` | `(blank: str, interface: str, method: re.Pattern) -> int` | How many `new Interface() { ... }` bodies of the source lack the method. |
+| `_answer` | `(source: _Source, names: str) -> str` | - |
 | `_api_jar_class_info` | `(key: tuple) -> Mapping[str, _ClassFileInfo]` | - |
 | `_apply_janino_outcome` | `(root: Path, result: ScanResult, janino: dict) -> None` | Replace the `loose-script-janino-risk` guess with RC8's own Janino (ROADMAP P15 item 22.1). |
+| `_asks_for` | `(text: str, library: str, dependency_id: str) -> bool` | - |
 | `_asset_exists` | `(candidate: str, root: Path, vanilla_core: Path \| None) -> bool` | - |
 | `_attribute_library_usage` | `(result: ScanResult) -> None` | - |
 | `_bad_numbers` | `(row: dict[str, str]) -> list[str]` | - |
@@ -313,6 +315,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_call_argument_count` | `(text: str, index: int) -> int` | Top-level arguments of the call whose argument list starts at or after `index` (the first '(' from there); string literals are expected blanked or quote-free. 0 when the list does not close. |
 | `_check_of` | `(frame: FrameType \| None) -> str` | The function `_scan_mod` called that led to this frame; "other" when the open came from elsewhere (a worker thread). |
 | `_class_lines` | `(names: list[str]) -> list[str]` | - |
+| `_class_of_each_file` | `(texts: dict[str, str]) -> dict[str, str]` | {the full name of a file's class, as the JVM writes it: the file}. A second file of the same class gets `~` and its path: a loose script and the source of a jar are both there, and either may be the one that uses the library. |
 | `_class_pool_u2` | `(data: bytes, pos: int) -> tuple[int, int]` | - |
 | `_class_pool_u4` | `(data: bytes, pos: int) -> tuple[int, int]` | - |
 | `_class_resolver` | `(root: Path, result: ScanResult, vanilla_core: Path, provider_roots: list[Path] \| None) -> tuple[Callable[[str], bool], list[str]]` | A test of whether the game can load `command`: `<package>.<command>` for each package of the merged `ruleCommandPackages` (98.9, `_rule_command_packages`), from vanilla's jars or loose scripts, this mod's jars or loose scripts, or a declared dependency's jars or loose scripts. |
@@ -498,12 +501,13 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_part` | `(data: dict, key: str) -> dict` | - |
 | `_person_names_duplicate_lines` | `(path: Path) -> list[int]` | 1-based line numbers of rows that repeat an earlier row of the same file (blank rows ignored). |
 | `_place` | `(code: str, use: _Use) -> tuple[str \| None, bool, bool]` | (the method around a use, whether the game itself runs that code, whether nothing stands between its start and the use). |
+| `_plain` | `(name: str) -> str` | - |
 | `_planet_types` | `(folders: list[Path]) -> set[str]` | - |
 | `_probe_returns_early` | `(text: str, markers: tuple[str, ...]) -> bool` | `try { loadClass("<library class>") } catch (...) { return; }`: everything after the probe runs only with the library (Upgraded Rotary Weapons' URW_modPlugin, 2026-10-11). |
 | `_provider_classes` | `(root: Path, provider_roots: list[Path] \| None) -> tuple[set[str], list[str]]` | (every class of the mod's dependencies and of theirs, in jars and loose sources: the game loads them all together (104.61 e), the jars of theirs that could not be read). |
 | `_providers_digest` | `(working: Path, context: dict) -> str \| None` | The classes of the other mods' jars the linkage checks count as provided (`other_mod_jars`): the names, which is all they read. None for a mod that lists no jar, whose linkage is not checked. |
 | `_quote_barewords_and_keys` | `(text: str) -> tuple[str, set[str]]` | Wrap unquoted identifiers (object keys or bareword scalar values) in double quotes. |
-| `_reached_without_a_guard` | `(classes: dict[str, _JarClass], by_game: set[str], prefixes: tuple[str, ...]) -> set[str]` | Reached with no guard on the way: a class the game is told of or that nothing refers to, then what it refers to. A plugin whose own helper refers back to it (a static field) is named by a class and still started by the game. |
+| `_reached_without_a_guard` | `(classes: dict[str, _JarClass], by_game: set[str], prefixes: tuple[str, ...]) -> set[str]` | Reached with no guard on the way: a class the game is told of or that nothing refers to, then what it refers to. A plugin whose own helper refers back to it (a static field) is named by a class and still started by the game. What no start leads to at all (two classes that only name each other) counts too: how it runs is not known. |
 | `_read` | `(path: Path) -> str` | - |
 | `_read_as_the_game` | `(path: Path, newline: str \| None=None) -> tuple[str, UnicodeDecodeError \| None]` | The text with each byte that is not UTF-8 replaced, as the game reads it (RC8-63), and the error when there was one. |
 | `_read_csv_rows` | `(path: Path) -> list[dict[str, str]] \| None` | Every data row, those the game drops for a leading `#` included: `game_csv.game_rows` gives the ones it keeps. |
@@ -545,7 +549,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_settings_value_changes` | `(mod: dict, vanilla: dict, prefix: str='') -> list[str]` | Dotted paths where the mod's settings.json changes a value vanilla already has. |
 | `_ship_file_index` | `(root: Path, vanilla_core: Path \| None) -> dict[str, dict]` | hullId -> parsed .ship data, vanilla first so a mod's own hull of the same id wins. |
 | `_shipped` | `(files: set[str], jars: set[str]) -> bool` | Whether the game finds a class in one of these files: a jar it loads, or a loose script below `data/`. A source in `src/` or a jar mod_info.json does not list ships nothing (RC8-99); a class kept there alone was called kept (106.3). |
-| `_shows_a_guard` | `(text: str, library: str, dependency_id: str) -> bool` | The source, its comments blanked, asks for this library somewhere: see `_unguarded_library_users` for the ways. |
+| `_shows_a_guard` | `(text: str, library: str, dependency_id: str) -> bool` | The source, its comments blanked, asks for this library somewhere or catches that it is missing: see `_unguarded_library_users`. |
 | `_simple_names` | `(text: str) -> tuple[str, ...]` | - |
 | `_single_quote_json_finding` | `(result: ScanResult, category: str, file: str) -> None` | - |
 | `_skin_index` | `(root: Path, vanilla_core: Path \| None) -> dict[str, str]` | skinHullId -> baseHullId, from .skin files in the mod and vanilla. |

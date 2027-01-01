@@ -22,8 +22,7 @@ _REGISTER = re.compile(r"\.\s*(addListener|addScript|addEveryFrameScript)\s*\(")
 # `fleet.addScript(new Coward(fleet))`: the script is saved inside the very fleet it keeps, as the game's own
 # `fleet.addScript(new DisposableAggroAssignmentAI(fleet, ...))` does, so it ties nothing to the save that was not there.
 _OWN_FLEET_SCRIPT = re.compile(r"^\s*(\w+)\s*\.\s*addScript\s*\(\s*new\s+(?:\w+\s*\.\s*)*(\w+)\s*\(\s*\1\s*[,)]")
-# Another entity handed to the script beside its own fleet: a call that returns one.
-_ENTITY_CALL = re.compile(r"\bget\w*(?:Fleet|Market|Planet|Entity|Token|Target)\w*\s*\(")
+_FLEET = re.compile(r"\b(?:CampaignFleetAPI|SectorEntityToken)\b")  # what a `CampaignFleetAPI` field can be set from
 _ON_OWN_FLEET = "registered with addScript on the fleet it keeps"
 # `new Outer.Inner(...)` names the class Inner.
 _NEW = re.compile(r"\bnew\s+(?:\w+\s*\.\s*)*(\w+)\s*(?:<[^>]*>)?\s*\(")
@@ -69,22 +68,33 @@ def _top_level(body: str) -> str:
     return "".join(out)
 
 
+def _split_at_commas(declaration: str) -> list[str]:
+    """`CampaignFleetAPI fleet = find(a, b), prey` in its two parts: the commas inside brackets and type arguments do not count."""
+    parts, depth, start = [], 0, 0
+    for index, char in enumerate(declaration):
+        depth += {"(": 1, "<": 1, "[": 1, "{": 1, ")": -1, ">": -1, "]": -1, "}": -1}.get(char, 0)
+        if char == "," and depth == 0:
+            parts.append(declaration[start:index])
+            start = index + 1
+    return [*parts, declaration[start:]]
+
+
 def entity_fields(text: str, start: int, end: int) -> list[str]:
     """['MarketAPI market', ...] for the non-transient, non-static entity fields declared directly in the class body text[start:end]."""
     found = []
     for piece in _top_level(text[start + 1:end - 1]).split(";"):
-        declaration = piece.split("=", 1)[0].strip()
+        first, *more = _split_at_commas(piece)
+        declaration = first.split("=", 1)[0].strip()
         if "(" in declaration or not declaration:
             continue
-        declared, *others = re.sub(r"<[^;=()]*>", lambda generic: generic.group().replace(",", " "), declaration).split(",")
-        words = declared.split()
+        words = declaration.replace(",", " ").split()
         modifiers = {w for w in words if w in _MODIFIERS}
         if modifiers & {"transient", "static"}:
             continue
         rest = [w for w in words if w not in _MODIFIERS]
         type_part, name = " ".join(rest[:-1]), rest[-1] if rest else ""
         if name and _ENTITY.search(type_part):
-            found += [f"{type_part} {one.strip()}" for one in (name, *others)]  # `CampaignFleetAPI fleet, prey;` is two fields
+            found += [f"{type_part} {one.strip()}" for one in (name, *(other.split("=", 1)[0] for other in more))]  # `CampaignFleetAPI fleet, prey;` is two fields
     return found
 
 
@@ -117,19 +127,16 @@ def stored_classes(text: str) -> dict[str, str]:
             owner = _enclosing(spans, position)
             if owner:
                 names.add(owner)
-        call = statement[max(statement.rfind("{"), statement.rfind("}")) + 1:]
-        own = _OWN_FLEET_SCRIPT.match(call)
-        if own and _passes_another_entity(call, own.group(1), variables):
-            own = None
+        own = _OWN_FLEET_SCRIPT.match(statement[max(statement.rfind("{"), statement.rfind("}")) + 1:])
         for name in names:
             _keep(found, name, _ON_OWN_FLEET if own and own.group(2) == name else how)
     return found
 
 
-def _passes_another_entity(statement: str, fleet: str, variables: dict[str, str]) -> bool:
-    """`fleet.addScript(new Hunter(fleet, prey))`: the one field the script keeps may be the prey, not its own fleet (106.3)."""
-    words = set(re.findall(r"\b\w+\b", statement)) - {fleet}
-    return bool(_ENTITY_CALL.search(statement)) or any(_ENTITY.search(variables.get(word, "")) for word in words)
+def _takes_another_entity(name: str, body: str) -> bool:
+    """A constructor of the class takes two fleets or tokens: the one field it keeps may be the other, not the fleet it runs on
+    (`fleet.addScript(new Hunter(fleet, prey))`, 106.3)."""
+    return any(len(_FLEET.findall(parameters)) > 1 for parameters in re.findall(rf"(?<!new )\b{re.escape(name)}\s*\(([^()]*)\)\s*(?:throws\b[^{{]*)?\{{", body))
 
 
 def _keep(stored: dict[str, str], name: str, how: str) -> None:
@@ -149,7 +156,7 @@ def saved_object_findings(sources: dict[str, str]) -> list[dict]:
         for name, begin, end in class_spans(text):
             if name in stored:
                 fields = entity_fields(text, begin, end)
-                own_fleet_only = stored[name] == _ON_OWN_FLEET and len(fields) == 1 and fields[0].startswith("CampaignFleetAPI ")
+                own_fleet_only = stored[name] == _ON_OWN_FLEET and len(fields) == 1 and fields[0].startswith("CampaignFleetAPI ") and not _takes_another_entity(name, text[begin:end])
                 if fields and not own_fleet_only:
                     findings.append({"file": path, "class": name, "how": stored[name], "fields": fields})
     return findings

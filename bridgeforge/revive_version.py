@@ -60,7 +60,7 @@ def wildcard_target(target: str | None) -> str | None:
     if not target or _EXACT_TARGET.fullmatch(target.strip()):
         return None
     return (f"target '{target}' is a wildcard or no version at all, not a game version: gameVersion is left as declared. Rerun with an exact "
-            "build (--target 0.98.5a-RC10, or --vanilla-core @target so revive reads it from the core) to write it.")
+            "build (--target 0.98.5a-RC10, `plan --target-starsector 0.98.5a-RC10`, or --vanilla-core @target so revive reads it from the core) to write it.")
 
 
 def stamp_pending(build_stamp: dict | None) -> bool:

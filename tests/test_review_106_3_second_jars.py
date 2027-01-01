@@ -240,7 +240,8 @@ class LibraryUserTests(unittest.TestCase):
 
     def test_a_plugin_its_own_helper_names_is_still_started_by_the_game(self) -> None:
         classes = {"m/Plug": (*self.USES, "m/Help"), "m/Help": ("m/Plug",)}
-        cases = (({"modPlugin": "m.Plug"}, None, ["m.Plug"]), ({}, {"data/hullmods/hull_mods.csv": "name,id,script\nA,a,m.Plug\n"}, ["m.Plug"]), ({}, None, []))
+        cases = (({"modPlugin": "m.Plug"}, None, ["m.Plug"]), ({}, {"data/hullmods/hull_mods.csv": "name,id,script\nA,a,m.Plug\n"}, ["m.Plug"]),
+                 ({}, None, ["m.Plug"]))  # nothing says how it runs, so nobody knows that it does not (2027-01-01)
         for info, data, expected in cases:
             with self.subTest(info=info, data=data), resolved_temp_dir() as root:
                 self.assertEqual(self._users(root, classes, data, **info), expected)

@@ -106,6 +106,14 @@ def mod_hooks(mod: Path, vanilla_industries: dict[str, str], vanilla_scripts: se
             **({"unread": unread} if unread else {})}
 
 
+def _stamp_or_none(folder: Path) -> str | None:
+    """None for a folder Windows will not list: reading it then says so for that mod alone."""
+    try:
+        return mod_stamp(folder)
+    except OSError:  # `mod_hooks` meets the same error next, and the mod's record then says it
+        return None
+
+
 def mods_compat(mods_dir: Path, vanilla_core: Path, output: Path, quiet: bool = False) -> dict:
     mods_dir, output = Path(mods_dir).resolve(), Path(output).resolve()
     if not (Path(vanilla_core) / "data" / "campaign" / "industries.csv").is_file():
@@ -121,8 +129,8 @@ def mods_compat(mods_dir: Path, vanilla_core: Path, output: Path, quiet: bool = 
     with Checkpoint(output / CHECKPOINT, header) as checkpoint:
         for number, folder in enumerate(folders, 1):
             started = time.perf_counter()
-            stamp, kept = mod_stamp(folder), checkpoint.get(folder.name)
-            cached = kept["record"] if kept and kept["stamp"] == stamp else None  # a mod updated since is read again (106.3)
+            stamp, kept = _stamp_or_none(folder), checkpoint.get(folder.name)
+            cached = kept["record"] if kept and stamp is not None and kept["stamp"] == stamp else None  # a mod updated since is read again (106.3)
             if cached is None:
                 try:
                     cached = mod_hooks(folder, vanilla_industries, vanilla_scripts)

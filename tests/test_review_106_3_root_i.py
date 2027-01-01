@@ -31,7 +31,7 @@ INFO = '{"id": "m", "name": "M", "version": "1", "gameVersion": "0.98.5a-RC10"}'
 class LibraryUseTests(unittest.TestCase):
     """Which mods the owner's rule for safely checked libraries (SA-104.72) covers."""
     PLUGIN = 'package p; public class Plugin extends BaseModPlugin {{ static boolean on = Global.getSettings().getModManager().isModEnabled("{0}"); {1} }}\n'
-    USER = "package p; import org.dark.shaders.distortion.DistortionShader;\npublic class User { void a() { DistortionShader.addDistortion(null); } }\n"
+    USER = "package p;\nimport org.dark.shaders.distortion.DistortionShader;\npublic class User { void a() { DistortionShader.addDistortion(null); } }\n"
     CALLER = "package p; class Caller {{ void b() {{ {} new User().a(); }} }}\n"
 
     def _finding(self, files: dict[str, str]):
@@ -60,6 +60,61 @@ class LibraryUseTests(unittest.TestCase):
                 self.assertIn("read src/p/User.java", found.explanation)
                 self.assertFalse(self._accepted(found))
 
+    def test_a_guard_covers_only_what_stands_behind_it(self) -> None:
+        plugin, guarded = self.PLUGIN.format("shaderLib", ""), "if (hasShaderLib)"
+        user = self.USER
+        twice = self.CALLER.format("if (hasShaderLib)").replace("class Caller {", "class Caller { void c() { new User().a(); }")
+        unchecked = {
+            "another method of a checked file": {"Caller": twice},
+            "another method of the plugin": {"Plugin": self.PLUGIN.format("shaderLib", "public void onNewGame() { new User().a(); }")},
+            "two classes that only name each other": {"User": user.replace("void a()", "Helper h; void a()"), "Helper": "package p; class Helper { User u; }\n"},
+            "an import": {"Plugin": plugin.replace("p; ", "p;\nimport p.User;\n", 1)},
+            "a string": {"Plugin": self.PLUGIN.format("shaderLib", 'String s = "User";')},
+            "a catch around something else": {"User": user.replace("{ Dist", "{ try { foo(); } catch (Throwable t) { } Dist")}}
+        checked = {
+            "every call": {"Caller": self.CALLER.format(guarded)},
+            "a helper method called behind it": {"Caller": "package p; class Caller { void b() { if (hasShaderLib) { go(); } } void go() { new User().a(); } }\n"},
+            "an early return": {"Caller": self.CALLER.format("if (!hasShaderLib) return;")},
+            "a catch around the call": {"User": user.replace("{ Dist", "{ try { Dist").replace("null);", "null); } catch (NoClassDefFoundError t) { }")},
+            "a catch around the caller": {"Caller": "package p; class Caller { void b() { try { new User().a(); } catch (Throwable t) { } } }\n"}}
+        for accepted, cases in ((False, unchecked), (True, checked)):
+            for name, files in cases.items():
+                with self.subTest(name):
+                    found = self._finding({f"src/p/{one}.java": text for one, text in {"Plugin": plugin, "User": user, **files}.items()})
+                    self.assertEqual(self._accepted(found), accepted, found.evidence)
+
+    def test_nexerelins_older_name_is_a_flag_for_it(self) -> None:
+        plugin = 'package p; public class Plugin { static boolean isExerelin = Global.getSettings().getModManager().isModEnabled("nexerelin"); void a() { new User().a(); } }\n'
+        for condition, accepted in (("Plugin.isExerelin && ", True), ("", False)):
+            user = f"package p;\nimport exerelin.campaign.SectorManager;\npublic class User {{ void a() {{ if ({condition}SectorManager.getCorvusMode()) b(); }} }}\n"
+            self.assertEqual(self._accepted(self._finding({"src/p/Plugin.java": plugin, "src/p/User.java": user})), accepted)
+
+    def test_either_of_two_files_of_one_class_may_be_the_user(self) -> None:
+        found = self._finding({"src/p/Plugin.java": self.PLUGIN.format("shaderLib", ""), "data/p/User.java": self.USER,
+                               "src/p/User.java": "package p; public class User { void a() { } }\n"})
+        self.assertIn("unchecked-use:data/p/User.java", found.evidence)
+
+    def test_what_only_the_library_loads_is_no_unchecked_use(self) -> None:
+        listener = "package p;\nimport org.dark.shaders.util.ShaderAPI;\npublic class User implements ShaderAPI { }\n"
+        found = self._finding({"src/p/Plugin.java": self.PLUGIN.format("shaderLib", ""), "src/p/User.java": listener})
+        self.assertTrue(self._accepted(found), found.evidence)
+
+    def test_a_mod_plugin_is_started_by_the_game_whoever_names_it(self) -> None:
+        plugin = "package p;\nimport org.dark.shaders.util.ShaderLib;\npublic class Main extends BaseModPlugin { void x() { ShaderLib.init(); } }\n"
+        found = self._finding({"src/p/Plugin.java": self.PLUGIN.format("shaderLib", "Main m;"), "src/p/Main.java": plugin})
+        self.assertIn("unchecked-use:src/p/Main.java", found.evidence)
+
+    def test_a_console_command_runs_only_with_the_console(self) -> None:
+        command = "package p;\nimport org.lazywizard.console.Console;\npublic class {} {{ void a() {{ Console.showMessage(1); }} }}\n"
+        found = self._finding({"src/p/Plugin.java": self.PLUGIN.format("lw_console", ""), "src/p/Cmd.java": command.format("Cmd"),
+                               "src/p/Other.java": command.format("Other"), "data/console/commands.csv": "command,class,tags,syntax,help\nc,p.Cmd,,,\n"})
+        self.assertEqual([e for e in found.evidence if e.startswith("unchecked")], ["unchecked-use:src/p/Other.java"])
+
+    def test_a_method_that_hands_the_answer_on_keeps_the_library_undeclared(self) -> None:
+        helper = 'package p; class Mods { static boolean shader() { return Global.getSettings().getModManager().isModEnabled("shaderLib"); } }\n'
+        found = self._finding({"src/p/Mods.java": helper, "src/p/User.java": self.USER.replace("{ Dist", "{ if (!Mods.shader()) return; Dist")})
+        self.assertIn("guard:present", found.evidence)
+
     def test_a_check_for_another_mod_is_no_check_for_this_library(self) -> None:
         user = self.USER.replace("void a() {", 'void a() { if (Global.getSettings().getModManager().isModEnabled("nexerelin")) return;')
         for text in (user, user.replace('"nexerelin"', "SHADER_ID")):
@@ -82,7 +137,9 @@ class RepairTests(unittest.TestCase):
 
     def test_a_field_a_listener_reads_every_frame_is_shared_state(self) -> None:
         for name, body in (("direct", "x += 1;"), ("listener", "s.addListener(new AdvanceableListener() { public void advance(float t) { x += t; } });"),
-                           ("lambda", "s.run(t -> x += t);")):
+                           ("lambda", "s.run(t -> x += t);"), ("braces", "s.run(t -> { x += t; });"),
+                           ("direct", "s.each(v -> v.go()); x += 1;"), ("direct", "s.each(v -> { v.go(); }); x += 1;"), ("direct", "log(\"a -> b\"); x += 1;"),
+                           ("direct", "if (a) { } else if (b) { x += 1; }"), ("direct", "switch (1) { case 1 -> x += 1; default -> x += 2; }")):
             with self.subTest(name):
                 self.assertEqual(used_only_in("class H {\n float x = 0;\n public void apply(S s) { " + body + " } }", "x", "apply"), name == "direct")
 
@@ -96,6 +153,7 @@ class RepairTests(unittest.TestCase):
 
     def test_an_exported_patch_shows_the_working_copy_as_it_is_now(self) -> None:
         _write(self.root / "source" / "mod_info.json", "one\n")
+        (self.root / "source" / "my file.txt").write_bytes(b"a\x0cb\r\nc\r\n")
         (self.root / "source" / "a.png").write_bytes(b"\xff\x00")
         workspace = create_workspace(self.root / "source", self.root / "ws")
         working = workspace_paths(workspace)[1]
@@ -104,8 +162,10 @@ class RepairTests(unittest.TestCase):
         (working / "a.png").write_bytes(b"\xff\x01")
         _write(working / "new.txt", "n")
         _write(working / "reports" / "r.md", "ours")
+        (working / "my file.txt").write_bytes(b"a\x0cb\r\nd\r\n")
         output = export_patch(workspace, self.root / "patch")
         self.assertIn("-one\n+two\n\\ No newline at end of file\n", (output / "modernization.diff").read_text(encoding="utf-8"))
+        self.assertIn(b"+++ b/my file.txt\t\n@@ -1,2 +1,2 @@\n a\x0cb\r\n-c\r\n+d\r\n", (output / "modernization.diff").read_bytes())
         readme = (output / "README.md").read_text(encoding="utf-8")
         self.assertIn("- changed, not UTF-8 text: a.png\n- added: new.txt\n", readme)
         self.assertNotIn("r.md", readme)
@@ -129,6 +189,23 @@ class RepairTests(unittest.TestCase):
         _write(mods / "A" / "data" / "config" / "settings.json", "{ not json ]")
         record = mods_compat.mod_hooks(mods / "A", {}, set())
         self.assertEqual(record["unread"], ["data/config/settings.json: not readable as the game's JSON"])
+        _write(mods / "A" / "mod_info.json", "[1]")
+        self.assertIn("mod_info.json: not readable as the game's JSON", mods_compat.mod_hooks(mods / "A", {}, set())["unread"])
+
+    def test_mods_compat_reads_everything_again_with_other_checks_or_another_core(self) -> None:
+        mods, headers = self._mods(), []
+        real = mods_compat.Checkpoint
+        with mock.patch.object(mods_compat, "Checkpoint", lambda path, header: headers.append(header) or real(path, header)):
+            for checks, core in (("a", "1"), ("b", "1"), ("b", "2")):
+                with mock.patch.object(mods_compat, "scanner_identity", return_value=checks), mock.patch.object(mods_compat, "core_game_version", return_value=core):
+                    mods_compat.mods_compat(mods, self.root / "core", self.root / "out", quiet=True)
+        self.assertEqual(len({json.dumps(header) for header in headers}), 3)
+
+    def test_mods_compat_goes_on_past_a_folder_it_cannot_list(self) -> None:
+        with mock.patch.object(mods_compat, "mod_stamp", side_effect=PermissionError("locked")), \
+                mock.patch.object(mods_compat, "mod_hooks", side_effect=PermissionError("locked")):
+            result = mods_compat.mods_compat(self._mods(), self.root / "core", self.root / "out", quiet=True)
+        self.assertIn("locked", json.dumps(result))
 
     def test_mods_compat_reads_a_mod_again_when_it_changed_since_the_stop(self) -> None:
         mods, read = self._mods(), []
@@ -164,19 +241,19 @@ class RepairTests(unittest.TestCase):
             self.assertEqual((0.67, 0.82) in clicks or (0.68, 0.82) in clicks, bool(fills), clicks)
 
     def test_a_drawable_string_is_known_by_its_own_import(self) -> None:
-        text = "import org.lazywizard.lazylib.ui.LazyFont{};\nclass F {{ void t(DrawableString s) {{ s.appendText(\"x\"); }} }}"
-        for imported, found in ((".DrawableString", 1), ("", 0)):
+        text = "import org.lazywizard.lazylib.ui.{};\nclass F {{ void t(DrawableString s) {{ s.appendText(\"x\"); }} }}"
+        for imported, found in (("LazyFont.DrawableString", 1), ("LazyFont.*", 1), ("LazyFont", 0)):
             _write(self.root / "m" / "mod_info.json", INFO)
             _write(self.root / "m" / "src" / "F.java", text.format(imported))
             self.assertEqual(sum(f.id == "lazylib-drawable-string-appendText" for f in scan_mod(self.root / "m").findings), found, imported)
 
     def test_a_script_that_keeps_another_fleet_is_reported(self) -> None:
-        script = "class Hunt implements EveryFrameScript { CampaignFleetAPI target; Hunt(CampaignFleetAPI f, Object o) { } }\n"
-        for other, reported in (("null", 0), ("prey", 1), ("prey.getFleet()", 1), ("Global.getSector().getPlayerFleet()", 1)):
-            use = f"class U {{ void a(CampaignFleetAPI fleet, CampaignFleetAPI prey) {{ fleet.addScript(new Hunt(fleet, {other})); }} }}\n"
+        use = "class U { void a(CampaignFleetAPI fleet) { fleet.addScript(new Hunt(fleet, l.get(0))); } }\n"
+        for other, reported in (("String s", 0), ("MarketAPI m", 0), ("CampaignFleetAPI prey", 1), ("SectorEntityToken prey", 1)):
             with self.subTest(other):
+                script = f"class Hunt implements EveryFrameScript {{ CampaignFleetAPI target; Hunt(CampaignFleetAPI f, {other}) {{ }} }}\n"
                 self.assertEqual(len(saved_object_findings({"U.java": use + script})), reported)
-        body = "class A { private CampaignFleetAPI fleet, prey; Map<String, MarketAPI> held; int a, b; }"
+        body = "class A { private CampaignFleetAPI fleet = find(1, 2), prey = null; Map<String, MarketAPI> held; int a, b; }"
         self.assertEqual(entity_fields(body, body.index("{"), len(body)), ["CampaignFleetAPI fleet", "CampaignFleetAPI prey", "Map<String MarketAPI> held"])
 
     def test_check_impact_counts_only_what_revive_would_ask(self) -> None:
@@ -189,19 +266,21 @@ class RepairTests(unittest.TestCase):
 
     def test_auto_open_leaves_out_what_a_standing_rule_or_the_source_finding_covers(self) -> None:
         rows = [{"id": LIBRARY, "classification": "REVIEW", "file": "mod_info.json", "evidence": ["library:X", *more]} for more in (["guard:present"], [])]
+        rows += [{"id": LIBRARY, "classification": "REVIEW", "file": name, "evidence": ["library:Y"]} for name in ("jars/src/p/A.java", "jars/m.jar!p/A.class")]
         _write(self.root / "scan.json", json.dumps({"findings": rows}))
-        self.assertEqual(auto_open.open_auto_findings(self.root, self.root / "scan.json"), rows[1:])
+        self.assertEqual(auto_open.open_auto_findings(self.root, self.root / "scan.json"), rows[1:3])
 
     @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell only")
     def test_the_kit_launcher_passes_every_argument_on(self) -> None:
         script = Path(check_impact.__file__).parent / "kit_resources" / "BridgeForge.ps1"
         shutil.copy2(script, self.root / "BridgeForge.ps1")
         _write(self.root / "python.cmd", "@echo ARGS %*\r\n@exit /b 0\r\n")
+        _write(self.root / "other.cmd", "@echo OTHER %*\r\n@exit /b 0\r\n")
         environment = {**os.environ, "PATH": f"{self.root}{os.pathsep}{os.environ['PATH']}"}
-        for before in ([], ["-Python", str(self.root / "python.cmd")]):
+        for said, before in (("ARGS", []), ("OTHER", ["-Python", str(self.root / "other.cmd")])):
             run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.root / "BridgeForge.ps1"), *before,
                                   "scan", "X", "-o", "out", "--json"], capture_output=True, text=True, env=environment, timeout=60)
-            self.assertIn("ARGS -m bridgeforge scan X -o out --json", run.stdout, run.stderr)
+            self.assertIn(f"{said} -m bridgeforge scan X -o out --json", run.stdout, run.stderr)
 
 
 if __name__ == "__main__":

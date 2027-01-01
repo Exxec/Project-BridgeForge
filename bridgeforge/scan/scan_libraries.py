@@ -587,7 +587,7 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         guarded = False
         # Optional integration: every referencing source checks isModEnabled("<this library's id>") and none fails fast (throws)
         # when it is missing. RC8 runs with -noverify (CLAUDE.md): a library class resolves only when code using it runs.
-        id_condition = re.compile(r'(?:[=?!]|\bif\s*\(|&&|\|\|)\s*[\w.()\s]*?isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
+        id_condition = re.compile(r'(?:[=?!]|\bif\s*\(|\breturn\b|&&|\|\|)\s*[\w.()\s]*?isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
         id_guard = re.compile(r'\bisModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
         fail_fast = re.compile(r'!\s*[\w.()\s]*isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)\s*\)\s*\{?\s*throw\b', re.IGNORECASE)
         every_hit_id_guarded, id_checked_anywhere = True, False
