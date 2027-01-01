@@ -55,6 +55,8 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   The rest of the root, 176 files, 2027-01-01, two readers: 13 faults (`docs/reviews.d`), all fixed. A third reader found nine more in the repairs, all fixed. The worst one: the owner's rule for safely checked libraries (104.72)
   also accepted a library used with no check at all, as soon as any file of the mod checked for any mod. Each use is now followed from where the game starts it. Over 648 mods and archives
   123 of 141 such findings stay accepted by the rule; the owner had accepted the other 18 by hand, so nothing comes back.
+  The gene tools again, 34 files, 2027-01-01, two readers: 13 faults (`docs/reviews.d`) and nine more in their repairs, all fixed. The worst ones: a setting named through a constant
+  of another class was left out with no word, and a subtraction could delete a table the rest of the donor uses and still say PASS. The 415 genes of the bank's 20 sources are described as before.
   Status: NEEDS-LIVE (one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441)
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.

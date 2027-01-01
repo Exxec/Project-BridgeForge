@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "kind": "code-review",
+  "commit": "fe18530da14d8eadda075fbfbbdfe987063c7734",
+  "date": "2027-01-01",
+  "by": "independent review of genome/, second, 106.3",
+  "scope": [
+    "bridgeforge/genome/proof.py",
+    "bridgeforge/genome/isolation.py",
+    "bridgeforge/genome/subtraction.py",
+    "bridgeforge/genome/gene_set.py",
+    "bridgeforge/genome/class_members.py",
+    "bridgeforge/genome/gene.py",
+    "bridgeforge/genome/bank.py",
+    "bridgeforge/genome/game_texts.py",
+    "bridgeforge/genome/collisions.py",
+    "bridgeforge/genome/made_against.py",
+    "bridgeforge/genome/boot.py",
+    "bridgeforge/genome/compose.py",
+    "bridgeforge/genome/closure.py",
+    "bridgeforge/genome/campaign.py",
+    "bridgeforge/genome/dependents.py",
+    "bridgeforge/genome/impact.py",
+    "bridgeforge/genome/holder.py",
+    "bridgeforge/genome/cmd_gene.py",
+    "bridgeforge/genome/vanilla_needs.py",
+    "bridgeforge/genome/compose_checks.py",
+    "bridgeforge/genome/insertion.py",
+    "bridgeforge/genome/alleles.py",
+    "bridgeforge/genome/rename.py",
+    "bridgeforge/genome/bank_plan.py",
+    "bridgeforge/genome/class_collisions.py",
+    "bridgeforge/genome/evidence.py",
+    "bridgeforge/genome/faction.py",
+    "bridgeforge/genome/combat_needs.py",
+    "bridgeforge/genome/edit.py",
+    "bridgeforge/genome/census.py",
+    "bridgeforge/genome/bank_reports.py",
+    "bridgeforge/genome/contract.py",
+    "bridgeforge/genome/lineage_scan.py",
+    "bridgeforge/genome/trace.py"
+  ],
+  "not_looked_at": [
+    "bridgeforge/genome/expression.py",
+    "bridgeforge/genome/recipe.py",
+    "bridgeforge/genome/sisters.py",
+    "bridgeforge/genome/faction_fleet.py",
+    "bridgeforge/genome/registration_cut.py",
+    "bridgeforge/genome/carrier_plugin.py",
+    "bridgeforge/genome/literal_sinks.py",
+    "bridgeforge/genome/file_collisions.py"
+  ],
+  "limits": [
+    "no game, rig or network was used",
+    "files listed with a diff were read in the diff and where it leads",
+    "rename.py mostly read, cmd_gene.py only searched",
+    "not reproduced: Bank.store hashes only the members again; a changed vanilla sound or engine style is skipped without a note; gene impact does not judge the blobs a donor needs",
+    "known limit: optFloat and optBoolean keys are not followed, and a key built at run time is seen only on a receiver known to be the settings"
+  ],
+  "findings": [
+    {
+      "id": "1",
+      "file": "bridgeforge/genome/closure.py",
+      "kind": "K8",
+      "fault": "a settings key a script reads through a constant of another class, or one it builds at run time, was neither a member nor a suspect",
+      "case": "getFloat(Keys.RANGE)",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_a_key_held_by_a_constant_of_another_class_of_the_gene_is_a_member; test_the_member_that_reads_such_a_key_is_a_suspect_when_the_mod_has_settings\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "2",
+      "file": "bridgeforge/genome/gene_set.py",
+      "kind": "other",
+      "fault": "a file a gene takes whole was cut down to the one part another gene takes of it",
+      "case": "a script loads strings.json, a text of it is shown",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_a_text_file_the_gene_loads_whole_is_not_cut_down_to_the_one_text_it_shows\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "3",
+      "file": "bridgeforge/genome/proof.py",
+      "kind": "other",
+      "fault": "subtraction removed the whole settings.json when a gene reads the file whole",
+      "case": "loadJSON(data/config/settings.json)",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_the_settings_file_read_whole_stays_in_the_donor_without_the_genes_own_key\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "4",
+      "file": "bridgeforge/genome/proof.py",
+      "kind": "K4",
+      "fault": "a carrier was called complete by the paths it holds, never by what is in them",
+      "case": "an empty settings.json in the carrier",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_a_carrier_whose_part_is_not_the_donors_is_refused\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "5",
+      "file": "bridgeforge/vendor_closure.py",
+      "kind": "K7",
+      "fault": "the description of another type with the same id was taken for the gene's",
+      "case": "SHIP_SYSTEM text for a hull mod",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_a_text_of_another_type_with_the_same_id_is_not_the_genes\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "6",
+      "file": "bridgeforge/genome/proof.py",
+      "kind": "K4",
+      "fault": "a subtraction passed while a second file or row still defined the gene's id",
+      "case": "two .wpn files with one id",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_a_second_file_or_row_with_the_genes_id_fails_the_subtraction\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "7",
+      "file": "bridgeforge/genome/evidence.py",
+      "kind": "K1",
+      "fault": "a change of the donor outside the gene left its static proofs current",
+      "case": "a new row elsewhere in the mod",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_a_change_elsewhere_in_the_donor_makes_every_static_proof_old\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "8",
+      "file": "bridgeforge/genome/subtraction.py",
+      "kind": "K8",
+      "fault": "a one-word string in code was called prose, so a live reference did not count",
+      "case": "\"lance\"",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_one_word_alone_may_be_an_id_and_is_no_prose\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "9",
+      "file": "bridgeforge/genome/bank.py",
+      "kind": "K1",
+      "fault": "a resumed rebuild forgot the sources refused before it stopped",
+      "case": "rebuild, stop, rebuild",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_a_rebuild_that_resumes_still_names_the_sources_refused_since_it_began\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "10",
+      "file": "bridgeforge/genome/campaign.py",
+      "kind": "other",
+      "fault": "an industry's upgrade and downgrade were not taken along or named",
+      "case": "upgrade=mega_mine",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_an_industrys_upgrades_and_downgrades_come_with_it\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "11",
+      "file": "bridgeforge/genome/campaign.py",
+      "kind": "K2",
+      "fault": "a picture key was compared by name alone, not by its category",
+      "case": "graphics/icons against graphics/campaign",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_a_picture_key_of_the_games_other_category_is_a_need\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "12",
+      "file": "bridgeforge/genome/compose.py",
+      "kind": "K6",
+      "fault": "two donors' styles of one name were mixed into a third without a word",
+      "case": "hull style LOW_TECH from two mods",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_two_donors_styles_of_one_name_are_not_mixed_into_a_third\r",
+      "settled": "2027-01-01"
+    },
+    {
+      "id": "13",
+      "file": "bridgeforge/genome/boot.py",
+      "kind": "K6",
+      "fault": "a carrier booted without another mod it needs was read as shown to load",
+      "case": "a second mod not loaded",
+      "status": "FIXED",
+      "evidence": "tests/test_review_106_3_genome_b.py: test_a_carrier_booted_without_a_mod_that_did_not_load_shows_nothing",
+      "settled": "2027-01-01"
+    }
+  ]
+}

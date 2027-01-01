@@ -10,7 +10,8 @@ finding. Each new reference is
   sprite): the closure took something shared;
 - **unexplained** otherwise.
 `genome/subtraction.py` says how the checks that name a missing part and its user on two lines are read (106.3).
-PASS when every new reference is a dependent (advisor review 2026-11-19). Dependents are a fact about the donor, so they
+PASS when every new reference is a dependent (advisor review 2026-11-19) and the copy no longer defines what the gene provides
+(106.3). Dependents are a fact about the donor, so they
 are kept in the proof, not in gene.json.
 
 **Isolation.** A carrier mod holding only the gene's members (its own mod_info.json with the donor's gameVersion and the
@@ -21,7 +22,8 @@ a part the gene lists as missing that the donor has. The rule was chosen against
 two findings: an inherited Janino risk and the carrier's mod_info version.
 
 Both files say what they were made against (`genome/made_against.py`) and the hash of the work copy that was scanned
-(`work_tree_sha256`), so a boot of another copy is refused (106.3).
+(`work_tree_sha256`), so a boot of another copy is refused, and of the whole donor (`donor_tree_sha256`), whose scan both halves
+compare with (106.3).
 
 The copies are made without disturbing what the gene does not own: a CSV row is cut out of the table's text, a settings
 key's line out of settings.json, so the rest of each file reads exactly as before. A key whose value spans lines is
@@ -50,8 +52,11 @@ from pathlib import Path
 
 from bridgeforge import game_csv
 from bridgeforge.genome import carrier_plugin
+from bridgeforge.genome.campaign import CAMPAIGN_CSV, CAMPAIGN_JSON
 from bridgeforge.genome.carrier_plugin import CarrierPluginRefused
-from bridgeforge.genome.evidence import header
+from bridgeforge.genome.closure import SETTINGS_FILE
+from bridgeforge.genome.evidence import DONOR_TREE, donor_tree, header
+from bridgeforge.genome.game_texts import STRINGS_FILE
 from bridgeforge.genome.gene import TABLE_KEYS, describe, dumps
 from bridgeforge.genome.isolation import CARRIER_FILES, classify_isolation, from_libraries, judge_missing, missing_parts, undecided_words
 from bridgeforge.genome.subtraction import classify_subtraction, registered_classes, split_gaps
@@ -61,6 +66,9 @@ from bridgeforge.safeio import atomic_write_text
 from bridgeforge.scan.scan_json import _parse_json
 
 # The value must start on the key's line and not open an array or object (`\s*` must not backtrack past a `[`).
+# Files that hold a mod's entries for many things: a gene that reads one whole does not own it, and its absence breaks the rest of the donor.
+_SHARED_FILES = frozenset({SETTINGS_FILE, STRINGS_FILE, *TABLE_KEYS, *CAMPAIGN_CSV.values(), *CAMPAIGN_JSON.values(), "data/strings/descriptions.csv",
+                           *(f"data/config/{name}.json" for name in ("sounds", "hull_styles", "engine_styles", "battle_objectives", "contact_tag_data", "tag_data"))})
 _KEY_LINE = r'^[^\S\n]*"{key}"\s*:\s*(?![\s\[{{]).*?,?[^\S\n]*(?:#.*|//.*)?$'
 
 
@@ -179,11 +187,16 @@ def subtract(root: Path, gene: dict, dest: Path) -> list[str]:
         notes.append(f"{source.relative_to(dest).as_posix()} removed with its class (build source)")
     # Slice 20 review: a member that is also a donor need (the gene's hull sprite that a shared style names as a cover) is
     # kept: other donor content still loads it. Compared casefolded, as the game's Windows file reads are.
-    needed = {p.casefold() for p in (gene.get("needs") or {}).get("donor") or []}
+    donor_needs = (gene.get("needs") or {}).get("donor") or []
+    needed, in_part = {p.casefold() for p in donor_needs}, {member_file(p).casefold() for p in donor_needs if member_file(p) != p}
+    in_part |= {member_file(m["path"]).casefold() for m in gene["members"] if m["what"] != "file"}  # a file the gene takes whole and in part
     for member in gene["members"]:
         path = member["path"]
         if path.casefold() in needed:
             notes.append(f"{path} kept: a member that is also a donor need")
+            continue
+        if member["what"] == "file" and (path.casefold() in in_part | _SHARED_FILES):
+            notes.append(f"{path} kept: the gene's code reads the whole file, and it holds what the rest of the donor uses too; only the gene's own entries are taken out")
             continue
         if member["what"] == "file":
             (dest / path).unlink()
@@ -238,6 +251,8 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
     """An empty mod holding only the gene's members. Its mod_info lists the jars it holds: the game loads only listed jars, and
     P2's carrier (2026-11-19) listed none, so a boot would have loaded no class. A star-system gene's carrier also gets a
     generated plugin making the recorded call (`genome/carrier_plugin.py`); its record is returned, else None."""
+    from bridgeforge.genome.bank import changed_members
+
     info = read_mod_info(root) or {}
     _refuse_escaping([*(m["path"] for m in gene["members"]), *((gene.get("needs") or {}).get("donor") or [])])
     dest.mkdir(parents=True)
@@ -250,8 +265,12 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
     # Slice 20: donor parts the gene needs and does not own (a shared hull style and its files) are copied too.
     donor = [{"what": "json-entry" if member_file(path) != path else "file", "path": path}  # `cover#1.png` is a file
              for path in (gene.get("needs") or {}).get("donor") or []]
-    for member in [*gene["members"], *donor]:
+    parts = [*gene["members"], *donor]
+    whole = {part["path"].casefold() for part in parts if part["what"] == "file"}
+    for member in parts:
         path = member["path"]
+        if member["what"] != "file" and member_file(path).casefold() in whole:
+            continue  # the file is copied as it is; until 106.3 its one entry was then written over it
         if member["what"] == "file":
             (dest / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / path, dest / path)
@@ -286,6 +305,9 @@ def build_carrier(root: Path, gene: dict, dest: Path, *, vanilla_core: Path | No
     for file, values in settings.items():
         (dest / file).parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text((dest / file), json.dumps(values, indent=2, ensure_ascii=False) + "\n", newline="")
+    changed = changed_members(gene["members"], dest)
+    if changed:
+        raise ProofError(f"in the carrier these parts are not as in the donor: {', '.join(changed[:8])}")
     plugin = None
     if gene["kind"] == "star-system":
         plugin = carrier_plugin.build(dest, gene["registrations"], vanilla_core, Path(work) if work else dest.parent)
@@ -350,12 +372,16 @@ def _judge(root: Path, work: Path, anchor: str, gene: dict, used_by: list[dict],
     """(subtraction, isolation) from the scans of the donor and of the two copies."""
     from bridgeforge.genome.carrier_load import dependency_folders
     from bridgeforge.genome.dependents import graded
-    from bridgeforge.genome.gene_set import unresolved_in_carrier
+    from bridgeforge.genome.gene_set import still_defined, unresolved_in_carrier
     from bridgeforge.models import TargetProfile
     from bridgeforge.scan.scanner import scan_mod
 
     donor_scan = scan_mod(root, TargetProfile(), core)
     subtraction = classify_subtraction(donor_scan, scan_mod(work / "subtraction", TargetProfile(), core), gene, used_by)
+    # 106.3: a second variant file, or a second row, with the gene's id leaves the feature in the "donor without the gene".
+    subtraction["still_defined"] = still_defined(work / "subtraction", gene["provides"])
+    if subtraction["still_defined"]:
+        subtraction["verdict"] = "FAIL"
     subtraction["dependents"] = graded(gene, subtraction["dependents"], core, roots, root)
     isolation = classify_isolation(donor_scan, scan_mod(work / "carrier", TargetProfile(), core), gene)
     # Slice 15: the scan alone passed knock-outs (slice 12), so the carrier must also define everything the gene provides. Its
@@ -409,6 +435,7 @@ def prove(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None = None
         plugin = build_carrier(root, whole, work / "carrier", vanilla_core=core, work=work)
     except CarrierPluginRefused as refused:
         raise ProofError(f"the carrier cannot make the gene's registered call: {refused}") from refused
+    donor = donor_tree(root)
     trees = {half: work_tree(work / half) for half in ("subtraction", "carrier")}  # as scanned: a boot of another copy is refused
     subtraction, isolation = _judge(root, work, anchor, whole, plan["used_by"], core, roots, libraries)
     if cut and cut.get("cut"):
@@ -422,7 +449,7 @@ def prove(mod: Path, anchor: str, out: Path, *, vanilla_core: Path | None = None
               ("isolation-proof", "carrier", isolation, {"carrier_plugin": plugin} if plugin else {}))
     for kind, copy, body, extra in halves:
         made = {**header(kind, gene, root=root, inputs=inputs, verdict=body["verdict"]), made_against.FIELD: against,
-                "work_tree_sha256": trees[copy], "half": "static", **body, **extra, "boot": boot_note(kind, gene, cut)}
+                DONOR_TREE: donor, "work_tree_sha256": trees[copy], "half": "static", **body, **extra, "boot": boot_note(kind, gene, cut)}
         atomic_write_text(out / f"{kind}.json", json.dumps(made, indent=2, ensure_ascii=False) + "\n", newline="")
         written[kind] = body["verdict"]
     return {"gene": gene["identity"], "root": str(root), "verdicts": written, "out": str(out),

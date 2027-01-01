@@ -86,6 +86,7 @@ class Closure:
         self.missing: list[str] = []
         self.suspects: list[dict] = []         # only for a gene (`source.loaded`): what could not be judged
         self.from_vanilla: list[str] = []
+        self._texts_left: dict[str, str] = {}  # {id: why its description, of another type, was not taken}
         self.ids: dict[tuple[str, str], None] = {}
         self.queue: list[tuple[str, str, str]] = []
         self.core_known = vanilla.root is not None
@@ -109,8 +110,16 @@ class Closure:
                 self._projectile(key, why)
             else:
                 self._id(key, why)
+        self._say_texts_left()
 
     # ---------------------------------------------------------------- what is recorded
+
+    def _say_texts_left(self) -> None:
+        """A wing and its hull often share an id: the text is the hull's, and carried with it."""
+        for ident, reason in self._texts_left.items():
+            path = f"{DESCRIPTIONS} [{ident}]"
+            if f"csv-row:{path}" not in self.include:
+                self._unjudged(path, ident, reason)
 
     def _add(self, what: str, path: str, reason: str) -> None:
         self.include.setdefault(f"{what}:{path}", {"what": what, "path": path, "reason": reason})
@@ -281,6 +290,8 @@ class Closure:
         vanilla = {"weapon": self.vanilla.wpn, "hull": self.vanilla.ship, "shipsystem": self.vanilla.system}.get(kind, {})
         if suffix and self.source.loaded and self.core_known and ident not in vanilla:
             self.missing.append(f"{key}: it has a table row but no {suffix} in a folder the game reads (RC8-100)")
+        elif ident in vanilla:  # the row is the mod's, the file the game's
+            self.from_vanilla.append(key)
 
     def _row(self, kind: str, ident: str, key: str, row: dict[str, str], why: str) -> None:
         self._add("csv-row", f"{self.table_of[kind]} [{ident}]", why)
@@ -305,10 +316,14 @@ class Closure:
 
     def _description(self, kind: str, ident: str, key: str) -> None:
         types = self.source.description_types.get(ident)
+        wanted = DESCRIPTION_TYPES.get(kind)
         if not types:
             return
-        wanted = DESCRIPTION_TYPES.get(kind)
-        if self.source.loaded and wanted in types and types[0] != wanted:
+        if wanted not in types:  # a row of another type is another thing's text (106.3), unless a script of this one shows it
+            self._texts_left.setdefault(ident, f"a text of type {types[0]} with this id, which the game does not show for {key}: "
+                           "not carried, and a script of the piece may show it")
+            return
+        if self.source.loaded and types[0] != wanted:
             # A gene names a row by its id alone, which is the first row's: the text of another type.
             self.missing.append(f"{DESCRIPTIONS} [{ident}] of type {wanted} ({key} description): a {types[0]} row of the same id stands "
                                 "before it, and a gene can name only the first")

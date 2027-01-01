@@ -78,8 +78,8 @@ def problems(made: object, core: Path | None, provider_roots: list[Path] | None)
         now = core_record(Path(core))
         if made.get("core_build") != now["core_build"]:
             found.append(f"made against core {made.get('core_build')}; the core given is {now['core_build']}")
-        elif made.get("core_sha256") != now["core_sha256"]:
-            found.append(f"made against another {made.get('core_build')} core than the one given: {core_difference(made, now)}")
+        elif (differs := core_difference(made, now)) not in (None, ONLY_SOURCES):  # the source zip beside a core is no part of the game
+            found.append(f"made against another {made.get('core_build')} core than the one given: {differs}")
     if provider_roots:
         rows = [row for row in made.get("providers") or [] if isinstance(row, dict)]
         ids = [str(row.get("id")) for row in rows]

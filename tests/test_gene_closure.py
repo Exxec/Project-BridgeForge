@@ -8,7 +8,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from bridgeforge.genome.closure import keys_read_by_class, keys_read_by_source, pointer, value_sha256
+from bridgeforge.genome.closure import pointer, value_sha256
+from bridgeforge.genome.settings_keys import keys_read_by_class, keys_read_by_source
 from bridgeforge.genome.gene import describe, validate
 from tests.support import resolved_temp_dir, write_text as _write
 
@@ -59,7 +60,7 @@ def _core(root: Path, with_commodities: bool) -> Path:
 class RuleTests(unittest.TestCase):
     def test_keys_read_by_source_take_literals_and_constants_not_mentions(self) -> None:
         text = SCRIPT + '\n// tank_mod_unused is only mentioned here\nString f = "tank_mod_unused";\n'
-        self.assertEqual(keys_read_by_source(text), {"tank_mod_rate", "tank_mod_sfx", "vanilla_only_key", "nowhere_key"})
+        self.assertEqual(keys_read_by_source(text), ({"tank_mod_rate", "tank_mod_sfx", "vanilla_only_key", "nowhere_key"}, False))
 
     def test_a_value_hash_ignores_layout_and_integral_floats(self) -> None:
         self.assertEqual(value_sha256(5), value_sha256(5.0))
@@ -113,7 +114,7 @@ class BytecodeTests(unittest.TestCase):
             subprocess.run([shutil.which("javac"), "-encoding", "UTF-8", "-proc:none", "-d", str(root / "out"), *files],
                            check=True, capture_output=True)
             keys = keys_read_by_class((root / "out" / "demo" / "Reader.class").read_bytes())
-        self.assertEqual(keys, {"compiled_key"})
+        self.assertEqual(keys, ({"compiled_key"}, False))
 
 
 if __name__ == "__main__":

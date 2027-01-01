@@ -31,8 +31,12 @@ _DESCRIPTOR = "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
 Pair = tuple[str, str]
 
 
-def _receiver(code: str, dot: int, variables: set[str]) -> bool | None:
-    """Whether the `getString` whose dot stands at `dot` is SettingsAPI's: False for a known settings library or the class's own
+def settings_variables(code: str) -> set[str]:
+    return set(_SETTINGS_VARIABLE.findall(code))
+
+
+def settings_receiver(code: str, dot: int, variables: set[str]) -> bool | None:
+    """Whether the call whose dot stands at `dot` is SettingsAPI's: False for a known settings library or the class's own
     method, None when the receiver is not known."""
     before = code[max(0, dot - _NEAR):dot]
     if _GETTER_BEFORE.search(before):
@@ -45,21 +49,21 @@ def _receiver(code: str, dot: int, variables: set[str]) -> bool | None:
     return False if name.group(1) in _SETTINGS_LIBRARIES or name.group(1) == "this" else None
 
 
-def texts_read_by_source(text: str, constants: dict[str, str]) -> tuple[set[Pair], bool]:
-    """({(category, id)} the source reads by constants, whether it reads others or may: a call on a receiver nobody knows)."""
+def texts_read_by_source(text: str, constants) -> tuple[set[Pair], bool]:
+    """({(category, id)} the source reads by constants (`constants.get(name)`), whether it reads others or may: a call on a receiver nobody knows)."""
     code = _blank_java_comments(text)
     pairs, computed = set(), False
-    variables = set(_SETTINGS_VARIABLE.findall(code))
+    variables = settings_variables(code)
     for match in _CALL.finditer(code):
-        ours = _receiver(code, match.start(), variables)
+        ours = settings_receiver(code, match.start(), variables)
         if ours is False:
             continue
         call = _CONSTANT_CALL.match(code, match.end())
         if call is None:
             computed = computed or _call_argument_count(_blank_java_comments(text, strings=True), match.end()) == 2
             continue
-        category = call.group(1) or constants.get(call.group(2).rsplit(".", 1)[-1])
-        ident = call.group(3) or constants.get(call.group(4).rsplit(".", 1)[-1])
+        category = call.group(1) or constants.get(call.group(2))
+        ident = call.group(3) or constants.get(call.group(4))
         if category and ident and ours:
             pairs.add((category, ident))
         else:
@@ -130,4 +134,4 @@ def text_needs(root: Path, pairs: set[Pair], computed: list[str], literals: set[
     return result
 
 
-__all__ = ["STRINGS_FILE", "text_needs", "texts_read_by_class", "texts_read_by_source"]
+__all__ = ["STRINGS_FILE", "settings_receiver", "settings_variables", "text_needs", "texts_read_by_class", "texts_read_by_source"]

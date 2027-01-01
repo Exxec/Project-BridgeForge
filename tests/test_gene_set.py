@@ -10,6 +10,7 @@ from contextlib import redirect_stderr
 from unittest import mock
 
 from bridgeforge.genome import gene_set
+from bridgeforge.genome.bank import member_bytes
 from bridgeforge.genome.evidence import check
 from bridgeforge.genome.gene import GeneError
 from bridgeforge.genome.proof import ProofError, build_carrier, cut_csv_row
@@ -45,13 +46,12 @@ class GeneSetPieceTests(unittest.TestCase):
         self.assertEqual([m["path"] for m in merged], ["a.png", "shared.png"])
         self.assertEqual(conflicts, [{"path": "a.png", "genes": ["a:x", "c:z"]}])
 
-    def test_a_file_held_whole_by_one_gene_and_in_part_by_another_is_a_conflict(self) -> None:
+    def test_a_file_held_whole_by_one_gene_and_in_part_by_another_is_no_conflict(self) -> None:
         genes = {"a:x": _gene("a:x", [("data/config/settings.json", "1" * 64), ("jars/x.jar", "4" * 64)]),
                  "b:y": _gene("b:y", [("data/config/settings.json#/key", "2" * 64), ("data/hullmods/hull_mods.csv [m]", "3" * 64),
                                       ("jars/x.jar!a/B.class", "5" * 64)])}
         _merged, conflicts = gene_set.merge_members(genes)
-        self.assertEqual(conflicts, [{"path": "jars/x.jar!a/B.class", "genes": ["a:x", "b:y"]},  # the csv row's table is not held whole
-                                     {"path": "data/config/settings.json#/key", "genes": ["a:x", "b:y"]}])
+        self.assertEqual(conflicts, [])  # one mod's files: the carrier takes the whole one (106.3, test_review_106_3_genome_b)
 
     def test_several_genes_write_one_table_one_settings_file_and_one_jar_once_each(self) -> None:
         genes = {"a:x": _gene("a:x", [("data/hullmods/hull_mods.csv [ma]", "1" * 64), ("data/config/settings.json#/ka", "2" * 64),
@@ -70,6 +70,7 @@ class GeneSetPieceTests(unittest.TestCase):
                 for entry in ("a/A.class", "b/B.class", "c/Shared.class", "d/Other.class"):
                     jar.writestr(entry, entry)
             carrier = root / "carrier"
+            merged = [{**m, "sha256": hashlib.sha256(member_bytes(mod, m["what"], m["path"])).hexdigest()} for m in merged]
             build_carrier(mod, {"identity": "0" * 64, "anchors": ["a:x and the 1 genes it needs"], "members": merged,
                                 "needs": {"mods": []}, "kind": "set", "registrations": []}, carrier)
             table = (carrier / "data/hullmods/hull_mods.csv").read_text(encoding="utf-8")

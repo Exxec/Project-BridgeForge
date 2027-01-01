@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 
 from bridgeforge.genome.campaign import campaign_ids, star_system_generators
-from bridgeforge.genome.closure import keys_read_by_class
+from bridgeforge.genome.settings_keys import keys_read_by_class
 from bridgeforge.genome.gene import CLOSABLE_KINDS, GeneError, describe, validate
 from bridgeforge.genome.proof import ProofError, prove
 from tests.support import resolved_temp_dir, write_text as _write
@@ -185,7 +185,7 @@ class StarSystemGeneTests(unittest.TestCase):
 
     def test_getstring_with_a_category_is_not_a_settings_key(self) -> None:
         with zipfile.ZipFile(self.mod / "jars" / "demo.jar") as jar:
-            self.assertEqual(keys_read_by_class(jar.read("demo/Gen.class")), {"demo_rate"})
+            self.assertEqual(keys_read_by_class(jar.read("demo/Gen.class")), ({"demo_rate"}, False))
 
     def test_an_id_two_mod_tables_define_is_named_both_ways_and_suspected(self) -> None:
         _write(self.mod / "data" / "campaign" / "market_conditions.csv", "id,name\ndemo_industry,Also a condition\n")
