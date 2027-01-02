@@ -91,6 +91,7 @@ def add_parser(subcommands) -> None:
     rebuild_jar_cmd.add_argument("--output", type=Path, help="where the rebuilt jar and compiled classes go (default: a new temp directory)")
     rebuild_jar_cmd.add_argument("--keep-class", action="append", default=[], metavar="PACKAGE/|CLASS", help="a package folder (lib/) or class (lib/L) that may be taken over from the old jar without source, for a library the jar bundles; recorded; repeatable. Any other class without source is REVIEW and not installed")
     rebuild_jar_cmd.add_argument("--allow-changed", action="append", default=[], metavar="NAME", help="a member name that may lose access or become (or stop being) static, or a superclass (path/Class) the class may now extend: the change is intended; repeatable")
+    rebuild_jar_cmd.add_argument("--allow-untranslated", action="append", default=[], metavar="CLASS", help="a class (path/Class) whose translated text the sources may put back into the author's language; repeatable")
     rebuild_jar_cmd.add_argument("--install", action="store_true", help="only when status is PASS: move the working copy's current jar to scratch/moved-<date>/ (logged in MOVES.log) and copy the rebuilt jar in")
     rebuild_jar_cmd.add_argument("--json", action="store_true")
     dj_cmd = subcommands.add_parser("decompile-jar", help="decompile a jar (Vineflower) into an editable source tree, the first step before rebuild-jar")
@@ -463,7 +464,8 @@ def _run_rebuild_jar(args: argparse.Namespace) -> int:
     from .rebuild_jar import RebuildJarError, rebuild_jar
     try:
         result = rebuild_jar(args.mod, args.sources, args.jar, vanilla_core=args.vanilla_core, jdk=args.jdk,
-                              provider_roots=args.providers, output=args.output, install=args.install, keep_classes=args.keep_class, allow_changed=args.allow_changed)
+                              provider_roots=args.providers, output=args.output, install=args.install, keep_classes=args.keep_class, allow_changed=args.allow_changed,
+                              allow_untranslated=args.allow_untranslated)
     except (RebuildJarError, ValueError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2
@@ -484,6 +486,10 @@ def _run_rebuild_jar(args: argparse.Namespace) -> int:
                     print(f"    {name} {why}")
             if comparison["forbidden_sandbox_references"]:
                 print(f"  forbidden sandbox references: {len(comparison['forbidden_sandbox_references'])} class(es)")
+            for why in comparison["translation_undone"][:10]:
+                print(f"  {why}")
+            for name, why in list(comparison["text_not_compared"].items())[:10]:
+                print(f"  {name}: its texts were not compared with the jar's in working/, so an undone translation would not show: {why}")
             if comparison["classes_without_source"]:
                 print(f"  no source, the original's bytes kept: {', '.join(comparison['classes_without_source'][:10])}")
             if comparison["classes_kept_on_request"]:

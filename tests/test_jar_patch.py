@@ -96,11 +96,11 @@ class JarPatchTests(unittest.TestCase):
 
     def test_what_is_and_what_is_not_an_undone_translation(self) -> None:
         # The cases of PR 496's review: each is (texts of the jar's nest, texts of the rebuild's).
-        from bridgeforge.bytecode import jar_patch
+        from bridgeforge.bytecode import jar_texts
 
         def undone(old: list[str], new: list[str]) -> bool:
-            with mock.patch.object(jar_patch, "_class_string_constants", lambda data: dict(enumerate(data))):
-                return bool(jar_patch._undone_translation("p/A", [old], [new]))  # type: ignore[list-item]
+            with mock.patch.object(jar_texts, "_class_string_constants", lambda data: dict(enumerate(data))):
+                return bool(jar_texts._undone_translation("p/A", [old], [new]))  # type: ignore[list-item]
 
         for why, old, new, expected in (
                 ("a word, in a class without other Chinese text", ["Gantry"], ["\u9f99\u95e8"], True),

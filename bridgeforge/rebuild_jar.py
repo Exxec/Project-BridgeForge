@@ -14,7 +14,8 @@ not the original's, and its first difference, to be read against what was meant 
 REVIEW means nothing was LOST but something else is worth a look (an addition, a non-normalized
 modifier change, another superclass or interface unless `--allow-changed` names it, an unparseable class, a forbidden sandbox reference, a class the sources do not
 hold: its old bytes are kept in the new jar and `classes_without_source` names it, unless `--keep-class` named
-it as one to take over, as for a library the mod bundles). FAIL means a class or member
+it as one to take over, as for a library the mod bundles; or a text of the author's language where the jar in working/ has a
+translation, unless `--allow-untranslated` names the class). FAIL means a class or member
 present in the original is missing from the rebuild and isn't one of the normalized cases -- other
 code (another mod, a save, rules.csv) may still reference it. `--install` only proceeds on PASS.
 
@@ -34,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from bridgeforge.bytecode.class_code import ClassCodeError, differences
+from bridgeforge.bytecode.jar_texts import text_changes, undone_translations
 from bridgeforge.bytecode.java_toolchain import ClasspathResult, assemble_classpath, find_jdk, run_javac
 from .explain_proofs import record_install
 from .file_hash import sha256_file
@@ -454,7 +456,7 @@ def _is_kept(name: str, pattern: str) -> bool:
 def _comparison_status(comparison: dict) -> str:
     if comparison["unexpected_member_or_class_loss"]:
         return "FAIL"
-    if comparison.get("classes_without_source") or comparison["unparseable_classes"] or comparison["forbidden_sandbox_references"] or comparison["has_unreviewed_additions"] or comparison.get("header_changes"):
+    if comparison.get("classes_without_source") or comparison["unparseable_classes"] or comparison["forbidden_sandbox_references"] or comparison["has_unreviewed_additions"] or comparison.get("header_changes") or comparison.get("translation_undone"):
         return "REVIEW"
     return "PASS"
 
@@ -498,10 +500,11 @@ def rebuild_jar(
     mod: Path, sources: str, jar: str, *,
     vanilla_core: Path | None = None, jdk: Path | None = None,
     provider_roots: list[Path] | None = None, output: Path | None = None, install: bool = False,
-    keep_classes: list[str] | None = None, allow_changed: list[str] | None = None,
+    keep_classes: list[str] | None = None, allow_changed: list[str] | None = None, allow_untranslated: list[str] | None = None,
 ) -> dict:
     """`keep_classes` names what may be taken over from the old jar without source: a bundled library's folder, or a class.
-    `allow_changed` names members whose modifiers, and superclasses or interfaces that, may change."""
+    `allow_changed` names members whose modifiers, and superclasses or interfaces that, may change. `allow_untranslated` names classes
+    whose translated text the sources may put back into the author's language."""
     keep = _keep_patterns(keep_classes or [])
     workspace, working = _resolve_workspace(Path(mod))
     sources_dir = _resolve_sources_dir(workspace, working, sources)
@@ -554,6 +557,12 @@ def rebuild_jar(
     unbuilt, comparison["synthetic_classes_kept"] = classes_without_source(original_jar.read_bytes(), built)
     comparison["classes_kept_on_request"] = [name for name in unbuilt if any(_is_kept(name, pattern) for pattern in keep)]
     comparison["classes_without_source"] = [name for name in unbuilt if name not in comparison["classes_kept_on_request"]]
+    # The jar about to be replaced holds the translation; the original named by --jar is often the author's own language.
+    replaced = working_jar if zipfile.is_zipfile(working_jar) else original_jar
+    shipped, made = _classes_from_jar(replaced.read_bytes()), {name: (classes_dir / name).read_bytes() for name in sorted(built)}
+    comparison["translation_undone"] = undone_translations(shipped, made, allow_untranslated)
+    comparison["text_not_compared"] = {name: why for name in sorted(shipped.keys() & made.keys())
+                                       for why in text_changes(shipped[name], made[name]).get("text_not_compared", [])}
     status = _comparison_status(comparison)
     result = {**result, "new_jar": str(new_jar_path), "comparison": comparison, "status": status}
 
@@ -564,6 +573,8 @@ def rebuild_jar(
                 result["install_note"] = (f"refused: status is {status}, not PASS; {len(comparison['classes_without_source'])} class(es) have no source and are the original's: "
                                           + ", ".join(comparison["classes_without_source"][:5])
                                           + ". For a library the jar bundles, name its folder: --keep-class lib/ (repeatable; or one class, lib/L)")
+            elif comparison["translation_undone"]:
+                result["install_note"] = f"refused: status is {status}, not PASS; {comparison['translation_undone'][0]}"
             return result
         if relative_jar is None:
             result["install_note"] = (f"refused: {original_jar} lies in no mod folder of this workspace, so where it belongs in working/ is not known; "

@@ -589,6 +589,8 @@ def _rebuild_attempt_jar(workspace: Path, packet: dict, attempt_dir: Path, sourc
     comparison = result.get("comparison") or {}
     if result.get("status") not in ("PASS", "REVIEW") or comparison.get("unexpected_member_or_class_loss"):
         raise EscalationError(f"the attempt's jar rebuild is {result.get('status')}: " + str(result.get("reason") or comparison.get("removed_classes") or "a class or member was lost"))
+    if comparison.get("translation_undone"):
+        raise EscalationError(f"the attempt's jar rebuild is refused: {comparison['translation_undone'][0]}")
     without_source = comparison.get("classes_without_source") or []
     lost = _lost_with_their_source(without_source, workspace / "working" / source_root, attempt_dir / "working" / source_root)
     if lost:
