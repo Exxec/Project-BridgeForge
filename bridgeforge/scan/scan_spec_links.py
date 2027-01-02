@@ -15,7 +15,7 @@ from .scan_common import _relative
 from .scan_dependencies import _dependency_roots
 from .scan_faction_files import dependencies_seen, faction_files, listed_faction_paths
 from .scan_hull_needs import UNSEEN_DEPENDENCY
-from .scan_json import _load_lenient_json_file
+from .scan_json import _load_lenient_json_file, _wing_ids_set
 from .scan_once import once_per_scan
 from .scan_ships import _ship_file_index, _skin_index
 from .scan_spec_files import spec_files
@@ -47,6 +47,14 @@ def _json(path: Path) -> dict:
 def variant_files(folder: Path) -> dict[str, str]:
     """{loadout id: its file's name} of one mod or the game. A loadout is its `variantId`, not its file name (104.41)."""
     return {_named_id(path) or path.stem: path.stem for path in spec_files(folder, ".variant")}
+
+
+def role_names_that_load(folders: Iterable[Path]) -> set[str]:
+    """The names a fleet role may hold: those of a loadout and, for one ending in `_wing`, of a wing as well. The game looks such a name up
+    as both and stops at start-up when either is missing (RC8-93)."""
+    sources = list(folders)
+    wings = set().union(*(_wing_ids_set(source / "data" / "hulls" / "wing_data.csv") for source in sources))
+    return {name for source in sources for name in variant_files(source) if name in wings or not name.endswith("_wing")}
 
 
 @once_per_scan

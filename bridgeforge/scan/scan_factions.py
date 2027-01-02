@@ -13,11 +13,16 @@ from .scan_faction_files import faction_files, listed_faction_paths
 from .scan_javatext import _blank_java_comments
 from .scan_json import _csv_header, _listed, _load_lenient_json_file, _read_csv_rows, _wing_ids_set
 from .scan_spec_files import specs_in
+from .scan_spec_links import role_names_that_load
+
+
+def _sources(root: Path, result: ScanResult, vanilla_core: Path | None) -> list[Path]:
+    """The mod, the game and the mods it depends on."""
+    return [root, *([vanilla_core] if vanilla_core else []), *(Path(d) for d in result.migration_context.get("dependency_roots") or [])]
 
 
 def _faction_files(root: Path, result: ScanResult, vanilla_core: Path | None) -> list[Path]:
-    folders = [root, *([vanilla_core] if vanilla_core else []), *(Path(d) for d in result.migration_context.get("dependency_roots") or [])]
-    return faction_files(root, listed_faction_paths(folders))
+    return faction_files(root, listed_faction_paths(_sources(root, result, vanilla_core)))
 
 
 def _lists_nothing(block: object) -> bool:
@@ -128,13 +133,15 @@ def _faction_market_evidence(root: Path, faction_id: str) -> str:
 
 
 def _scan_shiproles(root: Path, result: ScanResult, vanilla_core: Path | None) -> None:
-    """0.8a carrier rework: shipRoles keys must be variant ids, not wing ids or fighter-role names."""
+    """0.8a carrier rework: shipRoles keys must be variant ids, not wing ids or fighter-role names.
+    Seen in the game 2027-01-02 (DIAG-ROLEWING, RC8-93): `broadsword_wing` in a role of hegemony.faction is Fatal at start-up."""
     faction_dir = root / "data" / "world" / "factions"
     if not faction_dir.is_dir():
         return
     wing_ids = _wing_ids_set(root / "data" / "hulls" / "wing_data.csv")
     if vanilla_core is not None:
         wing_ids |= _wing_ids_set(vanilla_core / "data" / "hulls" / "wing_data.csv")
+    loads = role_names_that_load(_sources(root, result, vanilla_core))
     for path in _faction_files(root, result, vanilla_core):
         data = _load_lenient_json_file(path)
         if not isinstance(data, dict):
@@ -160,14 +167,14 @@ def _scan_shiproles(root: Path, result: ScanResult, vanilla_core: Path | None) -
             for key in sorted(block):
                 if key in FACTION_SPECIAL_ROLE_KEYS:
                     continue
-                if key.endswith("_wing") or key in wing_ids:
+                if (key.endswith("_wing") or key in wing_ids) and key not in loads:
                     result.add(
                         id="shiproles-wing-id",
                         category="factions",
                         severity="critical",
                         classification="MANUAL",
                         confidence="HIGH",
-                        explanation="0.98a resolves every shipRoles entry through a variant-only lookup. This key looks like a fighter wing id (the pre-0.8a convention), which is fatal at load rather than being ignored.",
+                        explanation="The game looks up every shipRoles entry as a loadout. This key is a fighter wing's id (the pre-0.8a convention) or ends like one, and stops the game at start-up (RC8-93). Name a loadout instead: for a wing that exists, the one in the `variant` column of its wing_data.csv row.",
                         file=relative,
                         evidence=[f"role:{role_name}", f"key:{key}"],
                     )

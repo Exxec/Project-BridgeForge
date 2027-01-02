@@ -192,7 +192,7 @@ Reviewed 2026-12-28 at 0aeb6292 by two fresh read-only agents, one for jars and 
 | E8 | K6 | hull and engine styles and phase sprites are checked for genes, not for mods | shown | fixed: one module for both |
 | E9 | K8 | faction files laid over a dependency's faction are skipped | shown | fixed |
 | E10 | K6 | a wing's variant, a module's variant, a hull's system and several images are checked by nobody | shown | fixed (RC8-95, RC8-96), as REVIEW |
-| E11 | K6 | false alarms: a mission naming `<hull>_Hull`; a dependency's skins and hulls | shown | fixed; whether `shiproles-wing-id` is a real fault at all needs one rig boot |
+| E11 | K6 | false alarms: a mission naming `<hull>_Hull`; a dependency's skins and hulls | shown | fixed; `shiproles-wing-id` is a real fault, seen in one rig boot 2027-01-02 (RC8-93) |
 
 **Second review.** Two fresh agents reviewed the fixes, 2026-12-28: 20 more faults (11 in jars and Java, 9 in data files), all fixed. The costliest were made by the first fixes: an old
 game method an abstract class passes on was hidden, the `buttonPressed` fixer could replace a working inherited handler, `patch-jar-class` refused classes that had shipped with a refused name,
