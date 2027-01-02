@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.4.5 (unreleased)
+
 ## 0.4.4 (2027-01-01)
 
 Version 0.4.3 was neither tagged nor published, so this release brings its changes too; they are listed one by one under
