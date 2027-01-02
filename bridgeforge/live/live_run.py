@@ -290,6 +290,9 @@ def generic_new_game(hands: Hands, done: Callable[[], bool], shots_dir: Path | N
     return run_pages(lambda fx, fy: (hands.front(), hands.click(fx, fy)), hands.sleep, lambda: _screen(hands), done, shots_dir=shots_dir, fills=hands.button_fills)
 
 
+LEAVE_TRIES = 3
+
+
 def _leave_campaign(hands: Hands) -> None:
     hands.front()
     hands.key(ESCAPE_KEY)
@@ -302,7 +305,9 @@ def _leave_campaign(hands: Hands) -> None:
 
 def to_mission_list(hands: Hands, log: Path) -> bool | None:
     """From the campaign map (or the combat result) to the main menu's mission list. 96.9: when the screen can be read and shows no
-    main menu after leaving, a screenshot is taken (<log>.leave-campaign.png) and the Escape, Exit and OK are sent once more; False when the
+    main menu after leaving, a screenshot is taken (<log>.leave-campaign.png) and the Escape, Exit and OK are sent up to twice more: when the
+    player's fleet has docked, one Escape goes to closing the station's dialog (RC10-TERRAF1-20270102, a click on Nexerelin's closed
+    opening dialog had set its course; the second Escape closed it, and no third came). False when the
     menu is still not there (nothing more is clicked), True when it was, None when the screen could not be read (the blind
     clicks stand, as before)."""
     _leave_campaign(hands)
@@ -310,8 +315,11 @@ def to_mission_list(hands: Hands, log: Path) -> bool | None:
     if shown is False:
         if hands.capture:
             hands.capture(Path(f"{log}.leave-campaign.png"))
-        _leave_campaign(hands)
-        shown = _main_menu_shown(hands)
+        for _ in range(LEAVE_TRIES - 1):
+            _leave_campaign(hands)
+            shown = _main_menu_shown(hands)
+            if shown is not False:
+                break
         if shown is False:
             return False
     if shown:  # 98.11: a picture of the menu as it was read, for telling eight buttons and a stray band from nine
@@ -576,7 +584,7 @@ def _drive(log: Path, hands: Hands, result: LiveResult, at: list[str], menu_time
     at[0] = "leave-campaign"
     left = to_mission_list(hands, log)
     if left is False:
-        return stuck("leave-campaign", "no main menu on screen after Escape, Exit and OK, also after one retry: the keys did not reach "
+        return stuck("leave-campaign", "no main menu on screen after Escape, Exit and OK, also after two retries: the keys did not reach "
                                        f"the game or a dialog is open; screenshot {log}.leave-campaign.png")
     listed = mission_list_up(hands)
     shot = _capture(hands, log, "mission-list")
