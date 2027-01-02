@@ -61,7 +61,7 @@ None.
 ## DONE (349; the latest 15 by date)
 
 - [104.73](../ROADMAP-3.md#L1586) **Repairs of a loose script that a jar hides** 2027-01-02 (#495)
-- [104.74](../ROADMAP-3.md#L1594) **Hull-mod text that needs a ship** 2027-01-02 (#496)
+- [104.74](../ROADMAP-3.md#L1594) **Hull-mod text that needs a ship** 2027-01-02 (#497)
 - [128.3](../ROADMAP-3.md#L715) **One queue for every kind of live run** 2027-01-01 (#483)
 - [128.2](../ROADMAP-3.md#L707) **Let the test battle read its scenarios from a file** 2026-12-31 (#477)
 - [129.1](../ROADMAP-3.md#L735) **Playtest kit** 2026-12-31 (#477)

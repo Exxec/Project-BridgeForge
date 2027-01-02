@@ -1605,7 +1605,7 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   jar about to be replaced; the second refuses an attempt made before that jar last changed. Epta Consortium, the last of the 24, passed RC10-EPTA1 (82 pages, none failed). No scanner check: whether a null ship reaches a use needs the code run, which the probe does.
   Not asked in the game: Ironclads, and three archives the rig does not hold. Tests: `test_jar_patch`, `test_review_106_3_area8`,
   `test_hullmod_state_jar`, `test_scanner`, `test_rebuild_jar`.
-  Status: DONE 2027-01-02 (#496)
+  Status: DONE 2027-01-02 (#497)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
