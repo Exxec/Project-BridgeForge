@@ -94,6 +94,20 @@ class JarPatchTests(unittest.TestCase):
             result = self._rebuilt(root, self._shipped_as(root, "\u9f99\u95e8"), "\u9f99\u95e8\u540a")
         self.assertEqual(result["status"], "PASS", result)
 
+    def test_the_command_fails_and_shows_both_texts_of_an_undone_translation(self) -> None:
+        import contextlib
+        import io
+
+        from bridgeforge import cli
+        with resolved_temp_dir() as root:
+            ws = self._shipped_as(root, "Gantry crane")
+            self._rebuilt(root, ws, "\u9f99\u95e8\u540a")  # leaves the source to give the command
+            shown = io.StringIO()
+            with contextlib.redirect_stdout(shown):
+                code = cli.main(["patch-jar-class", str(ws), str(root / "edit" / "Gantry.java"), "--jar", "jars/mod.jar", "--install"])
+        self.assertEqual(code, 1)
+        self.assertRegex(shown.getvalue(), r"REFUSED: jars/mod.jar\n[\s\S]*  refused: .*'\u9f99\u95e8\u540a'.*'Gantry crane'")
+
     def test_the_methods_whose_code_changed_are_named(self) -> None:
         import contextlib
         import io
