@@ -55,6 +55,24 @@ class RoleWingTests(unittest.TestCase):
             with self.assertRaisesRegex(FixerError, "No .faction file"):
                 compute_fix(next(root.glob("case*/tm")), "shiproles-wing-id")
 
+    def test_a_loadout_named_like_a_wing_that_does_not_exist_is_still_fatal(self) -> None:
+        # The game asks for the wing first. A scan without the game's files has only shiproles-wing-id to say so.
+        from bridgeforge.fixers import FixerError, compute_fix
+        ghost = {"data/variants/ghost_wing.variant": variant("ghost_wing", "tm_boat"), ROLES: '{"combatSmall":{"ghost_wing":1}}'}
+        own = {**ghost, OURS: json.dumps({**FACTION, "shipRoles": {"combatSmall": {"ghost_wing": 1}}})}
+        with resolved_temp_dir() as root:
+            self.assertEqual([f.evidence[0] for f in findings(root, ("ship-role-variant-missing",), ghost)], ["wing:ghost_wing"])
+            mod = write_all(root / "own" / "tm", {**MOD, "mod_info.json": info("tm"), **own})
+            self.assertEqual([f.id for f in scan_mod(mod).findings if f.id == "shiproles-wing-id"], ["shiproles-wing-id"])
+            with self.assertRaisesRegex(FixerError, "ghost_wing"):
+                compute_fix(mod, "shiproles-wing-id")
+
+    def test_a_dependencys_loadout_of_that_name_counts(self) -> None:
+        own = {OURS: json.dumps({**FACTION, "shipRoles": {"combatSmall": {"lib_wing": 1}}})}
+        library = {"data/hulls/wing_data.csv": WINGS + "lib_wing,lib_wing,FIGHTER,x\n", "data/variants/lib_wing.variant": variant("lib_wing", "wolf")}
+        with resolved_temp_dir() as root:
+            self.assertEqual(findings(root, ("ship-role-variant-missing", "shiproles-wing-id"), own, library=library), [])
+
     def test_a_factions_own_roles(self) -> None:
         faction = {**FACTION, "shipRoles": {"combatSmall": {"nope_wing": 1, "tm_ftr_wing": 1}}}
         with resolved_temp_dir() as root:

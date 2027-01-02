@@ -586,6 +586,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_source_class_index` | `(root: Path) -> dict[str, str]` | {class: its source}, for every class a file declares, a nested one as `Outer$Inner` (the name data and the JVM use). When a class has two, the one under data/ is given, since the game compiles that one, and there the one in the file of its name (FuzzyPack declares weaponbuff in weaponbuff.java and in small.java). |
 | `_source_fields` | `(declarations: str) -> list[tuple[str, str, str]]` | (type, name, statement) of each field, as if it stood alone: `private float t, u;` declares two, and until 106.3 only the last was named. |
 | `_source_uses` | `(text: str) -> Iterator[Use]` | - |
+| `_sources` | `(root: Path, result: ScanResult, vanilla_core: Path \| None) -> list[Path]` | The mod, the game and the mods it depends on. |
 | `_sources_mentioning` | `(root: Path, dotted: list[str]) -> dict[str, str]` | {relative source path: class name} for .java files that mention any dotted package. |
 | `_speaks_of` | `(condition: str, own: re.Pattern, library: str, dependency_id: str, nothing: set[str]) -> bool` | The condition holds a flag named after the library, and none of `nothing`. A call on the library's `own` class asks nothing. |
 | `_spec` | `(path: Path) -> dict` | - |

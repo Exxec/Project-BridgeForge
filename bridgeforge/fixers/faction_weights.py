@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from ..build_tag import _structural_depths
 from bridgeforge.scan.scanner import FACTION_SPECIAL_ROLE_KEYS, LEGACY_PERSONALITY_IDS, _load_lenient_json_file, _parse_json, _wing_id_variant_map, _wing_ids_set
-from bridgeforge.scan.scan_spec_links import names_a_wing, variant_files
+from bridgeforge.scan.scan_spec_links import role_names_that_load
 from .common import FileChange, FixerError, _decode, _encode
 from .encoding import _referencing_bytes
 
@@ -150,11 +150,11 @@ def _fix_faction_trait_weight_legacy_personality_id(root: Path, options: dict) -
 
 
 def _fix_shiproles_wing_id(root: Path, options: dict) -> list[FileChange]:
-    """Rename a `shipRoles.<role>` fighter-wing id to the variant id 0.98a actually resolves,
+    """Rename a `shipRoles.<role>` fighter-wing id to the id of the wing's own variant,
     surgically - only the flagged key/value text is touched.
 
-    0.98a's `shipRoles` only resolves variant ids (the pre-0.8a convention read a wing id instead,
-    which is fatal at load rather than ignored). The correct replacement is that wing's own
+    The game looks every name up as a variant, whatever else it is, and a wing's id (the pre-0.8a convention) stops it at
+    start-up (RC8-93). A name that a variant also has loads and is left alone. The correct replacement is that wing's own
     `variant` column in `data/hulls/wing_data.csv` - the same file/column the scanner's own
     `shiproles-wing-id` check reads to decide a key "looks like a fighter wing id" in the first
     place, so the fixer and the check agree on what counts as a wing id.
@@ -169,7 +169,7 @@ def _fix_shiproles_wing_id(root: Path, options: dict) -> list[FileChange]:
     wing_ids = _wing_ids_set(root / "data" / "hulls" / "wing_data.csv")
     if vanilla_core:
         wing_ids |= _wing_ids_set(Path(vanilla_core) / "data" / "hulls" / "wing_data.csv")
-    loadouts = {name for folder in (root, vanilla_core) if folder for name in variant_files(Path(folder))}
+    loads = role_names_that_load([root, *([Path(vanilla_core)] if vanilla_core else [])])
 
     changes: list[FileChange] = []
     for path in sorted(faction_dir.glob("*.faction")):
@@ -181,7 +181,7 @@ def _fix_shiproles_wing_id(root: Path, options: dict) -> list[FileChange]:
             continue
 
         def is_wing_key(key: str) -> bool:
-            return key not in FACTION_SPECIAL_ROLE_KEYS and names_a_wing(key, wing_ids, loadouts)
+            return key not in FACTION_SPECIAL_ROLE_KEYS and (key.endswith("_wing") or key in wing_ids) and key not in loads
 
         affected_roles = sorted(
             role for role, block in ship_roles.items()
