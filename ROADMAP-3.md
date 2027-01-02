@@ -1601,7 +1601,8 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   next played; `patch-jar-class` names the methods and texts a rebuild changes and refuses one that puts an untranslated text back (Mirfak
   Parcel Service: its `src/` is Chinese, its jar the translation). Two checks were wrong about three of the mods: `campaign-memory-live-object`
   no longer reports an intel, event or fleet group stored the way the game stores its own, nor `hullmod-instance-state` a field of a jar's class
-  that only its uncalled getter reads. No scanner check: whether a null ship reaches a use needs the code run, which the probe does.
+  that only its uncalled getter reads. `rebuild-jar` has no such
+  guard yet. No scanner check: whether a null ship reaches a use needs the code run, which the probe does.
   Not asked in the game: Ironclads, and three archives the rig does not hold. Tests: `test_jar_patch`, `test_review_106_3_area8`,
   `test_hullmod_state_jar`, `test_scanner`.
   Status: OPEN

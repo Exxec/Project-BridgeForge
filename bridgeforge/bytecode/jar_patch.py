@@ -39,10 +39,11 @@ from bridgeforge.mod_files import jar_files, read_mod_info
 from bridgeforge.rebuild_jar import _closed_to_others, _diff_class, _parse_class, _ParsedClass
 from bridgeforge.scan.scan_classfile import _parse_class_file, iter_class_files_in_jars
 from bridgeforge.scan.scan_sandbox import sandbox_forbidden
-from bridgeforge.translation_formats import _class_string_constants, _has_cjk
+from bridgeforge.translation_formats import _class_string_constants
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
 
 SCHEMA_VERSION = 1
+_UNTRANSLATED = re.compile("[\u0400-\u04ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]")  # Cyrillic, kana, Han, Hangul
 _NOISE = re.compile(r"StringBuilder|String\.valueOf|StringConcatFactory|makeConcat|Logger|getLogger")
 
 
@@ -308,27 +309,46 @@ def _code_changes(pairs: dict[str, tuple[bytes, bytes]], javap: Path) -> dict[st
         return {name: [f"not compared: {exc}"] for name in pairs}
 
 
-def _text_changes(name: str, old: bytes, new: bytes, allowed: set[str]) -> tuple[dict[str, list[str]], list[str]]:
-    """(the texts of the jar's class the rebuild lacks and those it adds, why it may not go in). Mirfak Parcel Service (2027-01-02): its
-    `src/` is the author's Chinese, its jar the English translation, so a build of one corrected source put the Chinese text back and
-    passed every other check. An author's own edit of a Chinese text takes a Chinese one away, so it is not refused."""
-    had, has = (Counter(_class_string_constants(data).values()) for data in (old, new))
-    lost, added = sorted((had - has).keys()), sorted((has - had).keys())
-    rows = {key: texts for key, texts in (("text_lost", lost), ("text_added", added)) if texts}
-    foreign = [text for text in added if _has_cjk(text)]
-    translated = [text for text in lost if not _has_cjk(text) and any(char.isalpha() for char in text)]
-    if not foreign or not translated or name.removesuffix(".class") in allowed:
-        return rows, []
-    return rows, [f"{name}: the source brings back untranslated text ({foreign[0][:60]!r}) where the jar has {translated[0][:60]!r}: it would undo a "
-                  f"translation. Edit a source that holds the jar's text (or name {name.removesuffix('.class')} with --allow-changed if intended)"]
+def _texts(data: bytes) -> Counter:
+    """A class's texts, each piece of a concatenation by itself: javac writes `"a " + n + " b"` as one recipe or as two strings."""
+    return Counter(piece for text in _class_string_constants(data).values() for piece in re.split("[\x01\x02]", text) if piece.strip())
+
+
+def _text_changes(old: bytes, new: bytes) -> dict[str, list[str]]:
+    """The texts of the jar's class that the rebuild lacks, and those it adds."""
+    try:
+        had, has = _texts(old), _texts(new)
+    except ValueError as exc:  # half of a surrogate pair, as a regular expression over them holds
+        return {"text_not_compared": [str(exc)]}
+    return {key: texts for key, texts in (("text_lost", sorted((had - has).keys())), ("text_added", sorted((has - had).keys()))) if texts}
+
+
+def _undone_translation(outer: str, old: list[bytes], new: list[bytes]) -> list[str]:
+    """Why a class and its nested ones may not go in: the source would put the author's language back over a translation. Mirfak Parcel Service
+    (2027-01-02): its `src/` is the author's Chinese, its jar the English translation, and a build of one corrected source passed every other
+    check. Compared over the whole nest, as anonymous classes change places. An author's own edit of a Chinese text takes a Chinese one away,
+    and an id that changes beside it is one word, so neither is refused."""
+    try:
+        had, has = (sum(map(_texts, side), Counter()) for side in (old, new))
+    except ValueError:
+        return []  # `_text_changes` says so in the class's row
+    foreign = sorted(text for text in has.keys() - had.keys() if _UNTRANSLATED.search(text))
+    words = re.compile(r"[^\W\d_]" if not any(map(_UNTRANSLATED.search, had)) else r"[^\W\d_]\s+[^\W\d_]")  # a class with no such text: any word
+    translated = sorted(text for text in had.keys() - has.keys() if not _UNTRANSLATED.search(text) and words.search(text))
+    if not foreign or not translated:
+        return []
+    return [f"{outer}: the source brings back untranslated text ({foreign[0][:60]!r}) where the jar has {translated[0][:60]!r}: it would undo a "
+            f"translation. Edit a source that holds the jar's text (or, if intended, build it with patch-jar-class --allow-untranslated {outer})"]
 
 
 def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla_core: Path | None = None,
                       provider_roots: list[Path] | None = None, source_root: str | None = None,
                       allow_removed: list[str] | None = None, install: bool = False, jdk: Path | None = None,
                       extra_classpath: list[Path] | None = None, release: str | None = None, allow_changed: list[str] | None = None,
+                      allow_untranslated: list[str] | None = None,
                       same_code: Rewrites | None = None, guard: Callable[[dict[str, bytes]], list[str]] | None = None) -> dict:
-    """`allow_changed`: members that may lose access or change static, a new superclass, and a class whose translation may go, by name. `same_code`: refuse unless the sources
+    """`allow_changed`: members that may lose access or change static, and a new superclass, by name. `allow_untranslated`: classes
+    (path/Class) whose translated text may go. `same_code`: refuse unless the sources
     give the jar's own code but for these rewrites. `guard`: given the new classes, says why one may not go in."""
     workspace = Path(workspace).expanduser().resolve()
     working = workspace / "working"
@@ -360,10 +380,12 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
         row, why = _new_class(name, data, jar) if name not in shipped else \
             _compare_class(name, shipped[name], data, jdk_info.javap, set(allow_removed or []), set(allow_changed or []))
         if name in shipped and len(row) > 1:  # a class that could not be read has its name only
-            texts, undone = _text_changes(name, shipped[name], data, set(allow_changed or []))
-            row, why = {**row, **texts}, why + undone
+            row = {**row, **_text_changes(shipped[name], data)}
         result["classes"].append(row)
         refusals += why
+    for outer in sorted({name.removesuffix(".class").partition("$")[0] for name in new_classes} - {name.replace(".", "/") for name in allow_untranslated or []}):
+        nest = [name for name in new_classes if name.removesuffix(".class").partition("$")[0] == outer]
+        refusals += _undone_translation(outer, [shipped[name] for name in nest if name in shipped], [new_classes[name] for name in nest])
     readable = {row["class"] for row in result["classes"] if "null_checks" in row}
     changes = _code_changes({name: (shipped[name], data) for name, data in new_classes.items() if name in readable}, jdk_info.javap)
     result["classes"] = [{**row, "code_changed": changes[row["class"]]} if row["class"] in changes else row for row in result["classes"]]

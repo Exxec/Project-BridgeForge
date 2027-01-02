@@ -5,6 +5,7 @@ import subprocess
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from bridgeforge.bytecode.jar_patch import patch_jar_classes
 from tests.support import javac_path, resolved_temp_dir
@@ -67,7 +68,6 @@ class JarPatchTests(unittest.TestCase):
 
     def _shipped_as(self, root: Path, text: str) -> Path:
         """A workspace whose jar was built from ORIGINAL with `text` in place of "a"."""
-        from unittest import mock
         with mock.patch(f"{__name__}.ORIGINAL", ORIGINAL.replace('m.get("a")', f'm.get("{text}")')):
             return self._workspace(root)
 
@@ -82,7 +82,7 @@ class JarPatchTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             ws = self._shipped_as(root, "Gantry crane")
             undone = self._rebuilt(root, ws, "\u9f99\u95e8\u540a", install=True)
-            named = self._rebuilt(root, ws, "\u9f99\u95e8\u540a", allow_changed=["data/hullmods/Gantry"])
+            named = self._rebuilt(root, ws, "\u9f99\u95e8\u540a", allow_untranslated=["data/hullmods/Gantry"])
             reworded = self._rebuilt(root, ws, "Gantry")
         self.assertEqual((undone["status"], undone["installed"]), ("REFUSED", False))
         self.assertIn("it would undo a translation", undone["refusals"][0])
@@ -93,6 +93,31 @@ class JarPatchTests(unittest.TestCase):
         with resolved_temp_dir() as root:
             result = self._rebuilt(root, self._shipped_as(root, "\u9f99\u95e8"), "\u9f99\u95e8\u540a")
         self.assertEqual(result["status"], "PASS", result)
+
+    def test_what_is_and_what_is_not_an_undone_translation(self) -> None:
+        # The cases of PR 496's review: each is (texts of the jar's nest, texts of the rebuild's).
+        from bridgeforge.bytecode import jar_patch
+
+        def undone(old: list[str], new: list[str]) -> bool:
+            with mock.patch.object(jar_patch, "_class_string_constants", lambda data: dict(enumerate(data))):
+                return bool(jar_patch._undone_translation("p/A", [old], [new]))  # type: ignore[list-item]
+
+        for why, old, new, expected in (
+                ("a word, in a class without other Chinese text", ["Gantry"], ["\u9f99\u95e8"], True),
+                ("a sentence, in a class that is partly Chinese", ["\u6218", "Gantry crane"], ["\u6218", "\u9f99\u95e8"], True),
+                ("the original stood in brackets", ["Gantry crane (\u9f99\u95e8)", "Gantry crane"], ["\u9f99\u95e8"], True),
+                ("kana", ["Gantry"], ["\u30ac\u30f3"], True), ("Cyrillic", ["Gantry"], ["\u043a\u0440\u0430\u043d"], True),
+                ("an author's edit beside a changed id", ["\u9f99\u95e8", "hm_old"], ["\u9f99\u95e8\u540a", "hm_new"], False),
+                ("the same text put together another way", ["\u4f24\u5bb3 ", " su"], ["\u4f24\u5bb3 \x01 su"], False),
+                ("an English text reworded", ["Gantry crane"], ["Crane"], False)):
+            with self.subTest(why):
+                self.assertIs(undone(old, new), expected)
+
+    def test_a_text_with_half_a_surrogate_pair_is_not_compared(self) -> None:
+        with resolved_temp_dir() as root:
+            result = self._rebuilt(root, self._workspace(root), "\\ud800")
+        self.assertEqual(result["status"], "PASS", result)
+        self.assertTrue(result["classes"][0]["text_not_compared"])
 
     def test_the_command_fails_and_shows_both_texts_of_an_undone_translation(self) -> None:
         import contextlib

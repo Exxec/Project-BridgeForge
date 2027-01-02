@@ -697,6 +697,23 @@ class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object un
                 (root / "src" / "Crusade.java").write_text(f"class Crusade {declared} {store}", encoding="utf-8")
                 self.assertEqual("campaign-memory-live-object" in {item.id for item in scan_mod(root).findings}, reported)
 
+    def test_only_the_class_that_stores_itself_decides(self) -> None:
+        # PR 496's review: an intel's file often holds panels, and an intel may hold parts of the screen.
+        from bridgeforge.scan.scan_memory import stores_live_self
+        call = "void save(MemoryAPI memory) { memory.set(\"$x\", this); }"
+        for text, live in (
+                (f"class P extends BaseCustomUIPanelPlugin {{ {call} static class Y extends BaseIntelPlugin {{ }} }}", True),
+                (f"class I extends BaseIntelPlugin {{ class P extends BaseCustomUIPanelPlugin {{ {call} }} }}", True),
+                (f"/* like class Foo extends BaseIntelPlugin {{ */ class P extends BaseCustomUIPanelPlugin {{ {call} }}", True),
+                (f"class I extends BaseIntelPlugin {{ private CustomPanelAPI panel; {call} }}", True),
+                (f"class I extends BaseIntelPlugin {{ protected com.fs.starfarer.api.ui.TooltipMakerAPI tip = null; {call} }}", True),
+                (f"class I extends BaseIntelPlugin {{ private transient CustomPanelAPI panel; {call} }}", False),
+                (f"class I extends BaseIntelPlugin {{ void draw() {{ CustomPanelAPI panel = null; }} {call} }}", False),
+                (f"class I extends BaseIntelPlugin {{ class P extends BaseCustomUIPanelPlugin {{ CustomPanelAPI p; }} {call} }}", False),
+                ("class P extends BaseCustomUIPanelPlugin { /* memory.set(KEY, this); */ }", False)):
+            with self.subTest(text):
+                self.assertIs(stores_live_self(text), live)
+
     def test_scanner_reports_live_objects_and_external_keys_in_campaign_memory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

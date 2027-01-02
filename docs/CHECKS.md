@@ -514,6 +514,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_orgjson_separators` | `(text: str) -> tuple[str, set[str]]` | org.json also accepts `;` between pairs/elements and `=` or `=>` between key and value. |
 | `_override_fits` | `(slot_type: str, mount_override: str) -> bool` | - |
 | `_own` | `(variable: str) -> str` | - |
+| `_own_fields` | `(body: str) -> str` | A class body without what its methods and inner classes hold. |
 | `_own_names` | `(code: str) -> list[str]` | - |
 | `_own_specs` | `(root: Path, below: list[Path], folder: str, suffix: str) -> dict[str, dict]` | The mod's spec files, each laid over the files of the same path below it, as the game merges them. |
 | `_own_types` | `(code: str) -> list[str]` | - |

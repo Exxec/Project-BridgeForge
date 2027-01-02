@@ -211,13 +211,6 @@ TARGET_INTERFACE_CONTRACTS: dict[str, dict[str, Any]] = {
 }
 
 
-# A class that may put itself in campaign memory. A Random holds primitive state only (KIND-STRANGER Vesperon). An intel, event or fleet group is
-# in the save already, in the intel manager or the sector's scripts, and the game stores its own the same way: `set(KEY, this)` or
-# `set("$.._eventRef", this)` in BaseIntelPlugin, BaseMissionIntel, BaseEventIntel, BaseEventManager, BaseEventPlugin, FleetGroupIntel, BlockadeFGI,
-# GenericRaidFGI and BaseHubMission classes (RC10's starfarer.api.zip, 2027-01-02; the Knights Templar's TemCrusadeFGI, 104.74).
-SAVED_BY_THE_GAME_PATTERN = re.compile(
-    r"\bclass\s+\w+\s+extends\s+(?:[\w.]+\.)?(?:Random|BaseIntelPlugin|BaseMissionIntel|BaseEventIntel|BaseEventManager|BaseEventPlugin|FleetGroupIntel"
-    r"|BlockadeFGI|GenericRaidFGI|BaseHubMission|HubMissionWithSearch|HubMissionWithTriggers|HubMissionWithBarEvent)\b")
 MEMORY_SELF_STORE_PATTERN = re.compile(
     r"(?:\b\w*(?:memory|mem)\w*\s*|\.getMemoryWithoutUpdate\(\)\s*)\.set\s*\(\s*[^,]+\s*,\s*this\b",
     re.I,

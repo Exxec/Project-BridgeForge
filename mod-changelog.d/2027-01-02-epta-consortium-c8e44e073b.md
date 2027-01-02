@@ -1,1 +1,0 @@
-- **Epta Consortium** 2.1.3+bf.5: The Codex shows the text of five hull mods (4Saken Overrides, Triplicate Systems, Weapon Overcharge, Helmet, Extreme Overhauls) instead of an error line. Shown in the game before and after the repair.
