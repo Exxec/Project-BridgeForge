@@ -130,15 +130,19 @@ class RecordingTests(unittest.TestCase):
 
     def test_a_failing_sample_is_a_row_and_the_record_goes_on(self) -> None:
         calls = []
+        enough = threading.Event()  # not a fixed time: a busy machine wrote 2 rows in 0.1 s (2027-01-01)
 
         def take(_pids):
             calls.append(1)
             if len(calls) == 2:
                 raise OSError("user32 said no")
+            if len(calls) > 3:
+                enough.set()
             return 1, 1, 0, 0, "game"
 
         with resolved_temp_dir() as folder:
-            self._record(folder / "x.csv", lambda: {42}, take, seconds=0.1)
+            with rec.recording(folder / "x.csv", lambda: {42}, interval=0.01, take=take):
+                self.assertTrue(enough.wait(60))
             kinds = [line.split(",")[rec.KIND_COLUMN] for line in (folder / "x.csv").read_text(encoding="ascii").splitlines()[1:]]
             found = rec.summary(folder / "x.csv")
         self.assertEqual(kinds[:3], ["game", "error", "game"])
