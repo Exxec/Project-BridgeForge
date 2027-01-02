@@ -387,11 +387,20 @@ class CommandTests(unittest.TestCase):
 
     def test_what_a_stopped_command_started_ends_with_it(self):
         with resolved_temp_dir() as root:
-            late = root / "late"
-            inner = f"import time, pathlib; time.sleep(4); pathlib.Path({str(late)!r}).touch()"
+            # the inner program acts only when told to, after the stop: with fixed times a busy machine stopped it too late (2027-01-01)
+            started, go, late = root / "started", root / "go", root / "late"
+            inner = ("import time, pathlib; p = pathlib.Path; "
+                     f"p({str(started)!r}).touch(); end = time.monotonic() + 60\n"
+                     f"while time.monotonic() < end and not p({str(go)!r}).exists(): time.sleep(0.05)\n"
+                     f"if p({str(go)!r}).exists(): p({str(late)!r}).touch()")
             outer = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {inner!r}])"
-            self.assertIsNone(execute([sys.executable, "-c", outer], root / "a.log", 2))
-            time.sleep(4)
+            for limit in (2, 10, 40):
+                self.assertIsNone(execute([sys.executable, "-c", outer], root / "a.log", limit))
+                if started.exists():
+                    break
+            self.assertTrue(started.exists())
+            go.touch()
+            time.sleep(1.5)
             self.assertFalse(late.exists())
 
     def test_the_command_line_says_what_passed(self):
