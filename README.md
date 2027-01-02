@@ -6,7 +6,7 @@ Revivals target Starsector 0.98.5a-RC10 / Java 17 (the second 0.98.5a hotfix, si
 (`bridgeforge target show`). A clean scan or successful compile is not proof that a mod loads, preserves its features
 or is safe for existing saves.
 
-**Version status, checked 2027-01-01:** this checkout identifies as 0.4.3, which is neither tagged nor published (the bundled probe mod is 0.3.20). The newest published release is
+**Version status, checked 2027-01-01:** this checkout identifies as 0.4.4 (the bundled probe mod is 0.3.20); 0.4.3 was neither tagged nor published. The release before it is
 [0.4.2](https://github.com/Exxec/Project-BridgeForge/releases/tag/v0.4.2), a full release, like
 [0.4.1](https://github.com/Exxec/Project-BridgeForge/releases/tag/v0.4.1) before it (earlier ones are pre-releases). 0.4.1
 fixed four security problems found in 0.4.0: do not use 0.4.0 on mods you do not trust. 0.3.0 was tagged but never published.
