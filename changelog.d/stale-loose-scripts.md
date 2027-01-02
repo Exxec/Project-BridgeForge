@@ -1,0 +1,1 @@
+- `jar-source-not-rebuilt` also reports a changed loose script under `data/` while the mod's jar still holds the author's class of that name: the jar's class wins, so such a repair has no effect. Found in six archived mods on 2027-01-02. `src-to-jar --confirm-built` accepts `--source-root .`.

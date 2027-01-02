@@ -1,0 +1,1 @@
+- **EZ Faction [BF r4]** 6a+bf.4: Placing factions no longer depends on the Corvus system being there; the repair is now in the jar, which is the copy the game runs

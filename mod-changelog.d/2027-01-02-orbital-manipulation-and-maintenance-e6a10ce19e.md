@@ -1,0 +1,1 @@
+- **Orbital Manipulation and Maintenance** 0.17A+bf.2: The Freitag Corporation military mission names an Aurora variant the game has (aurora_Assault); the repair is now in the jar, which is the copy the game runs

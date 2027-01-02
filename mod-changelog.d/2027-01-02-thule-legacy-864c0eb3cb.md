@@ -1,0 +1,1 @@
+- **Thule Legacy** 0.1.8+bf.2: The Thule mission names ship variants the mod has; the repair is now in the jar, which is the copy the game runs
