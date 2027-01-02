@@ -1,0 +1,1 @@
+- **Magellan Shenanigans** 1.2.3+bf.1: The Codex shows the text of the Contra Fighters hull mod instead of an error line. Shown in the game before and after the repair.

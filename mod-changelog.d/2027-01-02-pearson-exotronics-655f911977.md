@@ -1,0 +1,1 @@
+- **Pearson Exotronics** 0.8.0+bf.1: The Codex shows the text of the Target Matrix Streaming hull mod instead of an error line. Shown in the game before and after the repair.

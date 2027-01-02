@@ -685,6 +685,18 @@ class Fixture { void test(LazyFont.DrawableString text, LazyFont font, Object un
             findings = {item.id for item in scan_mod(root).findings}
         self.assertNotIn("campaign-memory-live-object", findings)
 
+    def test_an_intel_or_fleet_group_stored_as_the_game_stores_its_own_is_not_a_live_object(self) -> None:
+        # The Knights Templar's TemCrusadeFGI (104.74): PerseanLeaguePunitiveExpedition and 40 more of the game's classes do the same.
+        store = "{ void save() { Global.getSector().getMemoryWithoutUpdate().set(KEY, this); } }"
+        for declared, reported in (("extends GenericRaidFGI", False), ("extends com.fs.starfarer.api.impl.campaign.intel.BaseIntelPlugin implements Runnable", False),
+                                   ("extends MyBaseIntelPlugin", True), ("extends BaseCustomUIPanelPlugin", True), ("", True)):
+            with self.subTest(declared=declared), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "mod_info.json").write_text("{}", encoding="utf-8")
+                (root / "src").mkdir()
+                (root / "src" / "Crusade.java").write_text(f"class Crusade {declared} {store}", encoding="utf-8")
+                self.assertEqual("campaign-memory-live-object" in {item.id for item in scan_mod(root).findings}, reported)
+
     def test_scanner_reports_live_objects_and_external_keys_in_campaign_memory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

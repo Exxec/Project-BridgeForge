@@ -1,0 +1,1 @@
+- **Maelstrom Shadow-Light Power Company** 1.0.0+bf.3: The Codex shows the text of the Furnace Wall Support hull mod instead of an error line. Shown in the game before and after the repair.

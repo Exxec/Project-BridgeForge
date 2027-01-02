@@ -1,0 +1,1 @@
+- **Outer Rim Alliance** 0.95rc1+bf.3: The Codex shows the text of the ORA design hull mod instead of an error line. Shown in the game before and after the repair.

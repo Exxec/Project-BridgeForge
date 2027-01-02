@@ -1,0 +1,1 @@
+- **Maelstrom Knights Templar Expanded v2.5.1** 2.5.1+bf.3: The Codex shows the text of the Lattice Shield Matrix hull mod, with a capital ship's values, instead of an error line. Shown in the game before and after the repair.

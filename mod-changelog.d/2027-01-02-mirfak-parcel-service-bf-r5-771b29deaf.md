@@ -1,0 +1,1 @@
+- **  [Mirfak Parcel Service] [BF r5]** 0.7.2+bf.5: The Codex shows the text of four hull mods (Mirfak Embedded Intelligence Core and three others) instead of an error line. Shown in the game before and after the repair.

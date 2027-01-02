@@ -1,0 +1,1 @@
+- **Sylphon RnD** 1.0+bf.5: The Codex shows the text of the Nullspace Conduits hull mod instead of an error line. Shown in the game before and after the repair.

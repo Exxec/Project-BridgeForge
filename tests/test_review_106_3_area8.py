@@ -561,8 +561,12 @@ class ProbeInAMadeUpCampaignTests(unittest.TestCase):
         self.assertIn("faction-fleet-gen|INFO|hegemony|not checked: the mod has its own file for this vanilla faction", text)
         self.assertIn("hullmod-descriptions|FAIL|bad|mod=m1 java.lang.NoSuchMethodError", text)  # one mod, though the config is a group's
         self.assertIn("hullmod-descriptions|WARN|percent|mod=m1 its description cannot be formatted (java.util.", text)
-        self.assertIn("all-hullmods|checked=3 failed=1", text)
-        self.assertRegex(text, r"exercised\|mod=m1\|.*fleets=0,classes=0,hullmods=2,")
+        for hullmod, section in (("page", "addPostDescriptionSection"), ("smod", "addSModSection")):  # RC8-110: the Codex has no ship to give
+            self.assertIn(f"hullmod-descriptions|FAIL|{hullmod}|mod=m1 its Codex page is an error line: {section} without a ship threw java.lang.NullPointerException", text)
+        self.assertNotIn("|hidden|", text)  # the two the Codex does not show are not asked for a page
+        self.assertNotIn("|untold|", text)
+        self.assertIn("all-hullmods|checked=7 failed=3", text)
+        self.assertRegex(text, r"exercised\|mod=m1\|.*fleets=0,classes=0,hullmods=4,")
         self.assertIn("hullmod-descriptions|WARN|bad|mod=m1", "\n".join(self._play("tallyOfTwo")))
 
     def test_every_stage_counts_what_worked_and_takes_it_out_when_it_no_longer_does(self) -> None:

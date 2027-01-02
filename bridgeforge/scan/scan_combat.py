@@ -240,6 +240,9 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     Not reported: a private plain value used in applyEffectsAfterShipCreation alone. The game calls it once for each ship it has just
     built (RC8-118), so nothing kept on the ship is there to be read: such a value counts builds, as the widely copied three-step counter that
     takes "HULLMOD CONFLICT" off a variant again does. Moved into customData, 21 of them in four mods never counted and the note stayed (2026-12-31).
+
+    Nor a field of a jar's class that is only ever written: its one reader is its own getter, which no class of the mod calls (104.74). Kotlin
+    gives every `var` a getter and a setter; FSF's aEP_Tugboat.lastTime and aEP_Module.id are such leftovers.
     """
     # Evidence lists every field, uncapped: the agent fix and src-to-jar's allowed removals read it, and a 12-field cap hid
     # bt_puncher.rightArm, the 13th (Bultach Coalition, ROADMAP-3 item 92.34, 2026-11-16).
@@ -257,6 +260,8 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     classes: list[tuple[Path, str, _ClassFileInfo]] = []
     writes: set[tuple[str, str]] = set()
     used_in: dict[tuple[str, str], set[str]] = {}
+    read_in: dict[tuple[str, str], set[str]] = {}
+    called: dict[str, set[str]] = {}
     walk_failed = False
     for jar, member, data in _iter_jar_class_files(root):
         info = _parse_class_file(data)
@@ -266,9 +271,12 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
         if found is None:
             walk_failed = True
         else:
-            writes |= found[0]
-            for field, methods in found[1].items():
-                used_in.setdefault(field, set()).update(methods)
+            writes |= found.written
+            for uses, all_uses in ((found.used_in, used_in), (found.read_in, read_in)):
+                for field, methods in uses.items():
+                    all_uses.setdefault(field, set()).update(methods)
+            for owner, method in found.called:
+                called.setdefault(method, set()).add(owner)
         classes.append((jar, member, info))
     by_name = {info.this_class: info for _jar, _member, info in classes}
     supers = {info.this_class: info.super_class for _jar, _member, info in classes}
@@ -301,10 +309,16 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
             methods = {method for (owner, field), found in used_in.items() if field == name and descends_from(owner, cls) for method in found}
             return descriptor in _VALUE_DESCRIPTORS and not walk_failed and methods == {SHIP_JUST_BUILT}
 
+        def never_read(name: str, cls: str = info.this_class) -> bool:
+            readers = {method for (owner, field), found in read_in.items() if field == name and descends_from(owner, cls) for method in found}
+            getters = {f"{verb}{name[:1].upper()}{name[1:]}" for verb in ("get", "is")} | ({name} if name.startswith("is") else set())
+            return not walk_failed and bool(readers) and readers <= getters and not any(
+                descends_from(owner, cls) or descends_from(cls, owner) for getter in readers for owner in called.get(getter, ()))
+
         mutable = sorted(
             name for name, descriptor, is_static, is_final in info.fields
             if not is_static and not is_final and not _looks_like_constant(name) and not descriptor.startswith("Ljava/util/")
-            and (walk_failed or name in written_names) and not counts_builds(name, descriptor)
+            and (walk_failed or name in written_names) and not counts_builds(name, descriptor) and not never_read(name)
         )
         if mutable:
             result.add(id="hullmod-instance-state", category="scripts", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=explanation, file=f"{_relative(root, jar)}!{member}", evidence=[f"field:{name}" for name in mutable])

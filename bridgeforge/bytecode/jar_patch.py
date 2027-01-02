@@ -33,12 +33,13 @@ from pathlib import Path
 from bridgeforge.explain_proofs import record_install
 from bridgeforge.file_hash import sha256_file
 from bridgeforge.safeio import safe_rmtree, verify_written
-from bridgeforge.bytecode.class_code import Rewrites, differences
+from bridgeforge.bytecode.class_code import ClassCodeError, Rewrites, differences, member_differences
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
 from bridgeforge.mod_files import jar_files, read_mod_info
 from bridgeforge.rebuild_jar import _closed_to_others, _diff_class, _parse_class, _ParsedClass
 from bridgeforge.scan.scan_classfile import _parse_class_file, iter_class_files_in_jars
 from bridgeforge.scan.scan_sandbox import sandbox_forbidden
+from bridgeforge.translation_formats import _class_string_constants, _has_cjk
 from bridgeforge.zipsafe import MAX_CLASS_BYTES, is_signature_file, read_limited
 
 SCHEMA_VERSION = 1
@@ -298,12 +299,36 @@ def _source_differs(jar_path: Path, new_classes: dict[str, bytes], shipped: dict
     return dict(sorted(found.items()))
 
 
+def _code_changes(pairs: dict[str, tuple[bytes, bytes]], javap: Path) -> dict[str, list[str]]:
+    """{class entry: the members whose code is not the jar's} (104.74). A difference nobody asked for, in a method nobody edited, is how a
+    source of another revision shows itself."""
+    try:
+        return {name: sorted(members) for name, members in member_differences(javap, pairs).items()}
+    except ClassCodeError as exc:
+        return {name: [f"not compared: {exc}"] for name in pairs}
+
+
+def _text_changes(name: str, old: bytes, new: bytes, allowed: set[str]) -> tuple[dict[str, list[str]], list[str]]:
+    """(the texts of the jar's class the rebuild lacks and those it adds, why it may not go in). Mirfak Parcel Service (2027-01-02): its
+    `src/` is the author's Chinese, its jar the English translation, so a build of one corrected source put the Chinese text back and
+    passed every other check. An author's own edit of a Chinese text takes a Chinese one away, so it is not refused."""
+    had, has = (Counter(_class_string_constants(data).values()) for data in (old, new))
+    lost, added = sorted((had - has).keys()), sorted((has - had).keys())
+    rows = {key: texts for key, texts in (("text_lost", lost), ("text_added", added)) if texts}
+    foreign = [text for text in added if _has_cjk(text)]
+    translated = [text for text in lost if not _has_cjk(text) and any(char.isalpha() for char in text)]
+    if not foreign or not translated or name.removesuffix(".class") in allowed:
+        return rows, []
+    return rows, [f"{name}: the source brings back untranslated text ({foreign[0][:60]!r}) where the jar has {translated[0][:60]!r}: it would undo a "
+                  f"translation. Edit a source that holds the jar's text (or name {name.removesuffix('.class')} with --allow-changed if intended)"]
+
+
 def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla_core: Path | None = None,
                       provider_roots: list[Path] | None = None, source_root: str | None = None,
                       allow_removed: list[str] | None = None, install: bool = False, jdk: Path | None = None,
                       extra_classpath: list[Path] | None = None, release: str | None = None, allow_changed: list[str] | None = None,
                       same_code: Rewrites | None = None, guard: Callable[[dict[str, bytes]], list[str]] | None = None) -> dict:
-    """`allow_changed`: members that may lose access or change static, and a new superclass, by name. `same_code`: refuse unless the sources
+    """`allow_changed`: members that may lose access or change static, a new superclass, and a class whose translation may go, by name. `same_code`: refuse unless the sources
     give the jar's own code but for these rewrites. `guard`: given the new classes, says why one may not go in."""
     workspace = Path(workspace).expanduser().resolve()
     working = workspace / "working"
@@ -334,8 +359,14 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
     for name, data in sorted(new_classes.items()):
         row, why = _new_class(name, data, jar) if name not in shipped else \
             _compare_class(name, shipped[name], data, jdk_info.javap, set(allow_removed or []), set(allow_changed or []))
+        if name in shipped and len(row) > 1:  # a class that could not be read has its name only
+            texts, undone = _text_changes(name, shipped[name], data, set(allow_changed or []))
+            row, why = {**row, **texts}, why + undone
         result["classes"].append(row)
         refusals += why
+    readable = {row["class"] for row in result["classes"] if "null_checks" in row}
+    changes = _code_changes({name: (shipped[name], data) for name, data in new_classes.items() if name in readable}, jdk_info.javap)
+    result["classes"] = [{**row, "code_changed": changes[row["class"]]} if row["class"] in changes else row for row in result["classes"]]
     if same_code is not None:
         result["source_differs"] = _source_differs(jar_path, new_classes, shipped, jdk_info.javap, same_code)
         refusals += [f"{name}: {NOT_THE_SOURCE}. First difference: {why}. {NEXT_STEP}" for name, why in result["source_differs"].items()]

@@ -52,7 +52,7 @@ def add_parser(subcommands) -> None:
     patch_jar_cmd.add_argument("sources", type=Path, nargs="+", help="the edited .java files (a scratch copy or an escalation attempt's)")
     patch_jar_cmd.add_argument("--source-root", help="the mod's source tree, relative to working/ (e.g. jars/src); with --install each source is copied there by its package")
     patch_jar_cmd.add_argument("--allow-removed", action="append", default=[], help="a member name whose removal is intended (a hull-mod field moved to per-ship custom data); repeatable")
-    patch_jar_cmd.add_argument("--allow-changed", action="append", default=[], metavar="NAME", help="a member name that may lose access or become (or stop being) static, or a superclass (path/Class) the class may now extend: the change is intended; repeatable")
+    patch_jar_cmd.add_argument("--allow-changed", action="append", default=[], metavar="NAME", help="a member name that may lose access or become (or stop being) static, a superclass (path/Class) the class may now extend, or a class (path/Class) whose translated text may go back to the original's: the change is intended; repeatable")
     patch_jar_cmd.add_argument("--vanilla-core", type=Path, help="read-only starsector-core, put on the compile classpath")
     patch_jar_cmd.add_argument("--jdk", type=Path)
     patch_jar_cmd.add_argument("--install", action="store_true", help="only when PASS: keep the old jar and sources in scratch/jar-patch-<date>/ and swap the classes in")
@@ -400,6 +400,10 @@ def _run_patch_jar_class(args: argparse.Namespace) -> int:
             if entry.get("calls_changed"):
                 bits.append("calls " + json.dumps(entry["calls_changed"]))
             print(f"  {entry['class']}: " + "; ".join(bits))
+            for key, label in (("code_changed", "code differs in"), ("text_lost", "text the jar has and the source lacks"), ("text_added", "text only the source has")):
+                if entry.get(key):
+                    print(f"    {label}: " + ", ".join(repr(text[:80]) if key != "code_changed" else text for text in entry[key][:12])
+                          + (f" and {len(entry[key]) - 12} more" if len(entry[key]) > 12 else ""))
         for refusal in result.get("refusals", []):
             print(f"  refused: {refusal}")
     return 0 if result["status"] == "PASS" else 1

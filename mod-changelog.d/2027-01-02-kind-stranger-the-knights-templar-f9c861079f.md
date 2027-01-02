@@ -1,0 +1,1 @@
+- **(KIND STRANGER) The Knights Templar** 0.9.9e+bf.2: The Codex shows the text of the Lattice Shield Matrix hull mod, with a capital ship's values, instead of an error line. Shown in the game before and after the repair.

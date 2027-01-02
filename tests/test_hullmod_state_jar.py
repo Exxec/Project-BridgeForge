@@ -55,6 +55,17 @@ class JarDecidesTests(unittest.TestCase):
         once = SHARED.replace("        timer += amount;\n", "        amount += timer;\n")
         self.assertEqual(self._files(once), [])
 
+    def test_a_field_that_is_only_ever_written_is_not_shared_state(self) -> None:
+        # 104.74: FSF's Kotlin hull mods keep `var id` and `var lastTime`; only their generated getters read them, and nothing calls those.
+        accessors = "    public float getTimer() { return timer; }\n    public void setTimer(float t) { timer = t; }\n"
+        written = SHARED.replace("timer += amount;", "timer = amount;").replace("private float timer = 0f;\n", "private float timer = 0f;\n" + accessors)
+        jar = "jars/kt.jar!data/hullmods/Neck.class"
+        self.assertNotIn(jar, self._files(written))
+        for why, text in {"its own getter is called": written.replace("timer = amount;", "timer = amount; float now = getTimer();"),
+                          "another method reads it": written.replace("timer = amount;", "timer = timer + amount;")}.items():
+            with self.subTest(why):
+                self.assertIn(jar, self._files(text))
+
 
 if __name__ == "__main__":
     unittest.main()

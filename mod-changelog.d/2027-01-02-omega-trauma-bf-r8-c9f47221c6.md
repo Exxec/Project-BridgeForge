@@ -1,0 +1,1 @@
+- **Omega-Trauma [BF r8]** 0.1.1+bf.8: The Codex shows the text of three hull mods (two hangar mods and the Ithica shield mod) instead of an error line. Shown in the game before and after the repair.

@@ -416,7 +416,7 @@ Private helpers checks reuse. Read Starsector JSON only through `_load_lenient_j
 | `_infer_environment` | `(result: ScanResult) -> None` | - |
 | `_inherits` | `(one: SourceType, method: re.Pattern, base: str \| None, types: Types) -> bool` | A supertype has the method: the game's `base` class, or a class of the mod in its own body. |
 | `_inside_existence_check` | `(body: str, generates: re.Pattern) -> bool` | The generation call sits inside `if (... getEntityById("x") == null ...) { ... }` (or getStarSystem). Navarchy of Tania's ModPlugin calls TaniaGen.generate in onGameLoad only when getEntityById("carina_system") == null, the star TaniaGen creates; the check reported its four systems as unguarded (ROADMAP-3 item 92.28, 2026-11-16). |
-| `_instance_field_uses` | `(data: bytes) -> tuple[set[tuple[str, str]], dict[tuple[str, str], set[str]]] \| None` | What methods other than <init> do with instance fields: (owner class, field name) of every one written, and the names of the methods that read or write each. |
+| `_instance_field_uses` | `(data: bytes) -> FieldUses \| None` | `FieldUses` of one class file. |
 | `_is_external_dependency_class` | `(fqn: str) -> bool` | True when a FQN matches a known third-party library/mod API package we cannot see the jar for. |
 | `_is_library_type` | `(name: str, classes: dict[str, _JarClass], prefixes: tuple[str, ...]) -> bool` | The class extends or implements a type of the library, itself or through the mod's own classes. |
 | `_is_mission_source` | `(root: Path, path: Path) -> bool` | - |

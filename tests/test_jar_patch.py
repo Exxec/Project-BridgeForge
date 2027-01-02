@@ -65,6 +65,52 @@ class JarPatchTests(unittest.TestCase):
         self.assertIn("README.txt", jar_names)  # other entries kept
         self.assertIn("a == null", source_now)  # the edited source copied into the source tree
 
+    def _shipped_as(self, root: Path, text: str) -> Path:
+        """A workspace whose jar was built from ORIGINAL with `text` in place of "a"."""
+        from unittest import mock
+        with mock.patch(f"{__name__}.ORIGINAL", ORIGINAL.replace('m.get("a")', f'm.get("{text}")')):
+            return self._workspace(root)
+
+    def _rebuilt(self, root: Path, ws: Path, text: str, **options) -> dict:
+        edited = root / "edit" / "Gantry.java"
+        edited.parent.mkdir(exist_ok=True)
+        edited.write_text(ORIGINAL.replace('m.get("a")', f'm.get("{text}")'), encoding="utf-8")
+        return patch_jar_classes(ws, "jars/mod.jar", [edited], **options)
+
+    def test_a_source_that_would_undo_a_translation_is_refused(self) -> None:
+        # 104.74: Mirfak's src/ is Chinese, its jar the English translation; a rebuild of one class put the Chinese back.
+        with resolved_temp_dir() as root:
+            ws = self._shipped_as(root, "Gantry crane")
+            undone = self._rebuilt(root, ws, "\u9f99\u95e8\u540a", install=True)
+            named = self._rebuilt(root, ws, "\u9f99\u95e8\u540a", allow_changed=["data/hullmods/Gantry"])
+            reworded = self._rebuilt(root, ws, "Gantry")
+        self.assertEqual((undone["status"], undone["installed"]), ("REFUSED", False))
+        self.assertIn("it would undo a translation", undone["refusals"][0])
+        self.assertEqual((undone["classes"][0]["text_lost"], undone["classes"][0]["text_added"]), (["Gantry crane"], ["\u9f99\u95e8\u540a"]))
+        self.assertEqual((named["status"], reworded["status"]), ("PASS", "PASS"))
+
+    def test_an_authors_own_edit_of_a_chinese_text_passes(self) -> None:
+        with resolved_temp_dir() as root:
+            result = self._rebuilt(root, self._shipped_as(root, "\u9f99\u95e8"), "\u9f99\u95e8\u540a")
+        self.assertEqual(result["status"], "PASS", result)
+
+    def test_the_methods_whose_code_changed_are_named(self) -> None:
+        import contextlib
+        import io
+
+        from bridgeforge import cli
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            same = self._rebuilt(root, ws, "a")
+            result = self._rebuilt(root, ws, "b")
+            shown = io.StringIO()
+            with contextlib.redirect_stdout(shown):
+                code = cli.main(["patch-jar-class", str(ws), str(root / "edit" / "Gantry.java"), "--jar", "jars/mod.jar"])
+        self.assertNotIn("code_changed", same["classes"][0])
+        self.assertEqual([member.partition(":")[0] for member in result["classes"][0]["code_changed"]], ["anchor"])
+        self.assertEqual(code, 0)
+        self.assertRegex(shown.getvalue(), r"code differs in: anchor\S*\n    text the jar has and the source lacks: 'a'\n    text only the source has: 'b'")
+
     def test_a_source_this_command_built_is_not_reported_as_unbuilt(self) -> None:
         # 104.61 d: Stinger Shipyards' two sources, edited in place or copied in from an edit folder.
         from bridgeforge.bytecode.src_to_jar import unbuilt_sources

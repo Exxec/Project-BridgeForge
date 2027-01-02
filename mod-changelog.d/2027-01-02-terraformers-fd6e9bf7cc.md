@@ -1,0 +1,1 @@
+- **Terraformers** 20260116.1+bf.1: The Codex shows the text of six hull mods (Analog Construction, Vapourwave Field Projector and others) instead of an error line. Shown in the game before and after the repair.

@@ -14,6 +14,8 @@ import com.fs.starfarer.api.combat.ShipVariantAPI;
 import com.fs.starfarer.api.fleet.FleetMemberAPI;
 import com.fs.starfarer.api.fleet.FleetMemberStatusAPI;
 import com.fs.starfarer.api.loading.HullModSpecAPI;
+import com.fs.starfarer.api.ui.CustomPanelAPI;
+import com.fs.starfarer.api.ui.TooltipMakerAPI;
 import java.lang.reflect.*;
 import java.util.*;
 
@@ -110,6 +112,7 @@ public final class ProbeWorld {
                 }));
         Global.setSettings(fake(SettingsAPI.class, "fileExistsInCommon", (Fn) a -> COMMON.containsKey(a[0]), "readTextFileFromCommon", (Fn) a -> COMMON.get(a[0]),
                 "writeTextFileToCommon", (Fn) a -> COMMON.put((String) a[0], (String) a[1]), "getAllHullModSpecs", HULLMODS,
+                "createCustom", fake(CustomPanelAPI.class, "createUIElement", fake(TooltipMakerAPI.class)),
                 "getHullModSpec", (Fn) a -> fake(HullModSpecAPI.class), "getVariant", (Fn) a -> variant(),
                 "doesVariantExist", (Fn) a -> !GONE.contains(a[0]), "getAllShipHullSpecs", HULLS, "getHullSpec", (Fn) a -> hull((String) a[0]),
                 "getFighterWingSpec", (Fn) a -> GONE.contains(a[0]) ? null : fake(com.fs.starfarer.api.loading.FighterWingSpecAPI.class),
@@ -240,6 +243,14 @@ public final class ProbeWorld {
         return fake(HullModSpecAPI.class, "getId", id, "getEffect", effect, "getSourceMod", fake(ModSpecAPI.class, "getId", mod));
     }
 
+    /** A hull mod of m1 whose `section` uses the ship it is given without looking. */
+    static HullModSpecAPI codexMod(String id, String section, Object... spec) {
+        HullModEffect effect = fake(HullModEffect.class, "hasSModEffectSection", true, section, (Fn) a -> ((com.fs.starfarer.api.combat.ShipAPI) a[2]).getId());
+        List<Object> all = new ArrayList<Object>(Arrays.asList("getId", id, "getEffect", effect, "getSourceMod", fake(ModSpecAPI.class, "getId", "m1")));
+        all.addAll(Arrays.asList(spec));
+        return fake(HullModSpecAPI.class, all.toArray());
+    }
+
     static void tally() throws Exception {
         tally("");
     }
@@ -271,6 +282,10 @@ public final class ProbeWorld {
                 "getDescription", (Fn) a -> String.format("50% more")));
         HULLMODS.add(hullMod("bad", "m1", true));
         HULLMODS.add(hullMod("other", "vanilla", true));
+        HULLMODS.add(codexMod("page", "addPostDescriptionSection"));
+        HULLMODS.add(codexMod("smod", "addSModSection"));
+        HULLMODS.add(codexMod("hidden", "addPostDescriptionSection", "isHiddenEverywhere", true));
+        HULLMODS.add(codexMod("untold", "addPostDescriptionSection", "hasTag", (Fn) a -> "hide_in_codex".equals(a[0])));
         ProbeConfig config = ProbeConfig.load();
         call(script(config), "checkFactionFleetGeneration");
         HullModDescriptionProbe.run();
