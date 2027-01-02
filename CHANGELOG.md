@@ -1,6 +1,32 @@
 # Changelog
 
-## 0.4.4 (unreleased)
+## 0.4.4 (2027-01-01)
+
+Version 0.4.3 was neither tagged nor published, so this release brings its changes too; they are listed one by one under
+[0.4.3](https://github.com/Exxec/Project-BridgeForge/blob/main/CHANGELOG.md). Coming from 0.4.2, this is what you will notice:
+
+- **The target is Starsector 0.98.5a-RC10.** `requalify` says what a new game build still needs, `target-impact` reports more kinds of changed
+  game methods, and `obf-relink` maps renamed obfuscated classes.
+- **More crashes found before the game starts.** New checks cover, among others, missing start-up files, undefined weapon sounds, factions without
+  required fields or without ships in a fleet role, drone systems without a variant, and rules.csv commands no class provides.
+- **Fewer false alarms.** Tables, JSON files and folders are read the way the game reads them, and lookups and libraries used only
+  behind a check are no longer reported as faults.
+- **Accepted findings cover only what they named.** A new missing id or a higher count comes back to you. Findings accepted before 0.4.3 may
+  therefore show up once more.
+- **Live tests need less attention.** `live run-queue` plays a list of runs, `morning-report` and `owner-inbox` say what happened and what waits for
+  you, and a run a person or a crash interrupts is not counted as a pass or a fault of the mod.
+- **Saves.** The save tools read compressed saves and no longer call a save safe over something they did not look at.
+- **Feature genes (new).** `gene describe`, `prove`, `insert` and `compose` take one feature (a ship, a faction, a star system) out of a mod, prove it
+  complete and put it in another mod. Other people's work still needs their licence.
+- **New tools.** Among them `minimize-mods` (the smallest set of mods that still shows a fault), `library-users`, `battle-scenario` and
+  `failures match`.
+- **Faster.** Scans and whole-archive commands check several mods side by side and resume after an interruption.
+- **Reviewed.** Independent readers went through the scanner, the fixers, the save tools, the live harness and the gene tools; the faults they found
+  are repaired, or recorded in `docs/reviews.d/` where they were left.
+
+The one change since 0.4.3:
+
+- Scanner, second review (ROADMAP-3 106.3): whether a mod can do without a library is now followed from check to use, through early returns, flags, helper methods, `try` blocks and classes only checked code leads to. Only what is proven is accepted without a person, and `fix` declares a library only where a use is surely unchecked. A loose script that names a class of a missing library goes to a person even when it checks first, because the game's own compiler refuses it (RC8-125). A looked-up system or entity counts as null-checked only when every use of it is. An interface fixer writes nothing over a method a base class outside the mod may have. A name or comment that only holds a library's word (`nexerelin`, the mod id) is no use of the library.
 
 ## 0.4.3 (2027-01-01)
 
