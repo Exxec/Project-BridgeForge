@@ -59,6 +59,10 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   of another class was left out with no word, and a subtraction could delete a table the rest of the donor uses and still say PASS. The 415 genes of the bank's 20 sources are described as before.
   The 26 files no review had read yet, 2027-01-01, one reader: 14 faults (`docs/reviews.d`), 13 fixed. The one that reached furthest: the probe never looked up the
   mission ships of sixteen queued mods, whose missions are under `src/` or draw their ships at random; the scanner did. Left: `ProbeText` names only the last of two star systems with one id.
+  The scanner again, 47 files, 2027-01-01, four readers one after the other: 38 findings (`docs/reviews.d`), 35 repaired and three left with their reasons, and the repairs of each round had faults of their own, mostly ordinary
+  ways of writing a check that a reading by position took for none, or the other way round. So the check for optional libraries and the null check of a looked-up system or entity now share one reader of blocks,
+  conditions and early exits (`scan_guard_flow.py`), and some 220 written forms stand as tests. A mod id, a comment or the mod's own package that holds a library's word no longer counts as its use (14 rows gone, each read: none used it). Over 648 mods and archives eight rows left the automatic answer: mods whose loose script names Nexerelin or whose jar
+  class has no source, and the game's own compiler refuses such a script (RC8-125, run with RC10's Janino). Not run in the game: what the player then sees.
   Status: NEEDS-LIVE (one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441)
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.

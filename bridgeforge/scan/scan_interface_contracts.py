@@ -86,15 +86,21 @@ def _scan_interface_contracts(root: Path, text: str, relative: str, result: Scan
         if implementers and not lacking and not anonymous:
             continue
         inheriting = sorted(set(lacking) - {one.name for one in implementers})
+        # A class the mod holds no source of may have the method, as in `custom_ui_blocks_without_callback`; until 106.3 the fixer then
+        # wrote a default over what a library's hull mod base returns.
+        judged = [(one, _lacking(one, old_name, method, base, types)) for one in implementers]
+        unseen = sorted({parent for one, names in judged if names and (parent := unseen_superclass(one, types, base))})
+        sure = anonymous > 0 or any(names and not unseen_superclass(one, types, base) for one, names in judged)
         result.add(
             id="target-interface-method-missing",
             category="source-api",
-            severity="critical",
-            classification="MANUAL",
-            confidence="DETERMINISTIC",
-            explanation=f"This source implements Starsector's {interface} but lacks the 0.98a-required {contract['signature']}. It will fail Janino/Javac loading before the mod can start. {contract['suggestion']}",
+            severity="critical" if sure else "medium",
+            classification="MANUAL" if sure else "UNKNOWN",
+            confidence="DETERMINISTIC" if sure else "LOW",
+            explanation=(f"This source implements Starsector's {interface} but lacks the 0.98a-required {contract['signature']}. It will fail Janino/Javac loading before the mod can start. {contract['suggestion']}" if sure
+                         else f"This source implements Starsector's {interface} and does not show the 0.98a-required {contract['signature']}, but it extends {', '.join(unseen)}, whose source the mod does not hold and which may have it. Read that class, or compile against it."),
             file=relative,
-            evidence=[interface, contract["signature"], *first_items([f"subclass:{name}" for name in inheriting], 5), *([f"anonymous:{anonymous}"] if anonymous else [])],
+            evidence=[interface, contract["signature"], *first_items([f"subclass:{name}" for name in inheriting], 5), *([f"anonymous:{anonymous}"] if anonymous else []), *[f"superclass-not-seen:{name}" for name in unseen]],
         )
     panels = custom_ui_blocks_without_callback(root, blank)
     if panels:
@@ -146,7 +152,7 @@ def custom_ui_blocks_without_callback(root: Path, blank: str) -> list[PanelBlock
         types = source_types(root) if one else {}
         if one and not _lacking(one, "", _BUTTON_PRESSED, _PANEL_BASE, types):
             continue
-        found.append(PanelBlock(opening, closing, unseen_superclass(one, types) if one else None))
+        found.append(PanelBlock(opening, closing, unseen_superclass(one, types, _PANEL_BASE) if one else None))
     return found
 
 

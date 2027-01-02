@@ -87,7 +87,17 @@ def _fix_target_interface_method_missing(root: Path, options: dict) -> list[File
     Bodies are untouched. Classes compiled into a jar need the jar rebuilt, so those are refused.
     """
 
-    files = sorted({f.file for f in _findings_of(root, options, "target-interface-method-missing") if f.file})
+    found = [f for f in _findings_of(root, options, "target-interface-method-missing") if f.file]
+    # Each interface of a file by itself: one class with an unseen base says nothing of the others (106.3). An old `onHit` is rewritten
+    # where it stands, so there only a finding that is not sure is left.
+    unseen = {(f.file, (f.evidence or [""])[0]): line.partition(":")[2] for f in found for line in f.evidence or []
+              if line.startswith("superclass-not-seen:") and (f.evidence[0] != "OnHitEffectPlugin" or f.classification == "UNKNOWN")}
+    left = [f"{file} ({interface}) extends {name}, whose source the mod does not hold and which may have the method" for (file, interface), name in sorted(unseen.items())]
+    sure = {(f.file, (f.evidence or [""])[0]) for f in found} - unseen.keys()
+    if unseen and not sure:
+        raise FixerError("Nothing was written: " + "; ".join(left[:5]) + ".")
+    options.setdefault("partial_refusals", []).extend(left)
+    files = sorted({file for file, _interface in sure})
     loose = [rel for rel in files if rel.startswith("data/")]
     if not loose:
         detail = f" (jar sources need a rebuild: {', '.join(files[:5])})" if files else ""
@@ -98,17 +108,22 @@ def _fix_target_interface_method_missing(root: Path, options: dict) -> list[File
         raw = path.read_bytes()
         text, had_bom = _decode(raw)
         new = text
-        new = _insert_before_class_end(new, re.compile(r"\bimplements\s+(?:[^{]*?\b)?ShipSystemStatsScript\b"), _SHIP_SYSTEM_DEFAULTS,
-                                       "RC8 ShipSystemStatsScript overrides, BaseShipSystemScript defaults (no override)")
-        if re.search(r"\bimplements\s+(?:[^{]*?\b)?OnHitEffectPlugin\b", new) and not re.search(r"\bonHit\s*\([^)]*\bApplyDamageResultAPI\b", new):
+        # Only what the scan found missing: a base class of the mod's own may have some of the six (fourth review, 2027-01-01).
+        missing = " ".join(f.evidence[1] for f in found if f.file == rel and len(f.evidence or []) > 1)
+        system, effect = ([one for one in stubs if re.search(rf"\b{one[0]}\b", missing)] for stubs in (_SHIP_SYSTEM_DEFAULTS, _HULL_MOD_EFFECT_DEFAULTS))
+        if (rel, "ShipSystemStatsScript") not in unseen:
+            new = _insert_before_class_end(new, re.compile(r"\bimplements\s+(?:[^{]*?\b)?ShipSystemStatsScript\b"), tuple(system),
+                                           "RC8 ShipSystemStatsScript overrides, BaseShipSystemScript defaults (no override)")
+        if (rel, "OnHitEffectPlugin") not in unseen and re.search(r"\bimplements\s+(?:[^{]*?\b)?OnHitEffectPlugin\b", new) and not re.search(r"\bonHit\s*\([^)]*\bApplyDamageResultAPI\b", new):
             new = re.sub(
                 r"(\bonHit\s*\([^)]*?,)(\s*)((?:final\s+)?(?:[\w.]+\.)?CombatEngineAPI\s+\w+\s*\))",
                 r"\1\2com.fs.starfarer.api.combat.listeners.ApplyDamageResultAPI damageResult,\2\3",
                 new,
                 count=1,
             )
-        new = _insert_before_class_end(new, re.compile(r"\bimplements\s+(?:[^{]*?\b)?HullModEffect\b"), _HULL_MOD_EFFECT_DEFAULTS,
-                                       "RC8 HullModEffect method(s), BaseHullMod defaults")
+        if (rel, "HullModEffect") not in unseen:
+            new = _insert_before_class_end(new, re.compile(r"\bimplements\s+(?:[^{]*?\b)?HullModEffect\b"), tuple(effect),
+                                           "RC8 HullModEffect method(s), BaseHullMod defaults")
         if new != text:
             changes.append(FileChange(path=path, before=raw, after=_encode(new, had_bom)))
     if not changes:

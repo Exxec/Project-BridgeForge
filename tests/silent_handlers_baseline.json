@@ -479,7 +479,7 @@
       "silent": 1
     },
     "scan/scan_content.py": {
-      "silent": 10
+      "silent": 9
     },
     "scan/scan_core.py": {
       "silent": 1
@@ -527,7 +527,7 @@
       "silent": 2
     },
     "scan/scan_settings.py": {
-      "silent": 3
+      "silent": 2
     },
     "scan/scan_shadowing.py": {
       "silent": 2

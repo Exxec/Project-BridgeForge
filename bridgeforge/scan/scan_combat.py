@@ -202,6 +202,32 @@ _VALUE_DESCRIPTORS = frozenset({*"ZBCSIJFD", *(f"Ljava/lang/{name};" for name in
     "String", "Boolean", "Byte", "Character", "Short", "Integer", "Long", "Float", "Double"))})
 
 
+_ANNOTATED = re.compile(r"^([ \t]*)(?:@\w+(?:\([^()\n]*\))?[ \t]+)+(?=\w)", re.M)
+_LITERAL = re.compile(r"""'(?:[^'\\\n]|\\.)+'|"(?:[^"\\\n]|\\.)*\"""")
+
+
+def _source_fields(declarations: str) -> list[tuple[str, str, str]]:
+    """(type, name, statement) of each field, as if it stood alone: `private float t, u;` declares two, and until 106.3 only the last was named."""
+    found = []
+    declarations = re.sub(r",\s*\n\s*", ", ", _LITERAL.sub("0", declarations))  # names over several lines; `"x;y"` ends nothing
+    for match in _SOURCE_HULLMOD_FIELD.finditer(_ANNOTATED.sub(r"\1", declarations)):
+        statement, parts, depth, start, valued = match.group().rstrip(";"), [], 0, 0, False
+        for at, char in enumerate(statement):
+            valued = valued or char == "="
+            depth += {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}.get(char, 0) + (0 if valued else {"<": 1, ">": -1}.get(char, 0))
+            if char == "," and depth == 0:
+                parts.append(statement[start:at])
+                start, valued = at + 1, False
+        names = [part.partition("=")[0].replace("[]", " ").split() for part in [*parts, statement[start:]]]
+        if not parts:
+            found.append((match.group(1).strip(), match.group(2), statement))
+        elif all(names):
+            kind = re.sub(r"^(?:(?:private|protected|public|transient|volatile)\s+)*", "", " ".join(names[0][:-1]))
+            before = " ".join(names[0][:-1])
+            found += [(kind, words[-1], part if at == 0 else f"{before} {part}") for at, (words, part) in enumerate(zip(names, [*parts, statement[start:]], strict=True))]
+    return found
+
+
 def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     """Hull mods are single shared instances: mutable instance fields leak state between ships (SEEKER-DEATH-01).
 
@@ -295,19 +321,21 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
         jar_fields = shared_in_jar.get((f"{hull_mod.package.replace('.', '/')}/" if hull_mod.package else "") + hull_mod.name)
         # Only fields declared at class-body depth 1 (not locals inside methods).
         body = text[hull_mod.body:]
-        depth, top_level = 1, []
-        for line in body.splitlines():
+        depth, top_level, at = 1, [], hull_mod.body
+        for line in body.splitlines(keepends=True):
             if depth == 1:
-                top_level.append(line)
-            depth += line.count("{") - line.count("}")
+                top_level.append(line.rstrip("\r\n"))
+            plain = hull_mod.text[at:at + len(line)]  # without strings: `log("{");` opens nothing
+            at += len(line)
+            depth += plain.count("{") - plain.count("}")
             if depth <= 0:
                 break
         mutable = sorted({
-            match.group(2) for match in _SOURCE_HULLMOD_FIELD.finditer("\n".join(top_level))
-            if "(" not in match.group(0)
-            and not re.search(r"\b(static|final|return|package|import)\b", match.group(0))
-            and not _looks_like_constant(match.group(2))
-            and not re.search(r"\b(Map|HashMap|List|ArrayList|Set|HashSet|Collection|WeakHashMap)\b", match.group(1))
+            name for kind, name, statement in _source_fields("\n".join(top_level))
+            if "(" not in statement
+            and not re.search(r"\b(static|final|return|package|import)\b", statement)
+            and not _looks_like_constant(name)
+            and not re.search(r"\b(Map|HashMap|List|ArrayList|Set|HashSet|Collection|WeakHashMap)\b", kind)
         })
         # Only a field some method writes is shared state; one set at its declaration and only read is a constant
         # in all but name (2026-09-30: 86 source packets, many of them tuning values or fields of commented-out code).
@@ -316,8 +344,7 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
         declarations = "\n".join(top_level)
         # And only private ones: a public, protected or package field can be written from another class
         # (More Planetary Conditions' `public float hybridMult`).
-        field_types = {m.group(2): m.group(1).strip() for m in _SOURCE_HULLMOD_FIELD.finditer(declarations)
-                       if re.match(r"\s*private\b", m.group(0))}
+        field_types = {name: kind for kind, name, statement in _source_fields(declarations) if re.match(r"\s*private\b", statement)}
         value_types = {"boolean", "byte", "char", "short", "int", "long", "float", "double", "String",
                        "Boolean", "Byte", "Character", "Short", "Integer", "Long", "Float", "Double"}
 
@@ -325,8 +352,9 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
             if field_types.get(name) not in value_types:
                 return True
             n = re.escape(name)
-            writes = len(re.findall(rf"(?<![\w.])(?:this\.)?{n}\s*(?:[+\-*/%&|^]|<<|>>)?=(?!=)|(?<![\w.])(?:this\.)?{n}\s*(?:\+\+|--)|(?:\+\+|--)\s*(?:this\.)?{n}\b", body))
-            initialised = 1 if re.search(rf"[\w>\]]\s+{n}\s*=(?!=)", declarations) else 0
+            writes = len(re.findall(rf"(?<![\w.])(?:this\.)?{n}\s*(?:[+\-*/%&|^]|<<|>>>?)?=(?!=)|(?<![\w.])(?:this\.)?{n}\s*(?:\+\+|--)|(?:\+\+|--)\s*(?:this\.)?{n}\b",
+                                    re.sub(rf"\b(?!(?:else|do)\b)[A-Za-z_][\w.]*(?:<[^;=(){{}}]*>)?(?:\s*\[\s*\])*\s+{n}\s*=(?!=)", "", body)))  # its own declaration, and a local's
+            initialised = 1 if re.search(rf",\s*{n}\s*=(?!=)", declarations) else 0
             return writes > initialised
 
         mutable = [name for name in mutable if written(name) and not (field_types.get(name) in value_types and used_only_in(text, name, SHIP_JUST_BUILT)) and (jar_fields is None or name in jar_fields)]

@@ -4,7 +4,6 @@
     "ashlib-version-marker-unreadable",
     "graphicslib-version-marker-unreadable",
     "invalid-csv",
-    "invalid-mod-info",
     "json-content-after-root",
     "json-lenient-number",
     "json-trailing-brackets",

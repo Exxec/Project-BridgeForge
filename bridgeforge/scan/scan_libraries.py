@@ -14,9 +14,10 @@ from .scan_game_version import _base_game_version, _game_major, _scan_mod_info_g
 from .scan_content import _game_csv_records, _source_class_index
 from .scan_jarchecks import _console_command_classes
 from .scan_javatext import _blank_java_comments
-from .scan_json import _emit_json_tolerance_findings, _json_encoding_finding, _load_lenient_json_file, _parse_json
+from .scan_json import _listed, _emit_json_tolerance_findings, _json_encoding_finding, _load_lenient_json_file, _parse_json
 from .scan_json_load import emit_comment_load_findings
-from .scan_library_users import _MOD_PLUGIN_CLASS, _PRESENCE_PROBE, _probe_returns_early, _unguarded_library_users, LIBRARY_PROBE_MARKERS, jar_users_without_source, sources_reached_unchecked  # noqa: F401
+from .scan_library_guards import calls_outside_guard, stops_without_library, with_probed_names
+from .scan_library_users import _MOD_PLUGIN_CLASS, _PRESENCE_PROBE, _unguarded_library_users, LIBRARY_PROBE_MARKERS, jar_users_without_source, jar_shows_a_check, names_the_library, probe_markers, Reached, shows_a_guard, sources_reached  # noqa: F401
 
 
 def _scan_metadata(root: Path, result: ScanResult) -> None:
@@ -44,6 +45,10 @@ def _scan_metadata(root: Path, result: ScanResult) -> None:
     if not isinstance(metadata, dict):
         result.add(id="invalid-mod-info", category="metadata", severity="critical", classification="MANUAL", confidence="DETERMINISTIC", explanation="mod_info.json must contain a JSON object.", file="mod_info.json")
         return
+    wrong = [key for key in ("dependencies", "requiredDependencies") if metadata.get(key) is not None and not isinstance(metadata[key], list)]
+    if wrong:  # every check below reads a list; one number here ended the whole scan (106.3)
+        result.add(id="invalid-mod-info", category="metadata", severity="high", classification="MANUAL", confidence="DETERMINISTIC", explanation="A value of mod_info.json that must be a list is none, so what it should say is not known.", file="mod_info.json", evidence=[f"not-a-list:{key}" for key in wrong])
+        metadata = {key: value for key, value in metadata.items() if key not in wrong}
     result.metadata = metadata
     result.metadata_parse_mode = "STRICT" if not tolerances else "+".join(sorted(tolerances)).upper()
     _emit_json_tolerance_findings(result, "metadata", "mod_info.json", tolerances)
@@ -265,7 +270,7 @@ def toolbox_version_gaps(root: Path, provider_roots: list[Path] | None) -> list[
     """Declared Toolbox dependency versions below the installed provider, or below the fork's minimum when no
     provider is found. Seats of Power and Vaults of Knowledge declare 1.0.11; the fork is 1.0.14-spp13."""
     info = _load_lenient_json_file(Path(root) / "mod_info.json") if (Path(root) / "mod_info.json").is_file() else None
-    declared = [d for d in (info.get("dependencies") if isinstance(info, dict) else None) or [] if isinstance(d, dict) and d.get("id") == TOOLBOX_ID]
+    declared = [d for d in (_listed(info, "dependencies") if isinstance(info, dict) else []) if isinstance(d, dict) and d.get("id") == TOOLBOX_ID]
     if not declared:
         return []
     installed: tuple[int, ...] = ()
@@ -373,11 +378,15 @@ def _drop_library_findings_judged_elsewhere(result: ScanResult) -> None:
 def _nexerelin_custom_start_classes(root: Path) -> set[str]:
     """Classes named by "className" in data/config/exerelin/customStarts.json (loaded only by Nexerelin)."""
     data = _load_lenient_json_file(root / "data" / "config" / "exerelin" / "customStarts.json")
-    starts = data.get("starts") if isinstance(data, dict) else None
-    return {s["className"].strip() for s in starts or [] if isinstance(s, dict) and isinstance(s.get("className"), str) and s["className"].strip()}
+    return {s["className"].strip() for s in (_listed(data, "starts") if isinstance(data, dict) else []) if isinstance(s, dict) and isinstance(s.get("className"), str) and s["className"].strip()}
 
 
 _IMPORT_STATEMENT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+(?:\.\*)?)\s*;", re.MULTILINE)
+
+
+def _names_a_package(text: str, dotted: list[str]) -> bool:
+    """`nexerelin`, its mod id, and the mod's own `data.scripts.exerelin` hold the library's word and are not its package (Pearson Exotronics)."""
+    return any(re.search(rf"(?<![\w.]){re.escape(needle)}", text) for needle in dotted)
 
 
 def _library_used_beyond_imports(text: str, dotted_needles: list[str]) -> bool:
@@ -385,7 +394,7 @@ def _library_used_beyond_imports(text: str, dotted_needles: list[str]) -> bool:
     from the library appearing in the code. A wildcard import of the library counts as use (its names cannot be told)."""
     imported = [m.group(1) for m in _IMPORT_STATEMENT.finditer(text) if any(m.group(1).startswith(n) for n in dotted_needles)]
     body = _IMPORT_STATEMENT.sub("", text)
-    if any(needle in body for needle in dotted_needles) or any(name.endswith(".*") for name in imported):
+    if _names_a_package(body, dotted_needles) or any(name.endswith(".*") for name in imported):
         return True
     return any(re.search(rf"\b{re.escape(name.rsplit('.', 1)[-1])}\b", body) for name in imported)
 
@@ -430,7 +439,7 @@ def _sources_mentioning(root: Path, dotted: list[str]) -> dict[str, str]:
             text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        if any(needle in text for needle in dotted):
+        if _names_a_package(text, dotted):
             package = re.search(r"(?m)^\s*package\s+([\w.]+)\s*;", text)
             found[_relative(root, source)] = f"{package.group(1)}.{source.stem}" if package else source.stem
     return found
@@ -455,7 +464,7 @@ def _library_import_only(root: Path, result: ScanResult, slash_prefixes: tuple[s
             text = source.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        if not any(needle in text for needle in dotted):
+        if not _names_a_package(text, dotted):
             continue
         package = re.search(r"(?m)^\s*package\s+([\w.]+)\s*;", text)
         class_name = f"{package.group(1)}.{source.stem}" if package else source.stem
@@ -473,14 +482,12 @@ def _library_import_only(root: Path, result: ScanResult, slash_prefixes: tuple[s
 
 def _library_presence_probed(root: Path, library: str) -> bool:
     """A source file or jar class probes for this library by class name (loadClass/Class.forName)."""
-    markers = LIBRARY_PROBE_MARKERS.get(library, ())
-    if not markers:
-        return False
+    markers = probe_markers(library)
     for source in sorted(root.rglob("*.java")):
         if "disabled_files" in source.relative_to(root).parts:
             continue
         try:
-            text = source.read_text(encoding="utf-8", errors="replace")
+            text = with_probed_names(source.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
         if any(any(m.lower() in name.lower() for m in markers) for name in _PRESENCE_PROBE.findall(text)):
@@ -494,18 +501,50 @@ def _library_presence_probed(root: Path, library: str) -> bool:
     return False
 
 
+_THROWS = r'(?:\{(?:(?:[^{};"]|"(?:[^"\\\n]|\\.)*")*;)*)?\s*throw\b'  # what the branch without the library does, a line in the log or so first (106.3)
+
+
 def _fails_fast_through_variable(text: str, dependency_id: str) -> bool:
     """`boolean has = ...isModEnabled("<id>"); ... if (!has) { throw` -- a required library, not an optional one.
     Hiigaran Descendants 2.1 (HiiModPlugin.onApplicationLoad, shaderLib) stopped at startup this way, GRP7B-20261005."""
     for name in re.findall(r'\b(\w+)\s*=\s*[\w.()\s]*isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', text, re.IGNORECASE):
-        if re.search(r'if\s*\(\s*!\s*' + re.escape(name) + r'\s*\)\s*\{?\s*throw\b', text):
+        if re.search(r'if\s*\(\s*!\s*' + re.escape(name) + r'\s*\)\s*' + _THROWS, text):
             return True
     return False
 
 
 def _throws_without_library(text: str, dependency_id: str) -> bool:
-    direct = re.compile(r'!\s*[\w.()\s]*isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)\s*\)\s*\{?\s*throw\b', re.IGNORECASE)
+    direct = re.compile(r'!\s*[\w.()\s]*isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)\s*\)\s*' + _THROWS, re.IGNORECASE)
     return bool(direct.search(text)) or _fails_fast_through_variable(text, dependency_id)
+
+
+def _stops_without(text: str, library: str, dependency_id: str) -> bool:
+    """The source throws when the library is missing. In a mod plugin the throw must reach the game: one that a `try` around the call takes
+    again only skips what follows it there."""
+    followed = stops_without_library(with_probed_names(text), library, dependency_id, probe_markers(library)) if _MOD_PLUGIN_CLASS.search(text) else None
+    return followed if followed is not None else "isModEnabled" in text and _throws_without_library(text, dependency_id)
+
+
+def _only_called_behind_a_check(root: Path, thrower: Path, library: str, dependency_id: str) -> bool:
+    """The class throws without the library, and the mod's other sources call it only where they have asked themselves: nobody meets the throw."""
+    if _MOD_PLUGIN_CLASS.search(_blank_java_comments(thrower.read_text(encoding="utf-8", errors="replace"))):
+        return False  # the game calls it
+    callers = []
+    for source in sorted(root.rglob("*.java")):
+        if source != thrower and "disabled_files" not in source.relative_to(root).parts and source.stem != thrower.stem:
+            text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
+            if re.search(rf"\b{re.escape(thrower.stem)}\s*\.|\bnew\s+{re.escape(thrower.stem)}\b", text):
+                callers.append(calls_outside_guard(with_probed_names(text), library, dependency_id, probe_markers(library), [thrower.stem]))
+    return bool(callers) and not any(callers)
+
+
+def _loose_scripts(root: Path, source_hits: list[str]) -> list[str]:
+    """The sources the game compiles itself: under data/, and no jar holds their class. Its compiler looks every name up, so a script that
+    names a class of a missing library does not compile, whatever check stands before the use. Only compiled code may name one and go on
+    (RC8-125)."""
+    loose = [hit for hit in source_hits if hit.startswith("data/")]
+    compiled = {member.removesuffix(".class") for _jar, member, _data in _iter_jar_class_files(root)} if loose else set()
+    return [hit for hit in loose if hit.removesuffix(".java") not in compiled]
 
 
 def _loads_library_class_or_throws(text: str, library: str) -> bool:
@@ -535,7 +574,7 @@ def _scan_library_required_by_throw(root: Path, result: ScanResult) -> None:
                 text = _blank_java_comments(source.read_text(encoding="utf-8", errors="replace"))
             except OSError:
                 continue
-            if ("isModEnabled" in text and _throws_without_library(text, dependency_id)) or _loads_library_class_or_throws(text, library):
+            if _stops_without(text, library, dependency_id) and not _only_called_behind_a_check(root, source, library, dependency_id) or _loads_library_class_or_throws(text, library):
                 result.add(
                     id="undeclared-library-dependency",
                     category="dependencies",
@@ -550,11 +589,10 @@ def _scan_library_required_by_throw(root: Path, result: ScanResult) -> None:
                 break
 
 
-def _uses_without_a_check(root: Path, source_hits: list[str], library: str, dependency_id: str, prefixes: tuple[str, ...], optional: set[str]) -> list[str]:
+def _uses_without_a_check(root: Path, source_hits: list[str], library: str, dependency_id: str, prefixes: tuple[str, ...], optional: set[str], reached: Reached) -> list[str]:
     """What uses the library and may run without it, in a mod that checks for it somewhere: source files, and jar classes without source."""
-    certain, unclear = _unguarded_library_users(root, source_hits, library, dependency_id, True)  # the mod plugins' own calls
-    in_sources = sources_reached_unchecked(root, source_hits, library, dependency_id, prefixes, optional) if source_hits else []
-    return sorted({*certain, *unclear, *in_sources}) + jar_users_without_source(root, library, dependency_id, prefixes, optional)
+    certain, unclear = _unguarded_library_users(root, source_hits, library, dependency_id, True, reached)
+    return sorted({*certain, *unclear, *reached.perhaps}) + jar_users_without_source(root, library, dependency_id, prefixes, optional)
 
 
 def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
@@ -589,9 +627,9 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         # when it is missing. RC8 runs with -noverify (CLAUDE.md): a library class resolves only when code using it runs.
         id_condition = re.compile(r'(?:[=?!]|\bif\s*\(|\breturn\b|&&|\|\|)\s*[\w.()\s]*?isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
         id_guard = re.compile(r'\bisModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)', re.IGNORECASE)
-        fail_fast = re.compile(r'!\s*[\w.()\s]*isModEnabled\s*\(\s*"' + re.escape(dependency_id) + r'"\s*\)\s*\)\s*\{?\s*throw\b', re.IGNORECASE)
         every_hit_id_guarded, id_checked_anywhere = True, False
         fails_fast_hit = False
+        other_sign = False  # a check of another form: a catch around the calls, getModSpec, a loop over the enabled mods (106.3)
         # A class only Nexerelin loads (a custom start registered in its customStarts.json) is as safe as a guarded one;
         # Bultach mixes the two: ork_ModPlugin checks isModEnabled, bt_murtach_start is a registered start (93.1).
         library_loaded_only = _nexerelin_custom_start_classes(root) if library == "Nexerelin" else set()
@@ -603,9 +641,10 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
             except OSError:
                 continue
             # A check in another class guards too (CTB's hasShaderLib flag, 100.8); one that throws when it is missing requires it.
-            fails_fast_hit = fails_fast_hit or bool(fail_fast.search(text)) or _fails_fast_through_variable(text, dependency_id)
+            fails_fast_hit = fails_fast_hit or _stops_without(text, library, dependency_id) and not _only_called_behind_a_check(root, source, library, dependency_id)
             id_checked_anywhere = id_checked_anywhere or bool(id_condition.search(text))
-            if not any(needle in text for needle in dotted_needles):
+            other_sign = other_sign or names_the_library(text, library, dependency_id)
+            if not _names_a_package(text, dotted_needles):
                 continue
             if not _library_used_beyond_imports(text, dotted_needles):
                 jar_refs = _jar_class_references(root) if jar_refs is None else jar_refs
@@ -615,13 +654,14 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                 # twice (ROADMAP-3 item 93.1, 2026-11-17).
                 continue
             source_hits.append(_relative(root, source))
+            other_sign = other_sign or shows_a_guard(text, library, dependency_id)
             # Any check at all keeps `fix` from declaring the library by itself; whether it is for this one, `unchecked-use` says.
             guarded = guarded or re.search(r"\bisModEnabled\s*\(", text) is not None
             package = re.search(r"^\s*package\s+([\w.]+)\s*;", text, re.MULTILINE)
             class_name = f"{package.group(1)}.{source.stem}" if package else source.stem
             if class_name in library_loaded_only:
                 continue
-            if not id_guard.search(text) or fail_fast.search(text) or _fails_fast_through_variable(text, dependency_id):
+            if not id_guard.search(text):
                 every_hit_id_guarded = False
         bytecode_hits: list[str] = []
         referencing_classes: set[str] = set()
@@ -666,13 +706,19 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                            file="mod_info.json", evidence=[f"library:{library}", f"dependency-id:{dependency_id}", "registered:customStarts.json", *first_items(sorted(users), 5)])
                 continue
         probed = _library_presence_probed(root, library)
-        unguarded_users, unclear_users = _unguarded_library_users(root, source_hits, library, dependency_id, every_hit_id_guarded) if probed or every_hit_id_guarded else ([], [])
+        optional = library_loaded_only | (_console_command_classes(root) if library == "Console Commands" else set())
+        reached = sources_reached(root, source_hits, library, dependency_id, tuple(prefixes), optional) if source_hits else Reached(set(), set(), set())
+        loose = _loose_scripts(root, source_hits)
+        other_sign = other_sign or jar_shows_a_check(root, library, dependency_id, tuple(prefixes))
+        unguarded_users: list[str] = []
+        unclear_users: list[str] = []
+        if probed or every_hit_id_guarded or other_sign and not guarded and not id_checked_anywhere:
+            unguarded_users, unclear_users = _unguarded_library_users(root, source_hits, library, dependency_id, every_hit_id_guarded, reached)
         if unguarded_users:
             probed = False
         # The sources' guards say nothing of a jar class that ships without its source.
-        optional = library_loaded_only | (_console_command_classes(root) if library == "Console Commands" else set())
-        unseen = jar_users_without_source(root, library, dependency_id, tuple(prefixes), optional) if source_hits and (every_hit_id_guarded or probed) else []
-        if ((source_hits and every_hit_id_guarded) or probed) and not unseen and not unguarded_users and not unclear_users:
+        unseen = jar_users_without_source(root, library, dependency_id, tuple(prefixes), optional) if every_hit_id_guarded or probed or not source_hits else []
+        if ((source_hits and every_hit_id_guarded) or probed) and not unseen and not unguarded_users and not unclear_users and not loose and not fails_fast_hit:
             result.add(id="optional-library-integration", category="dependencies", severity="info", classification="SAFE", confidence="MEDIUM",
                        explanation=("The mod probes for " + library + " at runtime (loadClass/Class.forName of its classes) before using it" if probed else f"Every source file that uses {library} checks isModEnabled(\"{dependency_id}\")") + f" and none throws when it is missing: an optional integration. RC8 runs with -noverify, so {library}'s classes are resolved only when that guarded code runs. No dependency needed; the mod works with or without {library}.",
                        file="mod_info.json", evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *first_items(source_hits, 5)])
@@ -682,8 +728,8 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
         # and the fixer is a standing approval in AUTOMATION_POLICY.json. Before: 88 MANUAL findings in 229 mods.
         classification = "REVIEW"
         # With classes whose source is missing, the guards that were found keep `fix` from declaring the library by itself.
-        guard_seen = (guarded or id_checked_anywhere or bool(unseen) or bool(unclear_users)) and not unguarded_users
-        unchecked = _uses_without_a_check(root, source_hits, library, dependency_id, tuple(prefixes), optional) if guard_seen else []
+        guard_seen = (guarded or id_checked_anywhere or other_sign or bool(unseen) or bool(unclear_users)) and not unguarded_users
+        unchecked = _uses_without_a_check(root, source_hits, library, dependency_id, tuple(prefixes), optional, reached) if guard_seen else []
         result.add(
             id="undeclared-library-dependency",
             category="dependencies",
@@ -695,7 +741,7 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                 f"declare a matching '{dependency_id}' dependency. An undeclared mandatory dependency lets the "
                 f"mod load and crash later, the first time it calls {library}."
                 + (
-                    " An isModEnabled(...) guard was found (in a referencing source file, another source file of the mod, or a loaded class "
+                    " A check for the library (isModEnabled(...), or another form) was found (in a referencing source file, another source file of the mod, or a loaded class "
                     "that checks this mod id), suggesting an optional integration rather than a hard dependency. "
                     "A plugin may also use that check to fail fast when a required library is missing, so confirm."
                     if guard_seen
@@ -706,7 +752,9 @@ def _scan_undeclared_library_dependency(root: Path, result: ScanResult) -> None:
                 + (f" Not every use shows a check: read {', '.join(unchecked[:3])}{' and others' if len(unchecked) > 3 else ''}." if unchecked else "")
                 + (f" The mod plugin checks for {library}, but this scan could not follow the check to every call. Read it: if a call also runs "
                    "without the library, it is required." if unclear_users and not unguarded_users else "")
+                + (f" The game compiles {loose[0]}{' and others' if len(loose) > 1 else ''} itself, and a script that names a class of a missing library does not "
+                   "compile, checked or not." if loose else "")
             ),
             file="mod_info.json",
-            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guard_seen else []), *first_items([f"jar-class-without-source:{name}" for name in unseen], 5), *(["required:throws-without"] if fails_fast_hit else []), *first_items([f"probe-present-but-unguarded-use:{u}" for u in unguarded_users], 5), *first_items([f"guard-not-followed:{u}" for u in unclear_users], 5), *first_items([f"unchecked-use:{u}" for u in unchecked], 5), *first_items(source_hits, 5), *first_items(bytecode_hits, 5)],
+            evidence=[f"library:{library}", f"dependency-id:{dependency_id}", *(["guard:present"] if guard_seen else []), *first_items([f"jar-class-without-source:{name}" for name in unseen], 5), *(["required:throws-without"] if fails_fast_hit else []), *first_items([f"probe-present-but-unguarded-use:{u}" for u in unguarded_users], 5), *first_items([f"guard-not-followed:{u}" for u in unclear_users], 5), *first_items([f"unchecked-use:{u}" for u in unchecked], 5), *first_items([f"jar-guard-not-followed:{name}" for name in sorted(referencing_classes - set(unseen))] if guard_seen else [], 5), *first_items([f"loose-script:{u}" for u in loose], 5), *first_items(source_hits, 5), *first_items(bytecode_hits, 5)],
         )

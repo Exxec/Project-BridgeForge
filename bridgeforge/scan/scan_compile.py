@@ -10,7 +10,7 @@ from typing import Any
 from .scan_classfile import _dependency_jar_class_names, mod_jar_class_names
 from .scan_common import _relative
 from .scan_javatext import _blank_java_comments
-from .scan_json import _load_lenient_json_file
+from .scan_json import _listed, _load_lenient_json_file
 
 
 LOOSE_SCRIPT_JANINO_PATTERNS = (
@@ -35,7 +35,7 @@ def dependency_version_major_conflicts(root: Path, provider_roots: list[Path] | 
     if not provider_roots:
         return []
     info = _load_lenient_json_file(Path(root) / "mod_info.json")
-    declared = [d for d in (info.get("dependencies") if isinstance(info, dict) else None) or [] if isinstance(d, dict) and d.get("id")]
+    declared = [d for d in (_listed(info, "dependencies") if isinstance(info, dict) else []) if isinstance(d, dict) and d.get("id")]
     if not declared:
         return []
     by_id: dict[str, list] = {}

@@ -113,11 +113,12 @@ class LibraryCheckedInAnotherClassTests(unittest.TestCase):
         self.assertIn("shaderLib", b"".join(change.after for change in plan.changes).decode("utf-8"))
 
     def test_a_check_that_only_logs_is_not_a_guard(self) -> None:
-        plugin = ('public class Plugin { public void onApplicationLoad() {\n'
+        plugin = ('public class Plugin { public static boolean hasShaderLib = true; public void onApplicationLoad() {\n'
                   '  log.info("GraphicsLib: " + Global.getSettings().getModManager().isModEnabled("shaderLib")); } }\n')
         with tempfile.TemporaryDirectory() as directory:
             finding = self._finding(self._mod(directory, plugin))
-        self.assertNotIn("guard:present", finding.evidence)
+        self.assertIn("unchecked-use:src/Wrapper.java", finding.evidence)  # a person reads it
+        self.assertFalse(accepts(finding))
 
     def test_without_any_check_the_library_is_still_declared(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

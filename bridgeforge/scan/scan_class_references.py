@@ -13,7 +13,7 @@ from .scan_content import _in_its_own_file, _source_class_index
 from .scan_dependencies import _dependency_roots
 from .scan_faction_files import dependencies_seen
 from .scan_jarchecks import _vanilla_api_jar_class_info, _vanilla_loose_script_fqns
-from .scan_json import _load_lenient_json_file
+from .scan_json import _listed, _load_lenient_json_file
 from .scan_spec_files import spec_files, weapon_files
 
 _EXTERNAL_DEPENDENCY_PREFIXES = ("org.lazywizard", "org.magiclib", "org.dark", "lunalib", "exerelin")
@@ -21,7 +21,8 @@ _EXTERNAL_DEPENDENCY_PREFIXES = ("org.lazywizard", "org.magiclib", "org.dark", "
 CLASS_COLUMNS = (
     ("data/hullmods/hull_mods.csv", "script"), ("data/shipsystems/ship_systems.csv", "script"), ("data/campaign/submarkets.csv", "script"),
     ("data/campaign/industries.csv", "plugin"), ("data/campaign/market_conditions.csv", "script"), ("data/campaign/special_items.csv", "plugin"),
-    ("data/campaign/abilities.csv", "plugin"), ("data/campaign/abilities.csv", "ai"), ("data/world/generators.csv", "className"))
+    ("data/campaign/abilities.csv", "plugin"), ("data/campaign/abilities.csv", "ai"), ("data/world/generators.csv", "className"),
+    ("data/campaign/bar_events.csv", "plugin"), ("data/campaign/person_missions.csv", "plugin"))  # both in RC10 (2027-01-01)
 _ENTITIES = "data/config/custom_entities.json"
 CLASS_KEYS = ((_ENTITIES, "pluginClass"), ("data/config/battle_objectives.json", "effectClass"),
               ("data/campaign/terrain.json", "plugin"), ("data/campaign/events.json", "script"))
@@ -89,8 +90,8 @@ def _spec_references(root: Path) -> list[Reference]:
         if "disabled_files" in skill.relative_to(root).parts:
             continue
         spec = _load_lenient_json_file(skill)
-        for group in (spec.get("effectGroups") if isinstance(spec, dict) else None) or []:
-            for effect in (group.get("effects") if isinstance(group, dict) else None) or []:
+        for group in _listed(spec, "effectGroups") if isinstance(spec, dict) else []:
+            for effect in _listed(group, "effects") if isinstance(group, dict) else []:
                 references += [(_relative(root, skill), "skill-effect-script", value) for _field, value in _named(effect, ("script",))]
     return references
 

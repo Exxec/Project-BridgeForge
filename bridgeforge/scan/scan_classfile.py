@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from ..analysis_reuse import parsed_facts
 from ..zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
@@ -18,12 +19,16 @@ def mod_jar_class_names(root: Path) -> set[str]:
     50 `.java` files, none of which were actually jar-shadowed); this is the function any future
     "is this shadowed" claim should call instead of reimplementing the check.
     """
-    jar_classes: set[str] = set()
-    for _jar, _member, data in iter_class_files_in_jars(game_loaded_jars(root)):
+    return set(_findable_classes(game_loaded_jars(root)))
+
+
+def _findable_classes(jars: list[Path]) -> Iterator[str]:
+    """The classes Java finds in these jars: one written with a backslash, or not at the place its own name says (`bin/data/X.class`), it
+    never does, so it stands for no loose script (106.3)."""
+    for _jar, member, data in iter_class_files_in_jars(jars, java_names=True):
         info = _parse_class_file(data)
-        if info is not None and info.this_class:
-            jar_classes.add(info.this_class.replace("/", "."))
-    return jar_classes
+        if info is not None and info.this_class and member == f"{info.this_class}.class":
+            yield info.this_class.replace("/", ".")
 
 
 def loose_script_jar_shadowed_class(root: Path, source: Path) -> str | None:
@@ -76,10 +81,8 @@ def _dependency_jar_class_names(root: Path, provider_roots: list[Path] | None = 
         provider = by_id.get(dep_id)
         if provider is None:
             continue
-        for _jar, _member, data in iter_class_files_in_jars(game_loaded_jars(Path(provider.path)), java_names=True):
-            info = _parse_class_file(data)
-            if info is not None and info.this_class:
-                classes.setdefault(info.this_class.replace("/", "."), provider.name)
+        for name in _findable_classes(game_loaded_jars(Path(provider.path))):
+            classes.setdefault(name, provider.name)
     return classes
 
 
@@ -406,6 +409,14 @@ def _iter_jar_class_files(root: Path):
     yield from iter_class_files_in_jars(_loaded_mod_jars(root))
 
 
+def _java_name(name: str) -> str:
+    """An entry's name as Java reads it: always UTF-8, where Python takes an entry without the UTF-8 flag for cp437 (106.3)."""
+    try:
+        return name.encode("cp437").decode("utf-8")
+    except UnicodeError:
+        return name
+
+
 def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entries: int = MAX_JAR_ENTRIES, *,
                              skipped_entries: list[str] | None = None, java_names: bool = False):
     """Yield (jar_path, member_name, class_bytes) for readable .class members of the given jars.
@@ -430,7 +441,8 @@ def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entr
                 for item in entries:
                     if not item.filename.endswith(".class") or java_names and "\\" in item.orig_filename:
                         continue
-                    member = PurePosixPath(item.filename.replace("\\", "/"))
+                    name = item.filename if item.flag_bits & 0x800 or item.filename.isascii() else _java_name(item.filename)
+                    member = PurePosixPath(name.replace("\\", "/"))
                     if member.is_absolute() or ".." in member.parts:
                         continue
                     try:
@@ -439,7 +451,7 @@ def iter_class_files_in_jars(jars, unreadable: list[str] | None = None, max_entr
                         if skipped_entries is not None:
                             skipped_entries.append(f"{jar}!{item.filename}: {exc}")
                         continue
-                    yield jar, item.filename.replace("\\", "/"), data
+                    yield jar, name.replace("\\", "/"), data
         # ValueError: a name flagged UTF-8 that is not makes ZipFile() raise UnicodeDecodeError (94.G5 slice 3 review)
         except (OSError, zipfile.BadZipFile, ValueError) as exc:
             if unreadable is not None:

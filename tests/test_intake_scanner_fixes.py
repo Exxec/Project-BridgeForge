@@ -212,7 +212,8 @@ class ProbeDoesNotCoverUnguardedCallTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             _write(root / "mod_info.json", json.dumps({"id": "demo", "version": "1"}))
-            _write(root / "data" / "scripts" / "P.java", source)
+            # The source of a jar: a loose script naming a missing class does not compile, checked or not (RC8-125).
+            _write(root / "src" / "data" / "scripts" / "P.java", source)
             return [f for f in scan_mod(root, TargetProfile()).findings
                     if f.id == "undeclared-library-dependency" and "library:GraphicsLib" in f.evidence]
 

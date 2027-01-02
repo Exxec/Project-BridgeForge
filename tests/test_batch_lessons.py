@@ -641,16 +641,16 @@ class LibraryCoverage93Tests(unittest.TestCase):
         self.assertEqual(len([f for f in findings if f.id == "undeclared-library-dependency"]), 1)
 
     def test_a_guarded_plugin_plus_a_registered_custom_start_is_optional(self) -> None:
-        # Bultach Coalition: ork_ModPlugin checks isModEnabled; bt_murtach_start is a customStarts.json start.
+        # Bultach Coalition: ork_ModPlugin checks isModEnabled; bt_murtach_start is a customStarts.json start. Jar sources: a loose script cannot do without the library (RC8-125).
         with tempfile.TemporaryDirectory() as directory:
             mod = _mod(Path(directory))
-            (mod / "data" / "scripts").mkdir(parents=True)
-            (mod / "data" / "campaign" / "customstart").mkdir(parents=True)
+            (mod / "src" / "data" / "scripts").mkdir(parents=True)
+            (mod / "src" / "data" / "campaign" / "customstart").mkdir(parents=True)
             (mod / "data" / "config" / "exerelin").mkdir(parents=True)
-            (mod / "data" / "scripts" / "Plug.java").write_text(
+            (mod / "src" / "data" / "scripts" / "Plug.java").write_text(
                 "package data.scripts;\nimport exerelin.campaign.SectorManager;\npublic class Plug { void f() {\n"
                 "  if (Global.getSettings().getModManager().isModEnabled(\"nexerelin\")) { SectorManager.getManager(); }\n} }\n", encoding="utf-8")
-            (mod / "data" / "campaign" / "customstart" / "Start.java").write_text(
+            (mod / "src" / "data" / "campaign" / "customstart" / "Start.java").write_text(
                 "package data.campaign.customstart;\nimport exerelin.campaign.customstart.CustomStart;\npublic class Start extends CustomStart {}\n",
                 encoding="utf-8")
             (mod / "data" / "config" / "exerelin" / "customStarts.json").write_text(

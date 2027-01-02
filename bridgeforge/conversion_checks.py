@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .cut_list import first_items
 from .game_csv import id_rows
+from bridgeforge.scan.scan_json import _listed
 from bridgeforge.scan.scan_json_load import blank_comments
 from bridgeforge.scan.scanner import ScanResult, _load_lenient_json_file, _parse_json, _relative, _resolve_hull_id, _skin_index
 
@@ -25,8 +26,8 @@ _STUB_KEYS = {"showInIntelTab"}
 
 def replace_list(root: Path) -> set[str]:
     info = _load_lenient_json_file(Path(root) / "mod_info.json")
-    entries = info.get("replace") if isinstance(info, dict) else None
-    return {str(item).replace("\\", "/").lower() for item in entries or [] if isinstance(item, str)}
+    entries = _listed(info, "replace") if isinstance(info, dict) else []
+    return {str(item).replace("\\", "/").lower() for item in entries if isinstance(item, str)}
 
 
 def _table_ids(path: Path) -> set[str] | None:

@@ -11,7 +11,7 @@ from ..lazylib_compat import scan_lazylib_compat
 from ..magiclib_compat import scan_magiclib_compat
 from ..models import ScanResult
 from pathlib import Path
-from .scan_campaign import _lookup_null_guarded, _scan_core_campaign_plugin_reregistered, _scan_removed_market_condition_ids, _scan_system_generation_unguarded
+from .scan_campaign import _scan_core_campaign_plugin_reregistered, _scan_removed_market_condition_ids, _scan_system_generation_unguarded
 from .scan_combat import _scan_hulk_death_effect_repeats, _scan_hullmod_fleet_dereference, _scan_hullmod_instance_state, _scan_rules_firebest_populate_options, _scan_saved_object_holds_market_ref, _scan_weapon_effect_static_state
 from .scan_common import EXTERNAL_CAMPAIGN_MEMORY_PREFIXES, EXTERNAL_MOD_API_PACKAGES, HARDCODED_ENTITY_LOOKUP_PATTERN, HARDCODED_SYSTEM_LOOKUP_PATTERN, LEGACY_API_RULES, LIBRARY_PACKAGES, MEMORY_SELF_STORE_PATTERN, PERCENT_MULTIPLIER_PATTERN, RELEASE_BLOCKING_TODO_PATTERN, ROBOT_INPUT_INJECTION_PATTERN, RUNTIME_PLACEHOLDER_PATTERN, _relative
 from .scan_compile import _scan_dependency_version_major, _scan_loose_script_janino_risk
@@ -22,6 +22,7 @@ from .scan_jarchecks import LEGACY_VANILLA_CLASSES, VANILLA_LOOSE_SCRIPT_CLASSES
 from .scan_javatext import _blank_java_comments, _extract_call_arguments_text, _split_call_arguments
 from .scan_libraries import _local_class_names, _mod_info_declares_dependency, _scan_aotd_toolbox_version, _sources_mentioning
 from .scan_missions import _scan_campaign_fleet_references, _scan_mission_local_fleet_references, _scan_mission_required_files
+from .scan_null_checks import lookup_null_guarded
 from .scan_settings import _scan_fleet_type_names, _scan_procgen_mod_body_leak, _scan_replace_array
 from .scan_shadowing import _scan_vanilla_script_shadow_repointable
 from .scan_text import _scan_orphaned_fixer_backups, _scan_removed_without_record, _scan_data_encoding, _scan_fullwidth_numbers, _scan_fullwidth_punctuation, _scan_non_ascii_names, _scan_non_english_text, _scan_shippable_work_files
@@ -148,7 +149,7 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                 system_name = match.group(1)
                 # Zorg18's spawner and Flu-X's plugin both null-check the lookup (2026-09-14): a guarded
                 # lookup already survives a missing system, so it isn't a review item.
-                guarded = _lookup_null_guarded(code, "getStarSystem", system_name, match.start())
+                guarded = lookup_null_guarded(code, "getStarSystem", system_name, match.start())
                 result.add(
                     id="hard-coded-campaign-system-reference",
                     category="campaign",
@@ -161,7 +162,7 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                 )
             for match in HARDCODED_ENTITY_LOOKUP_PATTERN.finditer(code):
                 entity_id = match.group(1)
-                guarded = _lookup_null_guarded(code, "getEntityById", entity_id, match.start())
+                guarded = lookup_null_guarded(code, "getEntityById", entity_id, match.start())
                 result.add(
                     id="hard-coded-campaign-entity-reference",
                     category="campaign",

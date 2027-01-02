@@ -47,16 +47,56 @@ def own_members(one: SourceType) -> str:
     return "".join(kept)
 
 
-def unseen_superclass(one: SourceType, types: Mapping[str, list[SourceType]]) -> str | None:
-    """The first class up the `extends` chain whose source the mod does not hold, or None when the chain ends in the mod."""
-    seen: set[str] = set()
-    while one.name not in seen and len(one.supertypes) > len(one.interfaces):
-        seen.add(one.name)
+_JAVA_LANG_BASES = frozenset(("Object", "Thread", "Exception", "RuntimeException", "Error", "Throwable"))
+# The game's bases that mods extend most (javap of RC10, 2027-01-01). Behind `import pkg.*;` only these are taken for the game's: a class of
+# another name may as well be one the mod holds only in its jar.
+_GAME_BASES = frozenset((
+    "BaseBarEvent", "BaseCampaignEventListener", "BaseCampaignPlugin", "BaseCombatLayeredRenderingPlugin", "BaseCommandPlugin", "BaseCustomDialogDelegate",
+    "BaseCustomEntityPlugin", "BaseCustomUIPanelPlugin", "BaseEveryFrameCombatPlugin", "BaseHazardCondition", "BaseHullMod", "BaseIndustry", "BaseIntelPlugin",
+    "BaseLogisticsHullMod", "BaseMarketConditionPlugin", "BaseMissionIntel", "BaseModPlugin", "BaseShipSystemScript", "BaseSpecialItemPlugin",
+    "BaseSubmarketPlugin", "BaseToggleAbility"))
+
+
+def _written_package(one: SourceType, parent: str) -> str | None:
+    """The package the source itself says its superclass is of, by its full name or an import."""
+    written = re.search(rf"\bextends\s+([\w.]+)\.{parent}\b", one.text[:one.body]) or re.search(rf"^\s*import\s+([\w.]+)\.{parent}\s*;", one.text, re.M)
+    return written.group(1) if written else None
+
+
+def _without_the_method(one: SourceType, parent: str, base: str | None) -> bool:
+    """`parent` is a class of Java, or one of the game's bases, none of which has a method of another interface: `H extends
+    BaseEveryFrameCombatPlugin implements OnHitEffectPlugin` surely lacks `onHit` (106.3). `base`: the game's base of the interface asked
+    about, whose kin have the method: `BaseLogisticsHullMod` is a `BaseHullMod` (javap of RC10, 2027-01-01)."""
+    written = _written_package(one, parent)
+    packages = [written] if written else re.findall(r"^\s*import\s+([\w.]+)\.\*\s*;", one.text, re.M)
+    if not written and parent in _JAVA_LANG_BASES or written and written.startswith("java."):
+        return True
+    return (parent.startswith("Base") if written else parent in _GAME_BASES) and not (base and parent.endswith(base.removeprefix("Base"))) and bool(packages) and all(
+        package.startswith(("com.fs.starfarer.", "java.")) for package in packages) and any(package.startswith("com.fs.starfarer.") for package in packages)
+
+
+def unseen_superclass(one: SourceType, types: Mapping[str, list[SourceType]], base: str | None = None) -> str | None:
+    """The first class up the `extends` chain whose source the mod does not hold and which may have the method asked about, or None
+    when the chain ends in the mod, in Java or in the game."""
+    waiting, seen = [one], set[tuple[str, str]]()
+    while waiting:
+        one = waiting.pop()
+        if (one.package, one.name) in seen or len(one.supertypes) <= len(one.interfaces):
+            continue
+        seen.add((one.package, one.name))
         parent = one.supertypes[0]
-        if parent not in types:
+        meant = _meant(one, parent, types.get(parent, []))
+        if not meant and not _without_the_method(one, parent, base):
             return parent
-        one = types[parent][0]
+        waiting += meant
     return None
+
+
+def _meant(one: SourceType, parent: str, found: list[SourceType]) -> list[SourceType]:
+    """Those of the mod's classes named `parent` that `one` can mean: an unrelated class of the name hid a library's (fourth review, 2027-01-01)."""
+    if package := _written_package(one, parent):
+        return [other for other in found if other.package and f"{package}.".startswith(f"{other.package}.")]  # or nested in a class there
+    return [other for other in found if other.package == one.package] or found
 
 
 def types_in(text: str) -> list[SourceType]:

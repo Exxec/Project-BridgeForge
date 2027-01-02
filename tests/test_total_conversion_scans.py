@@ -156,6 +156,7 @@ class ProbedLibraryStillUsedUnguardedTests(unittest.TestCase):
         _write(mod / "mod_info.json", '{"id":"demo","name":"Demo","version":"1.0","gameVersion":"0.98a-RC8","dependencies":[{"id":"lw_lazylib"}]}')
         _write(mod / "src" / "Plugin.java", self.PLUGIN)
         _write(mod / "src" / "System.java", system_source)
+        _write(mod / "data/shipsystems/demo.system", '{"id": "demo", "statsScript": "System"}')  # the game starts it itself
         return mod
 
     def test_a_probe_elsewhere_does_not_clear_an_unguarded_use(self) -> None:

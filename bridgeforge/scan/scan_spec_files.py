@@ -32,9 +32,10 @@ def weapon_files(root: Path) -> list[Path]:
     for path in spec_files(root, ".wpn"):
         spec = _load_lenient_json_file(path)
         ident = spec.get("id") if isinstance(spec, dict) else None
-        if isinstance(ident, str) and ident in ids:
-            continue
-        ids.add(ident)
+        if isinstance(ident, str):
+            if ident in ids:
+                continue
+            ids.add(ident)
         kept.append(path)
     return kept
 
