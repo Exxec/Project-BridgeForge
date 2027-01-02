@@ -1,0 +1,1 @@
+- **Maelstrom Superweapons Arsenal** 2.6+bf.1: The Codex shows the text of the Tesla Coil hull mod, with the bonus of a full set, instead of an error line. Shown in the game before and after the repair.

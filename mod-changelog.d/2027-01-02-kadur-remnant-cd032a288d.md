@@ -1,0 +1,1 @@
+- **Kadur Remnant** 3.2.3support6+bf.4: The Codex shows the text of the Guardian IFF hull mod instead of an error line. Shown in the game before and after the repair. Three factions no longer list the unused skill `fighter_doctrine`.

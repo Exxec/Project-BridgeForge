@@ -1,0 +1,1 @@
+- **(KIND STRANGER) Artefact** 1.9.1f+bf.2: The Codex shows the text of the Lotus Shield Matrix hull mod, with its values for every ship size, instead of an error line. Shown in the game before and after the repair.

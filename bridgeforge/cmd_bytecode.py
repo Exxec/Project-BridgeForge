@@ -53,6 +53,7 @@ def add_parser(subcommands) -> None:
     patch_jar_cmd.add_argument("--source-root", help="the mod's source tree, relative to working/ (e.g. jars/src); with --install each source is copied there by its package")
     patch_jar_cmd.add_argument("--allow-removed", action="append", default=[], help="a member name whose removal is intended (a hull-mod field moved to per-ship custom data); repeatable")
     patch_jar_cmd.add_argument("--allow-changed", action="append", default=[], metavar="NAME", help="a member name that may lose access or become (or stop being) static, or a superclass (path/Class) the class may now extend: the change is intended; repeatable")
+    patch_jar_cmd.add_argument("--allow-untranslated", action="append", default=[], metavar="CLASS", help="a class (path/Class) whose translated text the source may put back into the author's language; repeatable")
     patch_jar_cmd.add_argument("--vanilla-core", type=Path, help="read-only starsector-core, put on the compile classpath")
     patch_jar_cmd.add_argument("--jdk", type=Path)
     patch_jar_cmd.add_argument("--install", action="store_true", help="only when PASS: keep the old jar and sources in scratch/jar-patch-<date>/ and swap the classes in")
@@ -71,6 +72,7 @@ def add_parser(subcommands) -> None:
     src_jar_cmd.add_argument("--allow-removed", action="append", default=[], help="a member whose removal is intended beyond the fields hullmod-instance-state packets list (those are allowed automatically); repeatable")
     src_jar_cmd.add_argument("--allow-changed", action="append", default=[], metavar="NAME", help="a member name that may lose access or become (or stop being) static, or a superclass (path/Class) the class may now extend: the change is intended; repeatable")
     src_jar_cmd.add_argument("--allow-overwrite", action="append", default=[], metavar="CLASS", help="a class (path/Class) changed in the jar without its source, whose change may be lost; repeatable")
+    src_jar_cmd.add_argument("--allow-untranslated", action="append", default=[], metavar="CLASS", help="a class (path/Class) whose translated text the source may put back into the author's language; repeatable")
     src_jar_cmd.add_argument("--apply", action="store_true", help="patch the jar (backup in scratch/jar-patch-<date>/) and record the built sources")
     src_jar_cmd.add_argument("--confirm-built", action="store_true", help="build nothing: for each edited source called not rebuilt, prove that the jar already holds exactly what it compiles to, and with --apply record it as built (ROADMAP-3 104.33)")
     src_jar_cmd.add_argument("--json", action="store_true")
@@ -382,7 +384,7 @@ def _run_patch_jar_class(args: argparse.Namespace) -> int:
     try:
         result = patch_jar_classes(args.mod, args.jar, args.sources, vanilla_core=args.vanilla_core, jdk=args.jdk,
                                    source_root=args.source_root, allow_removed=args.allow_removed, install=args.install,
-                                   allow_changed=args.allow_changed,
+                                   allow_changed=args.allow_changed, allow_untranslated=args.allow_untranslated,
                                    extra_classpath=args.lib)
     except (ValueError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
@@ -400,6 +402,11 @@ def _run_patch_jar_class(args: argparse.Namespace) -> int:
             if entry.get("calls_changed"):
                 bits.append("calls " + json.dumps(entry["calls_changed"]))
             print(f"  {entry['class']}: " + "; ".join(bits))
+            for key, label in (("code_changed", "code differs in"), ("text_lost", "text the jar has and the source lacks"), ("text_added", "text only the source has"),
+                               ("text_not_compared", "texts not compared")):
+                if entry.get(key):
+                    print(f"    {label}: " + ", ".join(repr(text[:80]) if key != "code_changed" else text for text in entry[key][:12])
+                          + (f" and {len(entry[key]) - 12} more" if len(entry[key]) > 12 else ""))
         for refusal in result.get("refusals", []):
             print(f"  refused: {refusal}")
     return 0 if result["status"] == "PASS" else 1
@@ -434,7 +441,8 @@ def _run_src_to_jar(args: argparse.Namespace) -> int:
     try:
         result = src_to_jar(args.mod, args.jar, vanilla_core=args.vanilla_core, reference_core=reference, source_root=args.source_root,
                             extra_classpath=args.lib, relink=args.relink, reference_jar=args.reference_jar, apply=args.apply, jdk=args.jdk,
-                            allow_removed=args.allow_removed, allow_changed=args.allow_changed, allow_overwrite=args.allow_overwrite)
+                            allow_removed=args.allow_removed, allow_changed=args.allow_changed, allow_overwrite=args.allow_overwrite,
+                            allow_untranslated=args.allow_untranslated)
     except (SrcToJarError, OSError) as exc:
         print(f"bridgeforge: {exc}", file=sys.stderr)
         return 2

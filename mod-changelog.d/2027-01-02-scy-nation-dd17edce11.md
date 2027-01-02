@@ -1,0 +1,1 @@
+- **Scy Nation** 1.6.6rc3+bf.1: The Codex shows the text of two hull mods (armour plating and modules) instead of an error line. Shown in the game before and after the repair.

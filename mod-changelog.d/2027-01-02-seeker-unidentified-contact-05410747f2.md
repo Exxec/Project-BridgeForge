@@ -1,0 +1,1 @@
+- **Seeker - Unidentified Contact** 0.6.6+bf.2: The Codex shows the text of the plague warning hull mod instead of an error line; two Siegfried hull mods no longer need a ship for their text. Shown in the game before and after the repair.

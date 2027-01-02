@@ -17,7 +17,7 @@ FIXED = "package data.hullmods; public class Neck extends com.fs.starfarer.api.c
 
 
 class JarDecidesTests(unittest.TestCase):
-    def _files(self, jar_text: str | None, source: str = SHARED) -> list[str]:
+    def _files(self, jar_text: str | None, source: str = SHARED, loose: str = "") -> list[str]:
         """The files the check names for a mod whose loose script is `source` and whose jar holds `jar_text` compiled."""
         javac = javac_path()
         if javac is None:
@@ -27,6 +27,8 @@ class JarDecidesTests(unittest.TestCase):
             mod = root / "mod"
             write_text(mod / "mod_info.json", '{"id":"kt","jars":["jars/kt.jar"]}')
             write_text(mod / "data/hullmods/Neck.java", source)
+            if loose:
+                write_text(mod / "data/scripts/E.java", loose)
             if jar_text is not None:
                 write_text(root / "src/BaseHullMod.java", BASE)
                 write_text(root / "src/Neck.java", jar_text)
@@ -54,6 +56,29 @@ class JarDecidesTests(unittest.TestCase):
     def test_a_plain_value_the_jar_only_sets_once_is_not_shared_state(self) -> None:
         once = SHARED.replace("        timer += amount;\n", "        amount += timer;\n")
         self.assertEqual(self._files(once), [])
+
+    def test_a_field_that_is_only_ever_written_is_not_shared_state(self) -> None:
+        # 104.74: FSF's Kotlin hull mods keep `var id` and `var lastTime`; only their generated getters read them, and nothing calls those.
+        accessors = "    public float getTimer() { return timer; }\n    public void setTimer(float t) { timer = t; }\n"
+        written = SHARED.replace("timer += amount;", "timer = amount;").replace("private float timer = 0f;\n", "private float timer = 0f;\n" + accessors)
+        jar = "jars/kt.jar!data/hullmods/Neck.class"
+        self.assertNotIn(jar, self._files(written))
+        for why, text in {"its own getter is called": written.replace("timer = amount;", "timer = amount; float now = getTimer();"),
+                          "another method reads it": written.replace("timer = amount;", "timer = timer + amount;")}.items():
+            with self.subTest(why):
+                self.assertIn(jar, self._files(text))
+        game = written.replace("timer", "nameColor").replace("getTimer", "getNameColor").replace("setTimer", "setNameColor")
+        for why, text in {"the game asks for it": game,
+                          "an interface offers it": written.replace("Neck extends BaseHullMod", "Neck extends BaseHullMod implements java.util.function.Supplier<Float>").replace(
+                              "    public void advance", "    public Float get() { return 1f; }\n    public void advance"),
+                          "an inner class reads it in a method of that name": written.replace(
+                              "return timer; }", "return 1f; }").replace("    public void advance", "    class V { float getTimer() { return timer; } }\n    public void advance")}.items():
+            with self.subTest(why):
+                self.assertIn(jar, self._files(text))
+        for why, script in {"a loose script calls the getter": "class E { float f(Neck n) { return n.getTimer(); } }",
+                            "a loose script extends the class": "class E extends data.hullmods.Neck { }"}.items():
+            with self.subTest(why):
+                self.assertIn(jar, self._files(written, loose=script))
 
 
 if __name__ == "__main__":

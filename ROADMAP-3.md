@@ -1590,13 +1590,21 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   class is still the author's is reported. `--confirm-built` takes a source root of `.` for a change that compiles to the same class.
   Over the 378 working copies it names one more mod, the parked Xenoargh Rebal (20 hull mods). Tests: `test_src_to_jar`. The six mods
   and Vayra's Sector (104.74) were rebuilt, passed a live run on RC10 and are archived again (2027-01-02); their missions were not played.
-  Status: PR #495
+  Status: DONE 2027-01-02 (#495)
 - 104.74 (S) **Hull-mod text that needs a ship** (found 2027-01-02 in Vayra-Merged's live run by the probe check of 0.3.20). The codex asks a
   hull mod for its description and its extra sections without a ship (RC8-110). Code that uses the ship unchecked makes the page show
   "Error showing entry detail for id" and nothing else; the game goes on. In `Done/`, 26 archives have such a method, four of them closed,
-  skipped or never using it. The three Vayra mods are repaired. Left: repair the others when they are next opened, or as one batch on the owner's word; a
-  scanner check; and the probe asks only `getDescriptionParam`, not `addPostDescriptionSection`, `addSModSection`,
-  `shouldAddDescriptionToTooltip` or `hasSModEffectSection`.
+  skipped or never using it. The three Vayra mods were repaired first. On the owner's word ("Yes go for it", 2027-01-02) the rest became
+  one batch. A plugin that makes the Codex page's calls at the main menu asked every hull mod of about 110 archived mods: more than 80 pages in
+  25 mods failed, 24 of them repaired (`yunruhullmods` gets its classes from YunruCore). After the repair 433 pages were asked for and none
+  failed. Built for it: probe 0.3.21 fills the same page in every run (`hullmod-descriptions`), so a mod with this fault is named when it is
+  next played; `patch-jar-class` names the methods and texts a rebuild changes and refuses one that puts an untranslated text back (Mirfak
+  Parcel Service: its `src/` is Chinese, its jar the translation). Two checks were wrong about three of the mods: `campaign-memory-live-object`
+  no longer reports an intel, event or fleet group stored the way the game stores its own, nor `hullmod-instance-state` a field of a jar's class
+  that only its uncalled getter reads. `rebuild-jar` has no such
+  guard yet. No scanner check: whether a null ship reaches a use needs the code run, which the probe does.
+  Not asked in the game: Ironclads, and three archives the rig does not hold. Tests: `test_jar_patch`, `test_review_106_3_area8`,
+  `test_hullmod_state_jar`, `test_scanner`.
   Status: OPEN
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).

@@ -341,19 +341,21 @@ class DriveTests(unittest.TestCase):
 
     def test_a_lost_exit_is_seen_on_screen_and_sent_again(self) -> None:
         # 96.9: after 93.59's stalls the harness clicked Missions blind on the campaign map.
-        result, game, _ = self._drive_screen(menu_after_exits=2)
-        self.assertEqual(result.verdict, "LIVE_DONE", result)
-        self.assertEqual(game.exit_oks, 2)
-        self.assertEqual([p.name for p in game.captures], ["run.stdout.log.leave-campaign.png"])
+        for exits in (2, 3):  # 3: a station's dialog took one Escape (RC10-TERRAF1-20270102)
+            with self.subTest(exits=exits):
+                result, game, _ = self._drive_screen(menu_after_exits=exits)
+                self.assertEqual(result.verdict, "LIVE_DONE", result)
+                self.assertEqual(game.exit_oks, exits)
+                self.assertEqual([p.name for p in game.captures], ["run.stdout.log.leave-campaign.png"])
 
     def test_a_menu_that_never_shows_is_stuck_at_leave_campaign_with_its_actions(self) -> None:
         result, game, saved = self._drive_screen(menu_after_exits=99)
         self.assertEqual((result.verdict, result.stage), ("LIVE_STUCK", "leave-campaign"))
-        self.assertEqual(game.exit_oks, 2)  # one retry, then nothing more is clicked
+        self.assertEqual(game.exit_oks, live_run.LEAVE_TRIES)  # two retries, then nothing more is clicked
         self.assertNotIn(("click", *live_run.PLAY_MISSION), game.actions)
         self.assertEqual(saved, result.actions)
         escapes = [a for a in result.actions if a["action"] == "key 0x1B"]
-        self.assertEqual(len(escapes), 2)
+        self.assertEqual(len(escapes), live_run.LEAVE_TRIES)
         self.assertTrue(all(isinstance(a["log_bytes"], int) and a["log_bytes"] > 0 for a in escapes))
 
     def test_a_menu_that_reads_with_extra_bands_is_not_clicked_and_the_run_stops(self) -> None:

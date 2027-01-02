@@ -1,0 +1,1 @@
+- **Better Deserving Smods!** 1.64+bf.2: The Codex shows the text of fourteen hull mods (ECM Package, Nav Relay, Operations Center and others) instead of an error line. Shown in the game before and after the repair.

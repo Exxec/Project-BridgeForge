@@ -1,0 +1,1 @@
+- **FSF Miltary Company - [a111164_ExtendPack]** 3.19rc2+bf.5: The Codex shows the text of the Cruise Missile Carrier hull mod instead of an error line. Shown in the game before and after the repair.

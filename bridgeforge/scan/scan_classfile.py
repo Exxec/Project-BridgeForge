@@ -4,6 +4,7 @@ from __future__ import annotations
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 from ..analysis_reuse import parsed_facts
 from ..zipsafe import ENTRY_ERRORS, MAX_CLASS_BYTES, read_limited
 from .scan_common import MAX_JAR_ENTRIES
@@ -262,9 +263,16 @@ for _op in (0xAA, 0xAB, 0xC4):
     _OPERAND_BYTES[_op] = -1
 
 
-def _instance_field_uses(data: bytes) -> tuple[set[tuple[str, str]], dict[tuple[str, str], set[str]]] | None:
-    """What methods other than <init> do with instance fields: (owner class, field name) of every one written, and the names of the
-    methods that read or write each.
+class FieldUses(NamedTuple):
+    """What a class's methods other than <init> do with instance fields, each field as (owner class, name)."""
+    written: set[tuple[str, str]]
+    used_in: dict[tuple[str, str], set[str]]  # the names of the methods that read or write it
+    read_in: dict[tuple[str, str], set[str]]
+    called: set[tuple[str, str]]  # (owner, name) of every method the class calls, its constructors included
+
+
+def _instance_field_uses(data: bytes) -> FieldUses | None:
+    """`FieldUses` of one class file.
 
     A hull mod field written only in its constructor is set once per object (configuration such as
     RogueSynth's flavourText/rarity), not per-ship state; only writes elsewhere can leak between ships.
@@ -276,7 +284,7 @@ def _instance_field_uses(data: bytes) -> tuple[set[tuple[str, str]], dict[tuple[
         pos = 8
         count = struct.unpack_from(">H", data, pos)[0]
         pos += 2
-        utf8, classes, name_types, fieldrefs = {}, {}, {}, {}
+        utf8, classes, name_types, fieldrefs, methodrefs = {}, {}, {}, {}, []
         index = 1
         while index < count:
             tag = data[pos]
@@ -298,6 +306,8 @@ def _instance_field_uses(data: bytes) -> tuple[set[tuple[str, str]], dict[tuple[
                 a, b = struct.unpack_from(">HH", data, pos)
                 if tag == 9:
                     fieldrefs[index] = (a, b)
+                elif tag in (10, 11):
+                    methodrefs.append((a, b))
                 elif tag == 12:
                     name_types[index] = (a, b)
                 pos += 4
@@ -324,6 +334,7 @@ def _instance_field_uses(data: bytes) -> tuple[set[tuple[str, str]], dict[tuple[
         pos += 2
         written: set[tuple[str, str]] = set()
         methods: dict[tuple[str, str], set[str]] = {}
+        read: dict[tuple[str, str], set[str]] = {}
         for _ in range(n_methods):
             name = utf8.get(struct.unpack_from(">H", data, pos + 2)[0], "")
             pos += 6
@@ -346,6 +357,8 @@ def _instance_field_uses(data: bytes) -> tuple[set[tuple[str, str]], dict[tuple[
                                 methods.setdefault(field, set()).add(name)
                                 if op == 0xB5:
                                     written.add(field)
+                                else:
+                                    read.setdefault(field, set()).add(name)
                         size = _OPERAND_BYTES[op]
                         if size >= 0:
                             i += 1 + size
@@ -361,7 +374,8 @@ def _instance_field_uses(data: bytes) -> tuple[set[tuple[str, str]], dict[tuple[
                                 pairs = struct.unpack_from(">i", data, start + j + 4)[0]
                                 i = j + 8 + 8 * pairs
                 pos = body + attr_len
-        return written, methods
+        called = {(utf8.get(classes.get(owner, -1), ""), utf8.get(name_types[member][0], "")) for owner, member in methodrefs if member in name_types}
+        return FieldUses(written, methods, read, called)
     except (IndexError, struct.error):
         return None
 

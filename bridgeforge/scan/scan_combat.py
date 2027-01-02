@@ -47,6 +47,13 @@ _PER_WEAPON_INTERFACE_NAMES = frozenset(name.rpartition("/")[2] for name in PER_
 _HULLMOD_BASES = {"com/fs/starfarer/api/combat/BaseHullMod"}
 
 
+# What the game itself asks a hull mod (HullModEffect, javap of RC10, 2027-01-02): a getter of that name has a caller no jar of the mod shows.
+_ASKED_BY_THE_GAME = frozenset({
+    "getBorderColor", "getCanNotBeInstalledNowReason", "getDescriptionParam", "getDisplayCategoryIndex", "getDisplaySortOrder", "getNameColor",
+    "getRequiredItem", "getSModDescriptionParam", "getTooltipWidth", "getUnapplicableReason", "isApplicableToShip", "isSModEffectAPenalty",
+    "isBuiltIn", "isInPlayerFleet", "isSMod"})
+
+
 _HULLMOD_NAMES = frozenset({"BaseHullMod"})
 
 
@@ -240,6 +247,10 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     Not reported: a private plain value used in applyEffectsAfterShipCreation alone. The game calls it once for each ship it has just
     built (RC8-118), so nothing kept on the ship is there to be read: such a value counts builds, as the widely copied three-step counter that
     takes "HULLMOD CONFLICT" off a variant again does. Moved into customData, 21 of them in four mods never counted and the note stayed (2026-12-31).
+
+    Nor a field of a jar's class that is only ever written: its one reader is its own getter, which no class or loose script of the mod calls
+    and no type outside the mod can ask for (104.74). Kotlin
+    gives every `var` a getter and a setter; FSF's aEP_Tugboat.lastTime and aEP_Module.id are such leftovers.
     """
     # Evidence lists every field, uncapped: the agent fix and src-to-jar's allowed removals read it, and a 12-field cap hid
     # bt_puncher.rightArm, the 13th (Bultach Coalition, ROADMAP-3 item 92.34, 2026-11-16).
@@ -257,6 +268,8 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
     classes: list[tuple[Path, str, _ClassFileInfo]] = []
     writes: set[tuple[str, str]] = set()
     used_in: dict[tuple[str, str], set[str]] = {}
+    read_in: dict[tuple[str, str], set[tuple[str, str]]] = {}
+    called: dict[str, set[str]] = {}
     walk_failed = False
     for jar, member, data in _iter_jar_class_files(root):
         info = _parse_class_file(data)
@@ -266,12 +279,23 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
         if found is None:
             walk_failed = True
         else:
-            writes |= found[0]
-            for field, methods in found[1].items():
+            writes |= found.written
+            for field, methods in found.used_in.items():
                 used_in.setdefault(field, set()).update(methods)
+            for field, methods in found.read_in.items():
+                read_in.setdefault(field, set()).update((info.this_class, method) for method in methods)
+            for owner, method in found.called:
+                called.setdefault(method, set()).add(owner)
         classes.append((jar, member, info))
     by_name = {info.this_class: info for _jar, _member, info in classes}
     supers = {info.this_class: info.super_class for _jar, _member, info in classes}
+
+    loose: list[str] = []
+
+    def loose_scripts() -> list[str]:
+        if not loose:  # the game compiles these itself, so no jar shows what they call
+            loose.extend(_blank_java_comments(path.read_text(encoding="utf-8", errors="replace")) for path in sorted((root / "data").rglob("*.java")))
+        return loose
 
     def descends_from(name: str, ancestor: str) -> bool:
         for _ in range(20):
@@ -301,10 +325,23 @@ def _scan_hullmod_instance_state(root: Path, result: ScanResult) -> None:
             methods = {method for (owner, field), found in used_in.items() if field == name and descends_from(owner, cls) for method in found}
             return descriptor in _VALUE_DESCRIPTORS and not walk_failed and methods == {SHIP_JUST_BUILT}
 
+        def never_read(name: str, cls: str = info.this_class) -> bool:
+            readers = {reader for (owner, field), found in read_in.items() if field == name and descends_from(owner, cls) for reader in found}
+            getter = f"get{name[:1].upper()}{name[1:]}" if {method[:3] for _class, method in readers} == {"get"} else f"is{name[:1].upper()}{name[1:]}"
+            if walk_failed or readers != {(cls, getter)} or getter in _ASKED_BY_THE_GAME:
+                return False
+            # The getter can be called on the class, on what it extends or implements, and on what extends it.
+            kin = {cls} | {other for other in by_name if descends_from(other, cls)}
+            kin |= {parent for one in kin for parent in jar_supertypes(by_name[one], by_name)}
+            outside = {one for one in kin if one not in by_name} - _HULLMOD_BASES - {"java/lang/Object"}
+            simple = re.escape(cls.rsplit("/", 1)[-1].rsplit("$", 1)[-1])
+            return not outside and not kin & called.get(getter, set()) and not any(
+                re.search(rf"\b{getter}\s*\(|\bextends\s+(?:[\w.]+\.)?{simple}\b", text) for text in loose_scripts())
+
         mutable = sorted(
             name for name, descriptor, is_static, is_final in info.fields
             if not is_static and not is_final and not _looks_like_constant(name) and not descriptor.startswith("Ljava/util/")
-            and (walk_failed or name in written_names) and not counts_builds(name, descriptor)
+            and (walk_failed or name in written_names) and not counts_builds(name, descriptor) and not never_read(name)
         )
         if mutable:
             result.add(id="hullmod-instance-state", category="scripts", severity="medium", classification="REVIEW", confidence="DETERMINISTIC", explanation=explanation, file=f"{_relative(root, jar)}!{member}", evidence=[f"field:{name}" for name in mutable])

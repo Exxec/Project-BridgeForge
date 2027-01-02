@@ -330,9 +330,10 @@ def _read_class(jar: Path, name: str) -> bytes | None:
 def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_core: Path | None, source_root: str = "src",
                extra_classpath: list[Path] | None = None, relink: list[str] | None = None, reference_jar: Path | None = None,
                apply: bool = False, jdk: Path | None = None, allow_removed: list[str] | None = None, only: list[str] | None = None,
-               movable: list[str] | None = None, allow_changed: list[str] | None = None, allow_overwrite: list[str] | None = None) -> dict:
+               movable: list[str] | None = None, allow_changed: list[str] | None = None, allow_overwrite: list[str] | None = None,
+               allow_untranslated: list[str] | None = None) -> dict:
     """`only`: build these changed sources and no others. `movable`: the fields a class may lose, instead of every packet's.
-    `allow_changed`: see `patch_jar_classes`. `allow_overwrite`: classes whose change made in the jar alone may be lost."""
+    `allow_changed`, `allow_untranslated`: see `patch_jar_classes`. `allow_overwrite`: classes whose change made in the jar alone may be lost."""
     workspace = Path(workspace).expanduser().resolve()
     working = workspace / "working"
     if not (working / jar_rel).is_file():
@@ -372,7 +373,7 @@ def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_c
         return {**result, "status": "REFUSED", "refusals": problems}
     try:
         patch = patch_jar_classes(workspace, jar_rel, [working / source_root / rel for rel in rels], vanilla_core=vanilla_core,
-                                  install=apply, jdk=jdk, extra_classpath=extra_classpath, allow_changed=allow_changed,
+                                  install=apply, jdk=jdk, extra_classpath=extra_classpath, allow_changed=allow_changed, allow_untranslated=allow_untranslated,
                                   guard=lambda new: _lost_changes(working, jar_rel, authors_jar, new, _jdk(jdk).javap,
                                                                   {name.replace(".", "/") for name in allow_overwrite or []}),
                                   allow_removed=sorted(set(allow_removed or []) | set(moved_state_fields(workspace) if movable is None else movable)))

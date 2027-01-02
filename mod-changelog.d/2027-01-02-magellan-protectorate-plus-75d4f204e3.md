@@ -1,0 +1,1 @@
+- **Magellan Protectorate Plus** 1.3+bf.1: The Codex shows the text of the Ablative Composites hull mod instead of an error line. Shown in the game before and after the repair.

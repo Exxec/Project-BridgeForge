@@ -13,7 +13,8 @@ from ..models import ScanResult
 from pathlib import Path
 from .scan_campaign import _scan_core_campaign_plugin_reregistered, _scan_removed_market_condition_ids, _scan_system_generation_unguarded
 from .scan_combat import _scan_hulk_death_effect_repeats, _scan_hullmod_fleet_dereference, _scan_hullmod_instance_state, _scan_rules_firebest_populate_options, _scan_saved_object_holds_market_ref, _scan_weapon_effect_static_state
-from .scan_common import EXTERNAL_CAMPAIGN_MEMORY_PREFIXES, EXTERNAL_MOD_API_PACKAGES, HARDCODED_ENTITY_LOOKUP_PATTERN, HARDCODED_SYSTEM_LOOKUP_PATTERN, LEGACY_API_RULES, LIBRARY_PACKAGES, MEMORY_SELF_STORE_PATTERN, PERCENT_MULTIPLIER_PATTERN, RELEASE_BLOCKING_TODO_PATTERN, ROBOT_INPUT_INJECTION_PATTERN, RUNTIME_PLACEHOLDER_PATTERN, _relative
+from .scan_memory import stores_live_self
+from .scan_common import EXTERNAL_CAMPAIGN_MEMORY_PREFIXES, EXTERNAL_MOD_API_PACKAGES, HARDCODED_ENTITY_LOOKUP_PATTERN, HARDCODED_SYSTEM_LOOKUP_PATTERN, LEGACY_API_RULES, LIBRARY_PACKAGES, PERCENT_MULTIPLIER_PATTERN, RELEASE_BLOCKING_TODO_PATTERN, ROBOT_INPUT_INJECTION_PATTERN, RUNTIME_PLACEHOLDER_PATTERN, _relative
 from .scan_compile import _scan_dependency_version_major, _scan_loose_script_janino_risk
 from .scan_factions import _scan_faction_trait_weight_legacy_personality_ids, _scan_personality_ids
 from .scan_fleets import _external_memory_keys_harmless, _scan_bare_market_fleet_source, _scan_legacy_event_report
@@ -117,10 +118,10 @@ def _scan_sources(root: Path, result: ScanResult, vanilla_core: Path | None = No
                 file=relative,
                 evidence=["new Robot()"],
             )
-        # A java.util.Random subclass holds only primitive state and serializes cleanly; stored in memory it keeps
+        # A java.util.Random subclass (see scan_memory) keeps
         # its sequence across save and reload (anti-save-scum). KIND-STRANGER Vesperon's SequenceGenerator was flagged,
         # and an agent "fix" that passed the verifier changed behaviour (review 2026-09-29).
-        if active_source and MEMORY_SELF_STORE_PATTERN.search(text) and not re.search(r"\bclass\s+\w+\s+extends\s+(?:java\.util\.)?Random\b", text):
+        if active_source and stores_live_self(text):
             result.add(
                 id="campaign-memory-live-object",
                 category="save-risk",

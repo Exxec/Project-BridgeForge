@@ -1,0 +1,1 @@
+- A live run tries leaving the campaign three times instead of twice: a fleet that docked at a station took one Escape to close its dialog (RC10-TERRAF1-20270102).
