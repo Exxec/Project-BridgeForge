@@ -224,9 +224,10 @@ def _java_escape(character: str) -> str:
 _CP_SIZES ={3: 5, 4: 5, 5: 9, 6: 9, 7: 3, 8: 3, 9: 5, 10: 5, 11: 5, 12: 5, 15: 4, 16: 3, 17: 5, 18: 5, 19: 3, 20: 3}
 
 
-def _mutf8_decode(raw: bytes) -> str:
+def _mutf8_decode(raw: bytes, lone: str = "strict") -> str:
+    """`lone`: what half of a surrogate pair does, as a regular expression over them holds: an error, or ("replace") U+FFFD."""
     text = raw.replace(b"\xc0\x80", b"\x00").decode("utf-8", "surrogatepass")
-    return text.encode("utf-16", "surrogatepass").decode("utf-16")
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", lone)
 
 
 def _mutf8_encode(value: str) -> bytes:
@@ -248,7 +249,7 @@ def _mutf8_encode(value: str) -> bytes:
     return bytes(out)
 
 
-def _class_string_constants(data: bytes) -> dict[int, str]:
+def _class_string_constants(data: bytes, lone: str = "strict") -> dict[int, str]:
     """Utf8 entries referenced by CONSTANT_String (i.e. string literals), by constant-pool index."""
     count = int.from_bytes(data[8:10], "big")
     i, idx = 10, 1
@@ -258,7 +259,7 @@ def _class_string_constants(data: bytes) -> dict[int, str]:
         tag = data[i]
         if tag == 1:
             ln = int.from_bytes(data[i + 1:i + 3], "big")
-            utf8[idx] = _mutf8_decode(data[i + 3:i + 3 + ln])
+            utf8[idx] = _mutf8_decode(data[i + 3:i + 3 + ln], lone)
             i += 3 + ln
         else:
             if tag == 8:

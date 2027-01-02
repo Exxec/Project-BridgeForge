@@ -79,7 +79,7 @@ def add_parser(subcommands) -> None:
     esc_apply.add_argument("--attempt", type=int, help="which attempt (default: the newest VERIFIED one)")
     esc_apply.add_argument("--patch-class", action="store_true", help="the attempt edits jar sources: patch just the edited classes into their jar (patch-jar-class checks) and copy the sources back")
     esc_apply.add_argument("--allow-removed", action="append", default=[], help="with --patch-class: a member whose removal is intended (fields moved to per-ship state); repeatable")
-    esc_apply.add_argument("--rebuild-jar", action="store_true", help="the attempt edits jar sources: rebuild the jar from them (refused on any lost class or member) and install it")
+    esc_apply.add_argument("--rebuild-jar", action="store_true", help="the attempt edits jar sources: rebuild the jar from them (refused on any lost class or member, on a translation the sources would undo, and when the jar in working/ changed since the attempt) and install it")
     esc_rule = esc_sub.add_parser("rule", help="record one owner ruling for a finding id across the queue: accept it in every escalated mod's baseline, or approve its fixer as a standing approval")
     esc_rule.add_argument("finding")
     esc_rule.add_argument("queue", type=Path)

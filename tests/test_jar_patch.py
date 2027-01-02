@@ -96,11 +96,11 @@ class JarPatchTests(unittest.TestCase):
 
     def test_what_is_and_what_is_not_an_undone_translation(self) -> None:
         # The cases of PR 496's review: each is (texts of the jar's nest, texts of the rebuild's).
-        from bridgeforge.bytecode import jar_patch
+        from bridgeforge.bytecode import jar_texts
 
         def undone(old: list[str], new: list[str]) -> bool:
-            with mock.patch.object(jar_patch, "_class_string_constants", lambda data: dict(enumerate(data))):
-                return bool(jar_patch._undone_translation("p/A", [old], [new]))  # type: ignore[list-item]
+            with mock.patch.object(jar_texts, "_class_string_constants", lambda data, _lone: dict(enumerate(data))):
+                return bool(jar_texts._undone_translation("p/A", [old], [new]))  # type: ignore[list-item]
 
         for why, old, new, expected in (
                 ("a word, in a class without other Chinese text", ["Gantry"], ["\u9f99\u95e8"], True),
@@ -113,11 +113,21 @@ class JarPatchTests(unittest.TestCase):
             with self.subTest(why):
                 self.assertIs(undone(old, new), expected)
 
-    def test_a_text_with_half_a_surrogate_pair_is_not_compared(self) -> None:
+    def test_half_a_surrogate_pair_does_not_hide_an_undone_translation(self) -> None:
+        # A regular expression over surrogates, `[\\ud800-\\udbff]`, turned the comparison of its whole class off (review of 104.74's follow-up).
+        half = '").toString() + m.get("[\\ud800-\\udbff]'
         with resolved_temp_dir() as root:
-            result = self._rebuilt(root, self._workspace(root), "\\ud800")
-        self.assertEqual(result["status"], "PASS", result)
-        self.assertTrue(result["classes"][0]["text_not_compared"])
+            ws = self._shipped_as(root, "Gantry crane" + half)
+            same, undone = (self._rebuilt(root, ws, text + half) for text in ("Gantry crane", "\u9f99\u95e8\u540a"))
+        self.assertEqual((same["status"], undone["status"]), ("PASS", "REFUSED"))
+        self.assertEqual(undone["classes"][0]["text_lost"], ["Gantry crane"])
+
+    def test_a_translation_in_a_nested_class_the_rebuild_no_longer_makes_counts(self) -> None:
+        from bridgeforge.bytecode import jar_texts
+        old, new = {"p/A$1.class": ["Gantry crane"], "p/A.class": [], "p/B.class": ["Other text"]}, {"p/A.class": ["\u9f99\u95e8"]}
+        with mock.patch.object(jar_texts, "_class_string_constants", lambda data, _lone: dict(enumerate(data))):
+            self.assertEqual(len(jar_texts.undone_translations(old, new)), 1)  # type: ignore[arg-type]
+            self.assertEqual(jar_texts.undone_translations({"p/B.class": ["Other text"]}, new), [])  # type: ignore[arg-type,dict-item]
 
     def test_the_command_fails_and_shows_both_texts_of_an_undone_translation(self) -> None:
         import contextlib

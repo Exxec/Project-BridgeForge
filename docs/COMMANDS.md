@@ -2731,6 +2731,7 @@ rebuild a mod's jar from its sources and compare it with the original: class/met
 | `--output` OUTPUT | - | where the rebuilt jar and compiled classes go (default: a new temp directory) |
 | `--keep-class` PACKAGE/\|CLASS | repeatable | a package folder (lib/) or class (lib/L) that may be taken over from the old jar without source, for a library the jar bundles; recorded; repeatable. Any other class without source is REVIEW and not installed |
 | `--allow-changed` NAME | repeatable | a member name that may lose access or become (or stop being) static, or a superclass (path/Class) the class may now extend: the change is intended; repeatable |
+| `--allow-untranslated` CLASS | repeatable | a class (path/Class) whose translated text the sources may put back into the author's language; repeatable |
 | `--install` | - | only when status is PASS: move the working copy's current jar to scratch/moved-<date>/ (logged in MOVES.log) and copy the rebuilt jar in |
 | `--json` | - | - |
 
@@ -5245,7 +5246,7 @@ copy an attempt already VERIFIED (and reviewed) into working/, without re-runnin
 | `--attempt` ATTEMPT | - | which attempt (default: the newest VERIFIED one) |
 | `--patch-class` | - | the attempt edits jar sources: patch just the edited classes into their jar (patch-jar-class checks) and copy the sources back |
 | `--allow-removed` ALLOW_REMOVED | repeatable | with --patch-class: a member whose removal is intended (fields moved to per-ship state); repeatable |
-| `--rebuild-jar` | - | the attempt edits jar sources: rebuild the jar from them (refused on any lost class or member) and install it |
+| `--rebuild-jar` | - | the attempt edits jar sources: rebuild the jar from them (refused on any lost class or member, on a translation the sources would undo, and when the jar in working/ changed since the attempt) and install it |
 | `workspace` | - | - |
 | `--json` | - | - |
 | `packet` | - | packet id (see `escalation list`) |

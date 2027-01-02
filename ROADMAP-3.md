@@ -1601,11 +1601,11 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   next played; `patch-jar-class` names the methods and texts a rebuild changes and refuses one that puts an untranslated text back (Mirfak
   Parcel Service: its `src/` is Chinese, its jar the translation). Two checks were wrong about three of the mods: `campaign-memory-live-object`
   no longer reports an intel, event or fleet group stored the way the game stores its own, nor `hullmod-instance-state` a field of a jar's class
-  that only its uncalled getter reads. `rebuild-jar` has no such
-  guard yet. No scanner check: whether a null ship reaches a use needs the code run, which the probe does.
+  that only its uncalled getter reads. Since the follow-up `rebuild-jar` and `escalation apply --rebuild-jar` ask the same, against the
+  jar about to be replaced; the second refuses an attempt made before that jar last changed. Epta Consortium, the last of the 24, passed RC10-EPTA1 (82 pages, none failed). No scanner check: whether a null ship reaches a use needs the code run, which the probe does.
   Not asked in the game: Ironclads, and three archives the rig does not hold. Tests: `test_jar_patch`, `test_review_106_3_area8`,
-  `test_hullmod_state_jar`, `test_scanner`.
-  Status: OPEN
+  `test_hullmod_state_jar`, `test_scanner`, `test_rebuild_jar`.
+  Status: DONE 2027-01-02 (#497)
 
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 

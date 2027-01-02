@@ -1,6 +1,8 @@
 """Tests for `bridgeforge rebuild-jar`."""
 from __future__ import annotations
 
+import contextlib
+import io
 import shutil
 import subprocess
 import unittest
@@ -389,6 +391,73 @@ class RebuildJarEndToEndTests(unittest.TestCase):
             log_text = (workspace / "scratch" / "MOVES.log").read_text(encoding="utf-8")
             self.assertIn("moved working\\jars\\MyMod.jar", log_text)
             self.assertIn("rebuild-jar", log_text)
+
+    def _translated_in_place(self, root: Path) -> Path:
+        """The source and the original jar hold the author's Chinese; the jar in working/ its translation (104.74)."""
+        source = self.ORIGINAL_SOURCE.replace("public int add", 'public String name() { return "TEXT"; }\n    public int add')
+        workspace = self._make_workspace(root)
+        self._build_original_jar(root, source.replace("TEXT", "Gantry crane"), workspace / "working" / "jars" / "MyMod.jar")
+        self._build_original_jar(root, source.replace("TEXT", "\u9f99\u95e8\u540a"), workspace / "original" / "Arc" / "jars" / "MyMod.jar")
+        (workspace / "working" / "data" / "scripts" / "Foo.java").write_text(source.replace("TEXT", "\u9f99\u95e8\u540a"), encoding="utf-8")
+        return workspace
+
+    def test_a_rebuild_that_would_undo_the_translation_in_place_is_not_installed(self) -> None:
+        with resolved_temp_dir() as root:
+            workspace = self._translated_in_place(root)
+            jar = workspace / "working" / "jars" / "MyMod.jar"
+            before = jar.read_bytes()
+            refused = rebuild_jar(workspace, "working/data/scripts", "jars/MyMod.jar", provider_roots=[], install=True)
+            self.assertEqual((refused["status"], refused["installed"], jar.read_bytes() == before), ("REVIEW", False, True), refused)
+            self.assertIn("it would undo a translation", refused["install_note"])
+            named = rebuild_jar(workspace, "working/data/scripts", "jars/MyMod.jar", provider_roots=[], allow_untranslated=["data/scripts/Foo"])
+            self.assertEqual((named["status"], named["comparison"]["translation_undone"]), ("PASS", []))
+
+    def test_the_command_says_which_translation_would_go(self) -> None:
+        from bridgeforge import cli
+        with resolved_temp_dir() as root:
+            workspace = self._translated_in_place(root)
+            line = ["rebuild-jar", str(workspace), "--sources", "working/data/scripts", "--jar", "jars/MyMod.jar", "--providers", str(root)]
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                codes = [cli.main(line), cli.main([*line, "--allow-untranslated", "data.scripts.Foo"])]
+        self.assertEqual(codes, [1, 0], out.getvalue())
+        self.assertEqual(out.getvalue().count("data/scripts/Foo: the source brings back untranslated text"), 1)
+
+    def test_a_damaged_class_in_the_jar_to_be_replaced_is_named(self) -> None:
+        from bridgeforge import cli
+        with resolved_temp_dir() as root:
+            workspace = self._translated_in_place(root)
+            jar = workspace / "working" / "jars" / "MyMod.jar"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("data/scripts/Foo.class", bytes.fromhex("cafebabe0000003d000501ffff"))
+            bad_pool, bad_crc = jar.read_bytes(), jar.read_bytes().replace(b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf")
+            for content, why in ((bad_pool, "Foo.class: its constant pool cannot be read"), (bad_crc, "Foo.class: Bad CRC-32"), (b"no zip", "not a zip file")):
+                with self.subTest(why):
+                    jar.write_bytes(content)
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        code = cli.main(["rebuild-jar", str(workspace), "--sources", "working/data/scripts", "--jar", "jars/MyMod.jar", "--providers", str(root)])
+                    self.assertEqual(code, 0, out.getvalue())
+                    self.assertIn("texts not compared", out.getvalue())
+                    self.assertIn(why, out.getvalue())
+
+    def test_an_agents_attempt_that_would_undo_a_translation_is_refused(self) -> None:
+        from bridgeforge.escalation.escalation import EscalationError, _rebuild_attempt_jar
+        with resolved_temp_dir() as root:
+            workspace = self._translated_in_place(root)
+            with self.assertRaisesRegex(EscalationError, "it would undo a translation"):
+                _rebuild_attempt_jar(workspace, {}, workspace, "data/scripts")
+
+    def test_an_attempt_made_before_the_jar_changed_is_refused(self) -> None:
+        # The attempt's folder holds the jar as it was; a translation made since would go with its rebuild, and so would any patch.
+        from bridgeforge.escalation.escalation import EscalationError, _rebuild_attempt_jar
+        with resolved_temp_dir() as root:
+            workspace = self._translated_in_place(root)
+            attempt = workspace / "scratch" / "attempt-1"
+            shutil.copytree(workspace / "working", attempt / "working")
+            shutil.copy2(workspace / "original" / "Arc" / "jars" / "MyMod.jar", attempt / "working" / "jars" / "MyMod.jar")
+            with self.assertRaisesRegex(EscalationError, "is not the jar the attempt started from"):
+                _rebuild_attempt_jar(workspace, {}, attempt, "data/scripts")
 
 
 if __name__ == "__main__":
