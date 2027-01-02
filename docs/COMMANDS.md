@@ -5246,7 +5246,7 @@ copy an attempt already VERIFIED (and reviewed) into working/, without re-runnin
 | `--attempt` ATTEMPT | - | which attempt (default: the newest VERIFIED one) |
 | `--patch-class` | - | the attempt edits jar sources: patch just the edited classes into their jar (patch-jar-class checks) and copy the sources back |
 | `--allow-removed` ALLOW_REMOVED | repeatable | with --patch-class: a member whose removal is intended (fields moved to per-ship state); repeatable |
-| `--rebuild-jar` | - | the attempt edits jar sources: rebuild the jar from them (refused on any lost class or member) and install it |
+| `--rebuild-jar` | - | the attempt edits jar sources: rebuild the jar from them (refused on any lost class or member, on a translation the sources would undo, and when the jar in working/ changed since the attempt) and install it |
 | `workspace` | - | - |
 | `--json` | - | - |
 | `packet` | - | packet id (see `escalation list`) |

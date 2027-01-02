@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from bridgeforge.bytecode.class_code import ClassCodeError, differences
-from bridgeforge.bytecode.jar_texts import text_changes, undone_translations
+from bridgeforge.bytecode.jar_texts import shipped_nests, text_changes, undone_translations
 from bridgeforge.bytecode.java_toolchain import ClasspathResult, assemble_classpath, find_jdk, run_javac
 from .explain_proofs import record_install
 from .file_hash import sha256_file
@@ -558,11 +558,11 @@ def rebuild_jar(
     comparison["classes_kept_on_request"] = [name for name in unbuilt if any(_is_kept(name, pattern) for pattern in keep)]
     comparison["classes_without_source"] = [name for name in unbuilt if name not in comparison["classes_kept_on_request"]]
     # The jar about to be replaced holds the translation; the original named by --jar is often the author's own language.
-    replaced = working_jar if zipfile.is_zipfile(working_jar) else original_jar
-    shipped, made = _classes_from_jar(replaced.read_bytes()), {name: (classes_dir / name).read_bytes() for name in sorted(built)}
+    made = {name: (classes_dir / name).read_bytes() for name in sorted(built)}
+    shipped, unread = shipped_nests(working_jar if working_jar.is_file() else original_jar, made)
     comparison["translation_undone"] = undone_translations(shipped, made, allow_untranslated)
-    comparison["text_not_compared"] = {name: why for name in sorted(shipped.keys() & made.keys())
-                                       for why in text_changes(shipped[name], made[name]).get("text_not_compared", [])}
+    comparison["text_not_compared"] = unread + [f"{name}: {why}" for name in sorted(shipped.keys() & made.keys())
+                                                for why in text_changes(shipped[name], made[name]).get("text_not_compared", [])]
     status = _comparison_status(comparison)
     result = {**result, "new_jar": str(new_jar_path), "comparison": comparison, "status": status}
 

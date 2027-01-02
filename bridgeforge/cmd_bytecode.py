@@ -488,8 +488,8 @@ def _run_rebuild_jar(args: argparse.Namespace) -> int:
                 print(f"  forbidden sandbox references: {len(comparison['forbidden_sandbox_references'])} class(es)")
             for why in comparison["translation_undone"][:10]:
                 print(f"  {why}")
-            for name, why in list(comparison["text_not_compared"].items())[:10]:
-                print(f"  {name}: its texts were not compared with the jar's in working/, so an undone translation would not show: {why}")
+            for what in comparison["text_not_compared"][:10]:
+                print(f"  texts not compared, so an undone translation would not show: {what}")
             if comparison["classes_without_source"]:
                 print(f"  no source, the original's bytes kept: {', '.join(comparison['classes_without_source'][:10])}")
             if comparison["classes_kept_on_request"]:

@@ -583,6 +583,10 @@ def _rebuild_attempt_jar(workspace: Path, packet: dict, attempt_dir: Path, sourc
     jars = jar_entries(read_mod_info(workspace / "working"))
     if len(jars) != 1:
         raise EscalationError(f"--rebuild-jar needs exactly one jar in mod_info.json (found {len(jars)}); rebuild by hand.")
+    ours, theirs = (folder / "working" / jars[0] for folder in (workspace, attempt_dir))
+    if sha256_file_or_none(ours) != sha256_file_or_none(theirs):  # built from the attempt's copy, put over ours
+        raise EscalationError(f"working/{jars[0]} is not the jar the attempt started from (a patch or a translation since?), and a rebuild from the attempt "
+                              "would undo that. Run the packet again, or put just the edited class in with --patch-class.")
     result = rebuild_jar(attempt_dir, sources=f"working/{source_root.rstrip('/')}", jar=f"working/{jars[0]}",
                          vanilla_core=Path(packet["vanilla_core"]) if packet.get("vanilla_core") else None,
                          output=attempt_dir / "rebuild")

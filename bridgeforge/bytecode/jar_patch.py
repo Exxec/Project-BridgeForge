@@ -34,7 +34,7 @@ from bridgeforge.explain_proofs import record_install
 from bridgeforge.file_hash import sha256_file
 from bridgeforge.safeio import safe_rmtree, verify_written
 from bridgeforge.bytecode.class_code import ClassCodeError, Rewrites, differences, member_differences
-from bridgeforge.bytecode.jar_texts import text_changes, undone_translations
+from bridgeforge.bytecode.jar_texts import shipped_nests, text_changes, undone_translations
 from bridgeforge.bytecode.java_toolchain import assemble_classpath, find_jdk, run_javac
 from bridgeforge.mod_files import jar_files, read_mod_info
 from bridgeforge.rebuild_jar import _closed_to_others, _diff_class, _parse_class, _ParsedClass
@@ -350,7 +350,7 @@ def patch_jar_classes(workspace: Path, jar: str, sources: list[Path], *, vanilla
             row = {**row, **text_changes(shipped[name], data)}
         result["classes"].append(row)
         refusals += why
-    refusals += undone_translations(shipped, new_classes, allow_untranslated)
+    refusals += undone_translations(shipped_nests(jar_path, new_classes)[0], new_classes, allow_untranslated)
     readable = {row["class"] for row in result["classes"] if "null_checks" in row}
     changes = _code_changes({name: (shipped[name], data) for name, data in new_classes.items() if name in readable}, jdk_info.javap)
     result["classes"] = [{**row, "code_changed": changes[row["class"]]} if row["class"] in changes else row for row in result["classes"]]
