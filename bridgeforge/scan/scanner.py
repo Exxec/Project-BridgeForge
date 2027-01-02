@@ -446,8 +446,8 @@ def _scan_jar_source_not_rebuilt(root: Path, result: ScanResult) -> None:
             severity="high",
             classification="REVIEW",
             confidence="DETERMINISTIC",
-            explanation=(f"{len(unbuilt)} source file(s) of a jar mod were changed by BridgeForge (a .pre-bf-*.bak beside each) but "
-                         "never rebuilt into the jar, so the game still runs the old classes. Run `bridgeforge src-to-jar` (or "
+            explanation=(f"{len(unbuilt)} source file(s) of a jar mod were changed but never rebuilt into the jar, so the game still runs "
+                         "the old classes (the jar's copy wins over a loose script under data/ too). Run `bridgeforge src-to-jar` (or "
                          "approve it in revive): it proves the original source reproduces the shipped classes, then patches the jar."),
             evidence=[f"source:{rel}" for rel in unbuilt],
         )

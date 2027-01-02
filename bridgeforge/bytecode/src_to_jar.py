@@ -19,6 +19,7 @@ import json
 import os
 import tempfile
 import zipfile
+import zlib
 from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 
@@ -233,7 +234,7 @@ def confirm_built(workspace: Path, jar_rel: str, *, vanilla_core: Path, source_r
         raise SrcToJarError(f"{jar} is not a file.")
     confirmed, different = [], {}
     for rel in unbuilt_sources(working):
-        if not rel.startswith(f"{source_root}/"):
+        if source_root != "." and not rel.startswith(f"{source_root}/"):
             different[rel] = [f"not under {source_root}/"]
             continue
         if _declares_nothing(working / rel):  # Neutrino Nostalgia Edition's VanillaWeaponAI: every line a comment
@@ -384,9 +385,40 @@ def src_to_jar(workspace: Path, jar_rel: str, *, vanilla_core: Path, reference_c
     return result
 
 
+def shadowed_edits(working: Path, jars: list[Path], ledger: dict[str, str]) -> list[str]:
+    """Changed loose scripts under data/ that the game never reads, because a jar of the mod still holds the author's class of that
+    name and the jar's class wins (RC8-14). Found 2027-01-02: mission repairs in five archived mods were only in the loose file."""
+    from bridgeforge.jar_backed import class_entry
+
+    original = original_root(working.parent) if working.name == "working" else None
+    if original is None or not (working / "data").is_dir():
+        return []
+    changed = {}
+    for source in sorted((working / "data").rglob("*.java")):
+        rel = source.relative_to(working).as_posix()
+        before = original / rel
+        if before.is_file() and before.read_bytes().splitlines() != source.read_bytes().splitlines() and ledger.get(rel) != _sha(source):
+            changed[f"{class_entry(source)}.class"] = rel
+    found = set()
+    for jar in jars if changed else []:
+        before_jar = original / jar.relative_to(working)
+        if before_jar.is_file():
+            shipped, now = _entry_shas(before_jar, set(changed)), _entry_shas(jar, set(changed))
+            found |= {changed[entry] for entry, sha in now.items() if shipped.get(entry) == sha}
+    return sorted(found)
+
+
+def _entry_shas(jar: Path, wanted: set[str]) -> dict[str, str]:
+    try:
+        with zipfile.ZipFile(jar) as archive:
+            return {name: entry_sha256(archive, name) for name in archive.namelist() if name in wanted}
+    except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError, zlib.error):
+        return {}  # the jar checks report a jar nobody can read
+
+
 def unbuilt_sources(working: Path) -> list[str]:
     """Sources BridgeForge edited (a `.pre-bf-*.bak` beside them) in a jar mod, whose current bytes were never built into
-    the jar (no matching sha256 in the ledger). Read by the `jar-source-not-rebuilt` check."""
+    the jar (no matching sha256 in the ledger), and `shadowed_edits`. Read by the `jar-source-not-rebuilt` check."""
     working = Path(working)
     info_path = working / "mod_info.json"
     try:
@@ -394,20 +426,21 @@ def unbuilt_sources(working: Path) -> list[str]:
         info = _load_lenient_json_file(info_path) if info_path.is_file() else None
     except Exception:  # noqa: BLE001 - a malformed mod_info is reported by its own check
         info = None
-    if not jar_files(working, info):
+    jars = jar_files(working, info)
+    if not jars:
         return []
     ledger = read_ledger(working)
-    found = []
+    found = shadowed_edits(working, jars, ledger)
     backups: dict[Path, list[Path]] = {}
     for backup in sorted(working.rglob("*.java.pre-bf-*.bak")):
         backups.setdefault(backup.with_name(backup.name.split(".pre-bf-", 1)[0]), []).append(backup)
     for source, before in backups.items():
         if not source.is_file() or source.is_relative_to(working / "data"):
-            continue  # loose scripts under data/ are compiled by the game itself
+            continue  # the game compiles it itself, or a jar holds the class: `shadowed_edits`
         rel = source.relative_to(working).as_posix()
         # An edit that was taken back leaves a backup and nothing to build (ICE's SUN_ICE_MissionSalvageAICoreIntel, 104.33). With
         # several backups the last may equal the source after an earlier edit, so every one of them has to. A source in the ledger was
         # built since, so there the jar holds the edit and taking it back needs a build.
         if ledger.get(rel) != _sha(source) and (rel in ledger or any(b.read_bytes() != source.read_bytes() for b in before)):
             found.append(rel)
-    return found
+    return sorted(found)

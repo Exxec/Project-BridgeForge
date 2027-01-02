@@ -3,6 +3,7 @@ src/ never reached the jar the game loads (Navarchy of Tania: 8 fixes; Eridani C
 from __future__ import annotations
 
 import hashlib
+import shutil
 import subprocess
 import unittest
 import zipfile
@@ -127,6 +128,50 @@ class SrcToJarTests(unittest.TestCase):
                     archive.writestr(name, b"\xca\xfe\xba\xbe")
             self.assertEqual(sorted(_class_entries(jar, "data/scripts/Spawner")),
                              ["data/scripts/Spawner$1.class", "data/scripts/Spawner.class"])
+
+    def _loose_script(self, ws: Path, text: str) -> Path:
+        """The same script as a loose file under data/, in the author's copy and (as `text`) in the working copy; no backup beside it."""
+        shutil.copyfile(ws / "working" / "jars" / "mod.jar", ws / "original" / "extracted" / "Mod" / "jars" / "mod.jar")
+        for base, body in ((ws / "original" / "extracted" / "Mod", ORIGINAL), (ws / "working", text)):
+            (base / "data" / "scripts").mkdir(parents=True)
+            (base / "data" / "scripts" / "Spawner.java").write_text(body, encoding="utf-8", newline="")
+        return ws / "working" / "data" / "scripts" / "Spawner.java"
+
+    def test_a_loose_script_changed_while_the_jar_keeps_the_old_class_is_flagged(self) -> None:
+        """RC8-14: the jar's class wins over the loose file. Five archived mods shipped such a repair without effect (2027-01-02)."""
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            self._loose_script(ws, FIXED)
+            flagged = [f for f in scan_mod(ws / "working").findings if f.id == "jar-source-not-rebuilt"]
+            self.assertEqual([f.evidence for f in flagged], [["source:data/scripts/Spawner.java"]])
+            result = src_to_jar(ws, "jars/mod.jar", vanilla_core=root / "core", reference_core=root / "core", source_root=".", apply=True)
+            self.assertEqual(result["status"], "PASS", result)
+            self.assertEqual(self._jar_class(ws), self._compile(root, FIXED, "17"))
+            self.assertEqual(unbuilt_sources(ws / "working"), [])
+
+    def test_a_loose_script_the_game_does_read_or_nobody_changed_is_not_flagged(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            loose = self._loose_script(ws, ORIGINAL.replace("\n", "\r\n"))  # only its line ends differ
+            self.assertEqual(unbuilt_sources(ws / "working"), [])
+            loose.write_text(FIXED, encoding="utf-8")
+            jar = ws / "working" / "jars" / "mod.jar"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr(CLASS, self._compile(root, FIXED, "17"))  # patched by hand: the class is no longer the author's
+            self.assertEqual(unbuilt_sources(ws / "working"), [])
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("README.txt", "no class of that name")
+            self.assertEqual(unbuilt_sources(ws / "working"), [])
+            jar.write_bytes(b"not a jar")
+            self.assertEqual(unbuilt_sources(ws / "working"), [])
+
+    def test_a_loose_script_whose_class_did_not_change_is_confirmed(self) -> None:
+        with resolved_temp_dir() as root:
+            ws = self._workspace(root)
+            self._loose_script(ws, ORIGINAL.rstrip("\n") + " // a remark\n")
+            self.assertEqual(unbuilt_sources(ws / "working"), ["data/scripts/Spawner.java"])
+            result = confirm_built(ws, "jars/mod.jar", vanilla_core=root / "core", source_root=".", apply=True)
+            self.assertEqual((result["status"], unbuilt_sources(ws / "working")), ("CONFIRMED", []), result)
 
     def test_an_agent_edit_is_flagged_then_built_into_the_jar(self) -> None:
         with resolved_temp_dir() as root:

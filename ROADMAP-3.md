@@ -1583,6 +1583,22 @@ found" without saying how much it read. Scheduled after 102, before 95.11 (owner
   Live 2026-12-31: Bingus Sustem 0.6.9+bf.2 passed (RC10-BINGUS2-20261231: its star system was made, no fatal error) and was archived.
   Status: DONE 2026-12-31 (#468)
 
+- 104.73 **Repairs of a loose script that a jar hides** (found 2027-01-02 while repairing Vayra-Merged). The game takes the class in a mod's
+  jar over a loose `data/**.java` of the same name (RC8-14). `jar-source-not-rebuilt` left `data/` out, so six archived mods shipped a
+  repair without effect: the missions of Desperta Ferro, Orbital Manipulation and Maintenance, Thule Legacy, Vayra-Merged (two) and
+  Vayra's Ship Pack, and EZFaction's mod plugin. The check now compares with `original/`: a loose script that changed while the jar's
+  class is still the author's is reported. `--confirm-built` takes a source root of `.` for a change that compiles to the same class.
+  Over the 378 working copies it names one more mod, the parked Xenoargh Rebal (20 hull mods). Tests: `test_src_to_jar`. The six mods
+  and Vayra's Sector (104.74) were rebuilt, passed a live run on RC10 and are archived again (2027-01-02); their missions were not played.
+  Status: PR #495
+- 104.74 (S) **Hull-mod text that needs a ship** (found 2027-01-02 in Vayra-Merged's live run by the probe check of 0.3.20). The codex asks a
+  hull mod for its description and its extra sections without a ship (RC8-110). Code that uses the ship unchecked makes the page show
+  "Error showing entry detail for id" and nothing else; the game goes on. In `Done/`, 26 archives have such a method, four of them closed,
+  skipped or never using it. The three Vayra mods are repaired. Left: repair the others when they are next opened, or as one batch on the owner's word; a
+  scanner check; and the probe asks only `getDescriptionParam`, not `addPostDescriptionSection`, `addSModSection`,
+  `shouldAddDescriptionToTooltip` or `hasSModEffectSection`.
+  Status: OPEN
+
 **103. Lift the 2026-11-22 hold on 95.11, 96.11 and 95.2 (owner approved 2026-12-18)** Moved to docs/archive/ROADMAP-3-done.md (all done).
 
 **102. A merge train for the open pull requests (owner approved 2026-12-18, item 103's order)** Moved to docs/archive/ROADMAP-3-done.md (all done).

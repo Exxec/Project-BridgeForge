@@ -1,0 +1,1 @@
+- **Desperta Ferro** 1.01+bf.1: The mission Machina Delenda Est uses a background picture that exists (hyperspace1.jpg); the repair is now in the jar, which is the copy the game runs
