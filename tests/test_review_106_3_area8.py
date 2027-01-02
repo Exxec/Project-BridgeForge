@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import subprocess
@@ -553,6 +554,12 @@ class ProbeInAMadeUpCampaignTests(unittest.TestCase):
         self.assertIn("SAY second round, marker true", lines)
         self.assertTrue(any("|done|manifest_id=M X|" in line for line in lines), lines)
         self.assertIn("SAY marker false", self._play("doneUnknown"))
+
+    def test_the_probe_names_the_version_its_mod_info_states(self) -> None:
+        # 0.3.21 was built and played with the logs still saying 0.3.20 (104.74).
+        probe = Path(__file__).resolve().parents[1] / "probe-mod"
+        declared = json.loads((probe / "mod_info.json").read_text(encoding="utf-8"))["version"]
+        self.assertIn(f'VERSION = "{declared}"', (probe / "src/com/bridgeforge/probe/ProbeLog.java").read_text(encoding="utf-8"))
 
     def test_only_what_was_answered_is_counted_and_a_missing_faction_is_said(self) -> None:
         text = "\n".join(self._play("tally"))
