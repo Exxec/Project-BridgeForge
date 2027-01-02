@@ -17,7 +17,7 @@ from .scan_spec_files import spec_files
 from .scan_spec_links import _json, _named_id, variant_files
 
 ROLES = FACTIONS / "default_ship_roles.json"
-WING_ENDING = "_wing"  # the game takes a role's name for a wing by this ending alone (RC8-93)
+WING_ENDING = "_wing"  # the game looks a role's name up as a wing by this ending alone, and then as a loadout all the same (RC8-93)
 # The roles a combat fleet draws from; each of the game's combat roles falls back only to others of these.
 COMBAT_ROLES = ("combat", "fastAttack", "escort", "carrier", "phase")
 
@@ -123,24 +123,30 @@ def _scan_role_variants(root: Path, result: ScanResult, vanilla_core: Path | Non
     ids, renamed = _defined_variants(sources)
     declares = bool(result.metadata.get("dependencies") or result.metadata.get("requiredDependencies"))
     for name in sorted(named):
-        if name in (wings if name.endswith(WING_ENDING) else ids):
+        if name in ids and (name in wings or not name.endswith(WING_ENDING)):
             continue
-        _report_role_name(root, result, name, named[name], renamed.get(name), wings, declares)
+        places = named[name]
+        if name.endswith(WING_ENDING) and name in wings:  # in a .faction that is shiproles-wing-id
+            places = [place for place in places if place[0].name == ROLES.name]
+        if places:
+            _report_role_name(root, result, name, places, renamed.get(name), wings, declares)
 
 
 def _report_role_name(root: Path, result: ScanResult, name: str, places: list[tuple[Path, str]], now: str | None, wings: set[str], declares: bool) -> None:
     wing = name.endswith(WING_ENDING)
     bare = name.endswith("_Hull")  # the game makes such a loadout of a hull itself; whether a role finds it is unproven
-    stops = (f"names the fighter wing '{name}', which no wing_data.csv defines. The game stops at start-up with 'Fighter wing spec [{name}] not "
+    stops = (f"names the fighter wing '{name}'. The game asks for the hull of the loadout so called, which there is none of, and stops at start-up "
+             "(RC8-93, seen in the game 2027-01-02). Name the loadout in the `variant` column of the wing's row instead." if wing and name in wings else
+             f"names the fighter wing '{name}', which no wing_data.csv defines. The game stops at start-up with 'Fighter wing spec [{name}] not "
              "found' (RC8-93; read from the game's code, not seen in a run)." if wing else
              f"names the loadout '{name}', which nothing defines. The game stops at start-up with 'Ship hull variant [{name}] not "
              "found!' (RC8-46; Thule Legacy, RC10M-20261226-G8).")
     result.add(
-        id="ship-role-variant-missing", category="factions", severity="critical", classification="REVIEW", confidence="MEDIUM" if declares or bare or wing else "HIGH",
+        id="ship-role-variant-missing", category="factions", severity="critical", classification="REVIEW", confidence="MEDIUM" if declares or bare or wing and name not in wings else "HIGH",
         explanation=f"A fleet role {stops}" + (f" The file {name}.variant now defines '{now}'; name that instead." if now else "")
-                    + (" A wing has this name, but the game looks a name up as a wing only when it ends in `_wing` (RC8-93)." if name in wings else "")
+                    + (" A wing has this name, but the game looks a name up as a wing only when it ends in `_wing` (RC8-93)." if name in wings and not wing else "")
                     + (" The game makes a bare-hull loadout of this form for a hull; whether a role finds it is not proven." if bare else "")
-                    + (" A declared dependency may define it; confirm." if declares else ""),
+                    + (" A declared dependency may define it; confirm." if declares and not (wing and name in wings) else ""),
         file=_relative(root, places[0][0]),
         evidence=[f"{'wing' if wing else 'variant'}:{name}", *first_items([f"role:{_relative(root, path)}:{role}" for path, role in places], 5)])
 

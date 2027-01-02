@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from ..build_tag import _structural_depths
 from bridgeforge.scan.scanner import FACTION_SPECIAL_ROLE_KEYS, LEGACY_PERSONALITY_IDS, _load_lenient_json_file, _parse_json, _wing_id_variant_map, _wing_ids_set
+from bridgeforge.scan.scan_spec_links import names_a_wing, variant_files
 from .common import FileChange, FixerError, _decode, _encode
 from .encoding import _referencing_bytes
 
@@ -168,6 +169,7 @@ def _fix_shiproles_wing_id(root: Path, options: dict) -> list[FileChange]:
     wing_ids = _wing_ids_set(root / "data" / "hulls" / "wing_data.csv")
     if vanilla_core:
         wing_ids |= _wing_ids_set(Path(vanilla_core) / "data" / "hulls" / "wing_data.csv")
+    loadouts = {name for folder in (root, vanilla_core) if folder for name in variant_files(Path(folder))}
 
     changes: list[FileChange] = []
     for path in sorted(faction_dir.glob("*.faction")):
@@ -179,7 +181,7 @@ def _fix_shiproles_wing_id(root: Path, options: dict) -> list[FileChange]:
             continue
 
         def is_wing_key(key: str) -> bool:
-            return key not in FACTION_SPECIAL_ROLE_KEYS and (key.endswith("_wing") or key in wing_ids)
+            return key not in FACTION_SPECIAL_ROLE_KEYS and names_a_wing(key, wing_ids, loadouts)
 
         affected_roles = sorted(
             role for role, block in ship_roles.items()

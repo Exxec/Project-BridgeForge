@@ -22,7 +22,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   first: fixed 2026-12-28 as the owner chose ("Yes to both"): new acceptances record everything, the 2,925 old ones keep working and are counted as not fully recorded.
   Area 2 done 2026-12-28, `escalation/` and the agent commands: 12 groups, all fixed (C1-C12); the two costliest never happened in the real ledgers.
   Area 3 done 2026-12-28, the scanner: 28 groups (D1-D17, E1-E11), all fixed, and 20 more from the second review. A comparison over 374 workspaces found missions in jars that name
-  ships nothing defines in three archived mods; they are repaired and wait for their live test. Left: one rig boot to settle whether `shiproles-wing-id` is a fault at all (E11).
+  ships nothing defines in three archived mods; they are repaired and wait for their live test. `shiproles-wing-id` is a real fault (E11): a wing in a faction's roles stopped the game at start-up (DIAG-ROLEWING-20270102, RC8-93).
   Area 4 done 2026-12-29, `save/` and `bytecode/`: 29 groups (G1-G12, S1-S17), all fixed, and the second reviews' findings. None of the 188 jar patches on record shows damage.
   Area 5 done 2026-12-29, `genome/`: 17 groups (G1-G11, H1-H6), all fixed, and 13 more from the second reviews. No stored composition or bank record was affected.
   Area 6, `atlas/`, `corpus/` and `research/`: reviewed 2026-12-29, 31 faults, fixed on branches and in second review. The version order was by number only, so ten
@@ -63,7 +63,7 @@ passed; much of the older code never had such a review. Plan, with the nine kind
   ways of writing a check that a reading by position took for none, or the other way round. So the check for optional libraries and the null check of a looked-up system or entity now share one reader of blocks,
   conditions and early exits (`scan_guard_flow.py`), and some 220 written forms stand as tests. A mod id, a comment or the mod's own package that holds a library's word no longer counts as its use (14 rows gone, each read: none used it). Over 648 mods and archives eight rows left the automatic answer: mods whose loose script names Nexerelin or whose jar
   class has no source, and the game's own compiler refuses such a script (RC8-125, run with RC10's Janino). Not run in the game: what the player then sees.
-  Status: NEEDS-LIVE (one rig boot: whether `shiproles-wing-id` is a fault at all, E11; the reviews and fixes are in #441)
+  Status: OPEN (files changed since their review are read again as they change; no live run is left)
 - 106.4 (M) **Fix and prevent.** Each fix has a test that fails without it; a kind found three times gets a check that stops new ones.
   Kind "order", 2026-12-28: every folder walk in the package is sorted (136 were not), and `test_walk_order.py` fails on a new one.
   Kind K7, 2026-12-29: 70 hand-written CSV reads in 38 modules; `test_csv_reader_ratchet.py` lets the number only shrink, so a new question about what the
@@ -757,7 +757,8 @@ out, a full suite took about 18 minutes in eight parts. Start with 129.5, 129.6,
   Found 2026-12-29: `probe-group live-queue --archive` already judges, records and archives a plan's groups. What is left is every other kind of run, which comes with 128.3.
   Built 2026-12-29: a queue run that finished and leaves a question ends with 40 (`report --strict` with only failed checks, `followup --run` with items for a person) and reads NEEDS_PERSON: its dependents play, it is
   never recorded, and `morning-report` lists it. A crash stays FAILED. A plan that would record a `DIAG-` run is refused whole. Tests: `test_run_queue.py` (all four cases), `test_battle_retry.py`.
-  Status: NEEDS-LIVE (a revival's run through `live run-queue --record`)
+  Played 2027-01-02: 24 revivals in 17 runs through `live run-queue --record`, each judged, recorded and archived with nobody at the computer; the one that stuck stayed FAILED.
+  Status: DONE 2027-01-02 (#441)
 - 129.7 (S) **Morning report.** One page: what ran overnight, what passed, what was archived, what needs the owner. Built on `suite-health` and the live ledger. Test: a night with a crash and an interrupted run.
   Built 2026-12-29: `bridgeforge morning-report` (`morning_report.py`), with how each run ended (a Fatal, a person at the computer, cut off), its recorded verdict, the run queues (`live run-queue` now remembers where
   it wrote), the archives, the projects' checks and what waits for the owner. An independent review found nine gaps, the worst a stuck run called finished; on the runs since 26 December the fixed

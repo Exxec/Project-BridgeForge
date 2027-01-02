@@ -49,6 +49,12 @@ def variant_files(folder: Path) -> dict[str, str]:
     return {_named_id(path) or path.stem: path.stem for path in spec_files(folder, ".variant")}
 
 
+def names_a_wing(name: str, wings: set[str], loadouts: Iterable[str]) -> bool:
+    """Whether a fleet role's `name` is a fighter wing's and no loadout's. The game stops at start-up on one: whatever a name is, it asks for
+    the hull of the loadout so called (RC8-93)."""
+    return (name.endswith("_wing") or name in wings) and name not in loadouts
+
+
 @once_per_scan
 def _system_ids(folder: Path) -> list[str]:
     systems = [(_json(path).get("id"), path.stem) for path in spec_files(folder, ".system")]
